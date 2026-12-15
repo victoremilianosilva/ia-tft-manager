@@ -208,6 +208,9 @@ int main() {
              {"main_carry_id", 42}}
         })}
     };
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 12, 4).size() > 0);
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 13, 4).empty());
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 12, 5).empty());
     checkpoint_runtime.mark_stage("snapshot", "completed");
     nlohmann::json checkpoint_json = {
         {"composition_id", "checkpoint-composition"},
