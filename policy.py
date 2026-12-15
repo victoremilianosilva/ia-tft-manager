@@ -2151,6 +2151,14 @@ class TFTPolicy(nn.Module):
                 or active_strategies.device != obs.device
             ):
                 raise ValueError("Sequence active_strategies must be device-local int64 [time, agents].")
+            if active_target_levels is not None and (
+                not isinstance(active_target_levels, torch.Tensor)
+                or active_target_levels.dtype != torch.long
+                or tuple(active_target_levels.shape) != (time_steps, agents)
+                or active_target_levels.device != obs.device
+                or bool(((active_target_levels < -1) | (active_target_levels > 10)).any())
+            ):
+                raise ValueError("Sequence active_target_levels must be aligned int64 [time, agents] in [-1, 10].")
             if active_composition_features is not None and (
                 not isinstance(active_composition_features, torch.Tensor)
                 or active_composition_features.dtype != torch.float32
@@ -2244,6 +2252,7 @@ class TFTPolicy(nn.Module):
                     return_recurrent_state=True,
                     active_strategies=(active_strategies[time_index] if active_strategies is not None else None),
                     active_composition_features=(active_composition_features[time_index] if active_composition_features is not None else None),
+                    active_target_levels=(active_target_levels[time_index] if active_target_levels is not None else None),
                     semantic_entities=entity_sequence[time_index],
                     encoded_features=encoded_sequence[time_index],
                     candidate_features=tuple(
@@ -2272,6 +2281,7 @@ class TFTPolicy(nn.Module):
             return_recurrent_state=(return_recurrent_state or return_recurrent_features),
             active_strategies=active_strategies,
             active_composition_features=active_composition_features,
+            active_target_levels=active_target_levels,
         )
         if return_recurrent_features:
             return (*result, result[-1])
