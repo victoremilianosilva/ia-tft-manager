@@ -1936,9 +1936,9 @@ public:
                     || (progression_before[2] % 3 == 2 && progression_after[2] % 3 == 1);
                 const bool expected_upgrade = progression_after[2] > progression_before[2]
                     || progression_after[3] > progression_before[3];
-                const bool expected_upgraded_removed = e.action_type == 5 &&
-                    (progression_after[2] < progression_before[2]
-                        || progression_after[3] < progression_before[3]);
+                const bool expected_upgraded_removed =
+                    progression_after[2] < progression_before[2]
+                    || progression_after[3] < progression_before[3];
                 double expected_progression_reward = 0.0;
                 if (e.action_type == 5) {
                     double severity = expected_pair_broken ? 1.0 : 0.0;
