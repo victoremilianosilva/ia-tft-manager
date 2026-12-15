@@ -91,6 +91,10 @@ def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions
     assert candidate_mask[:, 5:].all()
     assert candidates[0, 7, 0].item() == pytest.approx(0.8)
     assert candidates[0, 7, 2].item() == pytest.approx(0.8)
+    assert candidates[0, 7, 13].item() == pytest.approx(1.0)
+    assert candidates[0, 7, 14].item() == pytest.approx(0.0)
+    assert candidates[0, 9, 13].item() == pytest.approx(0.0)
+    assert candidates[0, 9, 14].item() == pytest.approx(2.0 / 9.0)
 
     sampled = policy._sample_target_level_actions(
         torch.randn(2, policy.recurrent_hidden_size),
