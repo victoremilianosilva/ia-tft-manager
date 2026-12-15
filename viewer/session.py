@@ -1145,6 +1145,24 @@ class ViewerSession:
             "contract_id": self.semantic_state_contract["contract"]["contract_id"],
             "contract_hash": self.semantic_state_contract["sha256"],
         }
+        native_player_state_for_plan = native_players[player_id]
+        composition_plan_context = _composition_plan_audit_context(
+            native_player_state_for_plan if isinstance(native_player_state_for_plan, Mapping) else {},
+            semantic,
+        )
+        plan_signature = (
+            composition_plan_context["composition"].get("identity"),
+            composition_plan_context["composition"].get("version"),
+            composition_plan_context["target_level"].get("plan_version"),
+            composition_plan_context["target_level"].get("selected"),
+            composition_plan_context["target_level"].get("status"),
+        )
+        candidate_features, candidate_mask, candidate_identities, candidate_sidecar_status = (
+            _viewer_composition_candidate_inputs(
+                native_player_state_for_plan if isinstance(native_player_state_for_plan, Mapping) else {},
+                semantic, obs.device,
+            )
+        )
         identity = (
             snapshot.get("engine_instance_id"),
             snapshot.get("episode_id"),
@@ -1158,6 +1176,10 @@ class ViewerSession:
         if identity_changed:
             self.recurrent_states[player_id].zero_()
             self.active_strategies[player_id] = -1
+            self.active_composition_features[player_id].zero_()
+            self.active_composition_candidate_identities[player_id] = None
+            self.active_target_levels[player_id] = -1
+            self.active_plan_signatures[player_id] = None
             self.strategy_age[player_id] = 0
             self.strategy_outcome_ema[player_id] = 0.0
             self.strategy_novelty_accumulator[player_id] = 0.0
@@ -1191,6 +1213,22 @@ class ViewerSession:
             current_trait_ids=current_trait_ids.to(obs.device),
             previous_trait_ids=self.strategy_reference_trait_ids[player_id:player_id + 1].to(obs.device),
         )
+        plan_transition = (
+            not identity_changed
+            and self.active_plan_signatures[player_id] is not None
+            and self.active_plan_signatures[player_id] != plan_signature
+        )
+        strategy_decision_valid, strategy_boundary_reason = include_plan_revision_boundary(
+            strategy_decision_valid,
+            strategy_boundary_reason,
+            torch.tensor([plan_transition], dtype=torch.bool, device=obs.device),
+        )
+        if plan_transition:
+            self.active_composition_features[player_id].zero_()
+            self.active_composition_candidate_identities[player_id] = None
+            self.active_target_levels[player_id] = -1
+            next_novelty_accumulator.zero_()
+        self.active_plan_signatures[player_id] = plan_signature
         strategy_context = build_strategy_context(
             self.strategy_age[player_id:player_id + 1].to(obs.device),
             self.strategy_outcome_ema[player_id:player_id + 1].to(obs.device),
