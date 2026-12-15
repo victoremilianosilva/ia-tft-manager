@@ -439,10 +439,10 @@ class NativePPOInputBatch:
                 unit = option.get("anchor_unit")
                 unit = unit if isinstance(unit, Mapping) else {}
                 raw_features = (
-                    option.get("anchor_value", 0.0) / 100.0,
-                    option.get("transition_cost", 0.0) / 100.0,
-                    option.get("contestation", 0.0) / 100.0,
-                    option.get("reusable_owned_units", 0) / 9.0,
+                    option.get("anchor_value", 0.0) / 50.0,
+                    option.get("transition_cost", 0.0),
+                    option.get("contestation", 0.0) / 21.0,
+                    option.get("reusable_owned_units", 0) / 10.0,
                     float(bool(option.get("shop_available", False))),
                     unit.get("cost", 0) / 5.0,
                     unit.get("star", 1) / 3.0,
@@ -450,9 +450,9 @@ class NativePPOInputBatch:
                     float(bool(unit.get("on_board", False))),
                     float(bool(unit.get("on_bench", False))),
                     float(bool(unit.get("is_core", False))),
-                    unit.get("board_contribution", 0.0) / 100.0,
-                    unit.get("composition_fit", 0.0) / 100.0,
-                    unit.get("item_fit", 0.0) / 100.0,
+                    unit.get("board_contribution", 0.0),
+                    unit.get("composition_fit", 0.0),
+                    unit.get("item_fit", 0.0),
                     float(bool(unit.get("item_fit_available", False))),
                     unit.get("item_fit_uncertainty", 1.0),
                 )
