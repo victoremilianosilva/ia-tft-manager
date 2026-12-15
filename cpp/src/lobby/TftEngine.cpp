@@ -9506,6 +9506,8 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
         } else {
             strategic.composition_candidate_set = nullptr;
         }
+        if (semantic_strategic)
+            semantic_strategic->composition_candidate_set = strategic.composition_candidate_set;
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
