@@ -262,7 +262,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
         return_recurrent_features=False, active_strategies=None,
-        active_composition_features=None,
+        active_composition_features=None, active_target_levels=None,
     ):
         shape = obs.shape[:2] if obs.ndim == 3 else (obs.shape[0],)
         logprobs = self.action_bias.expand(shape)
@@ -281,6 +281,7 @@ class _HierarchicalPolicy(torch.nn.Module):
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
+        target_level_actions=None, target_level_decision_valid=None,
     ):
         if obs.ndim != 3 or recurrent_state is None or episode_start is None:
             raise ValueError("Strategic BPTT requires ordered [time, agents] sequences.")
