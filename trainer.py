@@ -971,7 +971,7 @@ class Trainer:
                     previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
                     previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
                     previous_target_levels = rollout.target_levels[rollout.ptr - 1]
-                    identity_changed = torch.tensor(
+                    composition_plan_identity_changed = torch.tensor(
                         [
                             previous_plan_identities[index] != composition_plan_identities[index]
                             for index in range(self.num_agents)
@@ -980,7 +980,7 @@ class Trainer:
                     plan_transition = (
                         ~memory_episode_start
                     ) & (
-                        identity_changed
+                        composition_plan_identity_changed
                         | previous_plan_versions.ne(composition_plan_versions)
                         | previous_target_levels.ne(target_levels)
                     )
