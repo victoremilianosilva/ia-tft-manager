@@ -185,14 +185,28 @@ def migrate_policy_state_dict(saved_state: Mapping, current_state: Mapping) -> d
         raise TypeError("policy checkpoint migration requires state-dict mappings")
     missing = set(current_state) - set(saved_state)
     unexpected = set(saved_state) - set(current_state)
-    approved_new_head = {"strategy_head.weight", "strategy_head.bias"}
+    approved_new_head = {
+        "strategy_head.weight", "strategy_head.bias",
+        "composition_candidate_encoder.0.weight",
+        "composition_candidate_encoder.0.bias",
+        "composition_candidate_scorer.0.weight",
+        "composition_candidate_scorer.0.bias",
+        "composition_candidate_scorer.2.weight",
+        "composition_candidate_scorer.2.bias",
+    }
     if unexpected or missing - approved_new_head:
         raise ValueError(
             "policy checkpoint keys are incompatible: "
             f"missing={sorted(missing)}, unexpected={sorted(unexpected)}"
         )
-    if missing and missing != approved_new_head:
-        raise ValueError("Strategic policy warm start requires both strategy-head tensors.")
+    required_groups = (
+        {"strategy_head.weight", "strategy_head.bias"},
+        {"composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias"},
+        {"composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias"},
+        {"composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias"},
+    )
+    if any(group.intersection(missing) and not group.issubset(missing) for group in required_groups):
+        raise ValueError("Strategic warm start cannot migrate a partial policy head.")
     migrated = {}
     expanded_key = "semantic_encoder.0.weight"
     for name, current_value in current_state.items():
@@ -232,10 +246,21 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
     named_parameters = list(policy.named_parameters())
     if len(parameter_ids) < len(named_parameters):
         missing_parameters = named_parameters[len(parameter_ids):]
+        missing_names = [name for name, _ in missing_parameters]
+        approved_suffixes = (
+            ["strategy_head.weight", "strategy_head.bias"],
+            ["composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias",
+             "composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias",
+             "composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias"],
+        )
         if (
             len(groups) != 1
-            or [name for name, _ in missing_parameters]
-                != ["strategy_head.weight", "strategy_head.bias"]
+            or not any(
+                missing_names == suffix
+                or missing_names == ["strategy_head.weight", "strategy_head.bias"] + suffix
+                for suffix in approved_suffixes[1:]
+            )
+            and missing_names != approved_suffixes[0]
         ):
             raise ValueError("optimizer parameter ordering does not match the migrated policy")
         next_identifier = max(parameter_ids, default=-1) + 1
@@ -452,6 +477,17 @@ class TFTPolicy(nn.Module):
         # aligned during the explicit action-only -> hierarchical warm start.
         self.strategy_head = nn.Linear(
             hidden_size + len(STRATEGY_CHOICES), len(STRATEGY_CHOICES)
+        )
+        # Candidate-conditioned composition policy. Candidate evidence is
+        # encoded per option, then scored against the same recurrent PPO state.
+        self.composition_candidate_encoder = nn.Sequential(
+            nn.Linear(16, hidden_size),
+            nn.Tanh(),
+        )
+        self.composition_candidate_scorer = nn.Sequential(
+            nn.Linear(hidden_size * 2, hidden_size),
+            nn.Tanh(),
+            nn.Linear(hidden_size, 1),
         )
 
     @staticmethod
