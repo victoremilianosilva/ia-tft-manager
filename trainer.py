@@ -844,6 +844,9 @@ class Trainer:
         active_composition_features_by_agent = torch.zeros(
             (self.num_agents, 16), dtype=torch.float32, device=self.device
         )
+        active_target_levels_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
         active_plan_identity_by_agent = [None] * self.num_agents
         active_plan_version_by_agent = torch.full(
             (self.num_agents,), -1, dtype=torch.long, device=self.device
@@ -955,6 +958,7 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_target_levels_by_agent[agent_index] = -1
                         active_plan_identity_by_agent[agent_index] = None
                         active_plan_version_by_agent[agent_index] = -1
                         active_target_level_by_agent[agent_index] = -1
@@ -1035,6 +1039,7 @@ class Trainer:
                     strategy_novelty_accumulator,
                 )
                 active_composition_features_by_agent[plan_transition].zero_()
+                active_target_levels_by_agent[plan_transition] = -1
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
                 )
@@ -1146,6 +1151,43 @@ class Trainer:
                             .squeeze(1)
                         )
 
+                    target_level_candidate_features, target_level_candidate_mask = (
+                        self.policy._target_level_candidate_features(ppo_input.semantic_state)
+                    )
+                    target_level_decision_valid = (
+                        strategy_decision_valid & target_level_candidate_mask.any(dim=-1)
+                    )
+                    target_level_actions = torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    )
+                    target_level_logprobs = torch.zeros(
+                        self.num_agents, dtype=torch.float32, device=self.device
+                    )
+                    target_level_logits = torch.zeros(
+                        (self.num_agents, 10), dtype=torch.float32, device=self.device
+                    )
+                    target_level_probabilities = torch.zeros_like(target_level_logits)
+                    target_level_masks = torch.zeros(
+                        (self.num_agents, 10), dtype=torch.bool, device=self.device
+                    )
+                    if bool(target_level_decision_valid.any()):
+                        target_level_rows = torch.nonzero(
+                            target_level_decision_valid, as_tuple=False
+                        ).squeeze(-1)
+                        target_level_sample = self.policy._sample_target_level_actions(
+                            strategy_recurrent_features.index_select(0, target_level_rows),
+                            {"numeric": ppo_input.semantic_state["numeric"].index_select(0, target_level_rows)},
+                            sampled_strategies.index_select(0, target_level_rows),
+                            deterministic=False,
+                            compute_entropy=False,
+                        )
+                        target_level_actions[target_level_rows] = target_level_sample["actions"]
+                        target_level_logprobs[target_level_rows] = target_level_sample["logprobs"]
+                        target_level_logits[target_level_rows] = target_level_sample["logits"]
+                        target_level_probabilities[target_level_rows] = target_level_sample["probabilities"]
+                        target_level_masks[target_level_rows] = target_level_sample["masks"]
+                        active_target_levels_by_agent[target_level_rows] = target_level_sample["actions"]
+
                     active_strategy_by_agent = apply_strategy_decision(
                         active_strategy_by_agent, sampled_strategies, strategy_decision_valid
                     )
@@ -1161,6 +1203,7 @@ class Trainer:
                         previous_strategies=previous_strategies,
                         active_strategies=active_strategy_by_agent,
                         active_composition_features=active_composition_features_by_agent,
+                        active_target_levels=active_target_levels_by_agent,
                         recurrent_features=strategy_recurrent_features,
                         semantic_state_finite_validated=True,
                         semantic_entities=semantic_entities,
@@ -1203,6 +1246,13 @@ class Trainer:
                     "composition_probabilities": composition_probabilities,
                     "composition_decision_valid": composition_decision_valid,
                     "active_composition_features": active_composition_features_by_agent.clone(),
+                    "target_level_actions": target_level_actions,
+                    "target_level_logprobs": target_level_logprobs,
+                    "target_level_logits": target_level_logits,
+                    "target_level_probabilities": target_level_probabilities,
+                    "target_level_masks": target_level_masks,
+                    "target_level_decision_valid": target_level_decision_valid,
+                    "active_target_levels": active_target_levels_by_agent.clone(),
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
                     "composition_plan_identities": composition_plan_identities,
@@ -1416,6 +1466,7 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_target_levels_by_agent[agent_index] = -1
                         active_plan_identity_by_agent[agent_index] = None
                         active_plan_version_by_agent[agent_index] = -1
                         active_target_level_by_agent[agent_index] = -1
