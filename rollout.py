@@ -307,6 +307,17 @@ class RolloutBuffer:
             (self.num_steps, self.num_envs), dtype=torch.long, device=self.device
         )
         self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.composition_actions = torch.full(
+            (self.num_steps, self.num_envs), -1, dtype=torch.long, device=self.device
+        )
+        self.composition_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.composition_logits = torch.zeros(
+            (self.num_steps, self.num_envs, 32), dtype=torch.float32, device=self.device
+        )
+        self.composition_probabilities = torch.zeros_like(self.composition_logits)
+        self.composition_decision_valid = torch.zeros_like(self.trajectory_valid)
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
         )
@@ -389,6 +400,11 @@ class RolloutBuffer:
             self.strategy_novelty[self.ptr].zero_()
             self.strategy_boundary_reason[self.ptr].zero_()
             self.strategy_decision_valid[self.ptr].zero_()
+            self.composition_actions[self.ptr].fill_(-1)
+            self.composition_logprobs[self.ptr].zero_()
+            self.composition_logits[self.ptr].zero_()
+            self.composition_probabilities[self.ptr].zero_()
+            self.composition_decision_valid[self.ptr].zero_()
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
@@ -419,6 +435,11 @@ class RolloutBuffer:
             "strategy_novelty": (self.strategy_novelty, torch.float32),
             "strategy_boundary_reason": (self.strategy_boundary_reason, torch.long),
             "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
+            "composition_actions": (self.composition_actions, torch.long),
+            "composition_logprobs": (self.composition_logprobs, torch.float32),
+            "composition_logits": (self.composition_logits, torch.float32),
+            "composition_probabilities": (self.composition_probabilities, torch.float32),
+            "composition_decision_valid": (self.composition_decision_valid, torch.bool),
             "active_strategies": (self.active_strategies, torch.long),
             "previous_strategies": (self.previous_strategies, torch.long),
             "composition_plan_versions": (self.composition_plan_versions, torch.long),
@@ -431,6 +452,7 @@ class RolloutBuffer:
             optional_fields = {
                 "strategy_context", "strategy_novelty", "strategy_boundary_reason",
                 "strategy_logits", "strategy_probabilities",
+                "composition_logits", "composition_probabilities",
             }
             if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
@@ -444,6 +466,18 @@ class RolloutBuffer:
                     (self.num_envs, len(STRATEGY_CHOICES)),
                     dtype=torch.float32, device=self.device,
                 )
+            elif raw_value is None and name in {"composition_logits", "composition_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, 32), dtype=torch.float32, device=self.device
+                )
+            elif raw_value is None and name == "composition_actions":
+                raw_value = torch.full(
+                    (self.num_envs,), -1, dtype=torch.long, device=self.device
+                )
+            elif raw_value is None and name == "composition_logprobs":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "composition_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
             elif raw_value is None and name == "strategy_novelty":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "strategy_boundary_reason":
