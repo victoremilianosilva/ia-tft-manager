@@ -96,6 +96,19 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
 
 
 
+
+def test_native_ppo_input_keeps_missing_legacy_candidate_sidecar_unavailable():
+    projection = _native_projection(1)
+    projection.pop("composition_candidates")
+    batch = NativePPOInputBatch.from_projection(
+        np.zeros((1, 8, 1), dtype=np.float32),
+        np.zeros((1, 8, 1280), dtype=np.bool_),
+        projection,
+        torch.device("cpu"),
+    )
+    assert batch.semantic_state["composition_candidates"] == [None] * 8
+
+
 def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
     projection = _native_projection(1)
     candidate_set = {
