@@ -281,6 +281,7 @@ class PPOTrainer:
                     target_level_actions=hierarchical_decision.get("target_level_actions"),
                     target_level_decision_valid=hierarchical_decision.get("target_level_decision_valid"),
                     target_level_masks=hierarchical_decision.get("target_level_masks"),
+                    active_composition_features=hierarchical_decision.get("active_composition_features"),
                 )
                 if not isinstance(strategic, Mapping):
                     raise TypeError("evaluate_strategy_actions must return a mapping")
