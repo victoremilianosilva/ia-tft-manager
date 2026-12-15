@@ -68,7 +68,7 @@ def test_composition_candidate_policy_is_masked_and_strategy_conditioned():
     assert sampled["actions"].shape == (3,)
     assert masks.gather(1, sampled["actions"].unsqueeze(-1)).all()
     assert torch.allclose(sampled["probabilities"].sum(dim=-1), torch.ones(3))
-    assert torch.equal(sampled["probabilities"].masked_select(~masks), torch.zeros(5))
+    assert torch.equal(sampled["probabilities"].masked_select(~masks), torch.zeros(7))
     assert torch.isfinite(sampled["logprobs"]).all()
     assert torch.isfinite(sampled["entropy"]).all()
 
