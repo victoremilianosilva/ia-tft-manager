@@ -6478,6 +6478,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const bool emergency_spend_pressure =
             economic_hp_before <= 35.0 || economic_loss_streak_before >= 3 ||
             (std::isfinite(pre_action_board_quality) && pre_action_board_quality <= -0.35);
+        // Only the first PASS in a round is charged for a missed opportunity;
+        // subsequent PASS actions are waiting turns, not repeated decisions.
         const double economic_shop_opportunity_before =
             (type == 1 || type == 2)
                 ? lobby.economic_shop_opportunity_score(player_id)
