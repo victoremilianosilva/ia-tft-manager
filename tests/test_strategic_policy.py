@@ -48,6 +48,47 @@ def _policy_and_semantic(batch_size=2, hidden_size=16):
     return policy, obs, semantic, entities
 
 
+
+def test_composition_candidate_policy_is_masked_and_strategy_conditioned():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=3)
+    hidden = torch.randn(3, policy.recurrent_hidden_size)
+    features = torch.randn(3, 4, 16)
+    masks = torch.tensor([
+        [True, True, False, False],
+        [False, True, True, False],
+        [True, False, False, False],
+    ], dtype=torch.bool)
+    strategies = torch.tensor([0, 2, 4], dtype=torch.long)
+
+    sampled = policy._sample_composition_actions(
+        hidden, features, masks, strategies, deterministic=False,
+        compute_entropy=True,
+    )
+
+    assert sampled["actions"].shape == (3,)
+    assert masks.gather(1, sampled["actions"].unsqueeze(-1)).all()
+    assert torch.allclose(sampled["probabilities"].sum(dim=-1), torch.ones(3))
+    assert torch.equal(sampled["probabilities"].masked_select(~masks), torch.zeros(5))
+    assert torch.isfinite(sampled["logprobs"]).all()
+    assert torch.isfinite(sampled["entropy"]).all()
+
+    objective = sampled["logprobs"].sum() + sampled["entropy"].sum()
+    objective.backward()
+    assert policy.composition_candidate_encoder[0].weight.grad is not None
+    assert policy.composition_candidate_scorer[0].weight.grad is not None
+
+
+def test_composition_candidate_policy_rejects_rows_without_legal_options():
+    policy, _, _, _ = _policy_and_semantic(batch_size=2)
+    hidden = torch.randn(2, policy.recurrent_hidden_size)
+    features = torch.zeros(2, 3, 16)
+    masks = torch.tensor([[True, False, False], [False, False, False]])
+    strategies = torch.tensor([0, 1], dtype=torch.long)
+
+    with pytest.raises(ValueError, match="at least one legal candidate"):
+        policy._sample_composition_actions(hidden, features, masks, strategies)
+
+
 def test_candidate_features_are_aligned_with_bench_and_shop_slots():
     policy, obs, semantic, entities = _policy_and_semantic()
     entities[:, 28:37, 0] = 1.0
