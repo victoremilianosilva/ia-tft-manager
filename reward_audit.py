@@ -173,7 +173,9 @@ def _native_unit_progression_components(
         before[1] % 3 == 2 and after[1] % 3 == 1
     ) or (before[2] % 3 == 2 and after[2] % 3 == 1)
     expected_upgrade = after[2] > before[2] or after[3] > before[3]
-    expected_removed = after[2] < before[2] or after[3] < before[3]
+    expected_removed = action_type == 5 and (
+        after[2] < before[2] or after[3] < before[3]
+    )
     if (abs(progress_before - expected_before) > 1e-6
         or abs(progress_after - expected_after) > 1e-6
         or abs(progress_delta - (expected_after - expected_before)) > 1e-6
