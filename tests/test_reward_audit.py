@@ -973,6 +973,11 @@ def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     assert shadow["shadow_reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["components"]["total"] == pytest.approx(expected)
+    breakdown = record["player_rewards"][0]["action_component_breakdown"]
+    assert breakdown["board_quality"] == pytest.approx(expected)
+    assert breakdown["component_sum"] == pytest.approx(expected)
+    assert breakdown["ppo_action_reward"] == pytest.approx(expected)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
 
 
 def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
@@ -1075,6 +1080,59 @@ def test_reward_audit_rejects_tampered_board_quality_shadow():
     })
     with pytest.raises(RuntimeError, match="fórmula versionada"):
         _build(ledger, values)
+
+
+
+def test_acquisition_reward_requires_matching_native_physical_progression():
+    from reward_audit import _validate_acquisition_progression_alignment
+
+    valid = dict(
+        action_type=0, acquisition_evidence_available=True,
+        acquisition_champion_id=42, progression_evidence_available=True,
+        progression_champion_id=42, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0], upgrade_completed=False,
+    )
+    _validate_acquisition_progression_alignment(**valid)
+
+    no_progress = dict(valid)
+    no_progress["copies_before_by_star"] = [0, 1, 0, 0]
+    no_progress["copies_after_by_star"] = [0, 1, 0, 0]
+    with pytest.raises(ValueError, match="observed copy progress"):
+        _validate_acquisition_progression_alignment(**no_progress)
+
+    completed_merge = dict(valid)
+    completed_merge["copies_before_by_star"] = [0, 2, 0, 0]
+    completed_merge["copies_after_by_star"] = [0, 0, 1, 0]
+    completed_merge["upgrade_completed"] = True
+    _validate_acquisition_progression_alignment(**completed_merge)
+
+    wrong_identity = dict(valid)
+    wrong_identity["progression_champion_id"] = 99
+    with pytest.raises(ValueError, match="matching native progression identity"):
+        _validate_acquisition_progression_alignment(**wrong_identity)
+
+    missing_progression = dict(valid)
+    missing_progression["progression_evidence_available"] = False
+    with pytest.raises(ValueError, match="matching native progression identity"):
+        _validate_acquisition_progression_alignment(**missing_progression)
+
+
+def test_reward_audit_exposes_complete_action_component_reconciliation():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    record = _build(ledger, _inputs())
+    player = record["player_rewards"][0]
+    breakdown = player["action_component_breakdown"]
+
+    assert breakdown["component_sum"] == pytest.approx(breakdown["ppo_action_reward"])
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
+    assert breakdown["causal_action_event_id"] == player["action_decision"]["event"]["event_id"]
+    for component in (
+        "board_quality", "economic", "strategic_coherence", "opportunity_cost",
+        "acquisition", "unit_progression", "item_assignment", "action_efficiency",
+    ):
+        assert component in breakdown
+        assert player["components"][component] == pytest.approx(breakdown[component])
 
 
 def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
