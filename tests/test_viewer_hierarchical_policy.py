@@ -1,5 +1,3 @@
-import json
-
 import torch
 
 from viewer.session import _viewer_composition_candidate_inputs
@@ -56,7 +54,7 @@ def test_viewer_composition_candidates_accept_only_fresh_native_sidecar():
     candidate_set = _candidate_set()
     native_player = {
         "strategic_state": {
-            "composition_candidate_set_json": json.dumps(candidate_set),
+            "composition_candidate_set": candidate_set,
         }
     }
     features, mask, identities, status = _viewer_composition_candidate_inputs(
@@ -77,7 +75,7 @@ def test_viewer_composition_candidates_reject_stale_sidecar_without_fallback():
     candidate_set = _candidate_set()
     native_player = {
         "strategic_state": {
-            "composition_candidate_set_json": json.dumps(candidate_set),
+            "composition_candidate_set": candidate_set,
         }
     }
     features, mask, identities, status = _viewer_composition_candidate_inputs(
