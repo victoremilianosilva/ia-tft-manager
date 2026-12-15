@@ -890,8 +890,9 @@ class TFTPolicy(nn.Module):
     def get_value(
         self, obs=None, masks=None, semantic_state=None, native_input=None,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
+        active_strategies=None, active_composition_features=None,
     ):
-        """Evaluate a state using the same per-player recurrent memory as action selection."""
+        """Evaluate a state using the same recurrent and hierarchical intent context."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
             obs, masks, semantic_state, native_input
         )
@@ -906,7 +907,10 @@ class TFTPolicy(nn.Module):
             starts = torch.as_tensor(episode_start, dtype=torch.bool, device=obs.device).reshape(obs.shape[0])
             recurrent_state = recurrent_state * (~starts).to(encoded.dtype).unsqueeze(-1)
         next_state = self.recurrent_cell(encoded, recurrent_state)
-        value = self._critic_value(next_state, masks)
+        critic_features = self._condition_action_features(
+            next_state, active_strategies, active_composition_features
+        )
+        value = self._critic_value(critic_features, masks)
         return (value, next_state) if return_recurrent_state else value
 
     def get_action(
