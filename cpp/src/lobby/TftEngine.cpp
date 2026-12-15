@@ -4118,7 +4118,7 @@ struct TFTEngine::Impl {
                 // decision-correlated sidecar. These are alternatives/evidence,
                 // never a selected action or evaluator target.
                 {
-                    const auto candidate_sequence = strategic_context_sequences[i] + 1;
+                    const auto candidate_sequence = strategic_context_sequences[i];
                     nlohmann::json candidate_set = nlohmann::json::object();
                     candidate_set["schema_version"] = 1;
                     candidate_set["match_id"] = episode_id;
