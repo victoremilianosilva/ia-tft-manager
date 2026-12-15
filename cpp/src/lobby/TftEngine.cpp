@@ -9505,9 +9505,9 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
             candidate_set.value("round", std::uint32_t{0}) == snapshot.round &&
             candidate_set.value("source_sequence", std::uint64_t{0}) ==
                 impl_->strategic_context_sequences[i] + 1) {
-            strategic.composition_candidate_set = candidate_set;
+            strategic.composition_candidate_set_json = candidate_set.dump();
         } else {
-            strategic.composition_candidate_set = nullptr;
+            strategic.composition_candidate_set_json.clear();
         }
         if (semantic_strategic)
             semantic_strategic->composition_candidate_set_json = strategic.composition_candidate_set_json;
