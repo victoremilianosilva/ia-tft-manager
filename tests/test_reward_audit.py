@@ -812,6 +812,9 @@ def test_reward_audit_routes_unit_progression_sale_preservation_to_ppo_once():
     component = record["player_rewards"][0]["unit_progression_reward"]
     assert component["ppo_reward_applied"] is True
     assert component["pair_broken"] is True
+    assert component["transaction_outcome"]["classification"] == "wasted"
+    assert component["transaction_outcome"]["reason"] == "pair_broken"
+    assert component["transaction_outcome"]["evidence_source"] == "native_physical_star_counts"
     assert component["total"] == pytest.approx(-0.002)
     assert record["player_rewards"][0]["components"]["unit_progression"] == pytest.approx(-0.002)
     assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(-0.002)
