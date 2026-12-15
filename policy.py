@@ -14,6 +14,12 @@ from action_contract import (
     CRITIC_MASK_EMBED_DIM,
 )
 from hierarchical_rollout_contract import STRATEGY_CHOICES
+# Must remain in parity with cpp/src/lobby/EconomyEngine.cpp.
+# Prefix XP totals from level 2 to each target level (1..10).
+_TARGET_LEVEL_XP_PREFIX = (0, 0, 0, 2, 8, 18, 38, 74, 130, 198, 266)
+_TARGET_LEVEL_XP_PER_BUY = 4
+_TARGET_LEVEL_GOLD_PER_BUY = 4
+
 from semantic_observation import (
     SEMANTIC_NUMERIC_DIM,
     SEMANTIC_GLOBAL_FEATURES,
@@ -1315,22 +1321,25 @@ class TFTPolicy(nn.Module):
         candidates[:, :, 10] = numeric[:, 15].unsqueeze(-1) # stage
         candidates[:, :, 11] = numeric[:, 17].unsqueeze(-1) # active composition
         candidates[:, :, 12] = numeric[:, 70].unsqueeze(-1) # planner target available
-        # Preserve the planner's target as a soft reference, not a PPO label.
-        # Each legal level exposes both exact agreement and normalized distance,
-        # allowing the policy to trade the proposal against current economy/HP.
-        planner_target = torch.round(numeric[:, 71] * 10.0).to(dtype=torch.long)
-        planner_available = numeric[:, 70].clamp(0.0, 1.0)
-        planner_valid = (planner_target >= 1) & (planner_target <= 10)
-        planner_match = (
-            (level_values.unsqueeze(0) == planner_target.unsqueeze(-1))
-            & planner_valid.unsqueeze(-1)
-        ).to(numeric.dtype)
-        planner_distance = (
-            (level_values.unsqueeze(0) - planner_target.unsqueeze(-1)).abs().to(numeric.dtype)
-            / 9.0
-        ) * planner_valid.to(numeric.dtype).unsqueeze(-1)
-        candidates[:, :, 13] = planner_match * planner_available.unsqueeze(-1)
-        candidates[:, :, 14] = planner_distance * planner_available.unsqueeze(-1)
+        # Project the exact native XP purchase cost to each candidate level.
+        # This is a planning cost, not a legality mask: long-term target levels
+        # remain selectable even when they are not immediately affordable.
+        xp_prefix = numeric.new_tensor(_TARGET_LEVEL_XP_PREFIX)
+        current_xp = torch.round(numeric[:, 7] * 10.0).to(dtype=torch.long)
+        current_gold = torch.round(numeric[:, 5] * 200.0).to(dtype=torch.long)
+        target_prefix = xp_prefix.index_select(0, level_values)
+        current_prefix = xp_prefix.index_select(0, current_levels.clamp(1, 10))
+        xp_needed = (
+            target_prefix.unsqueeze(0)
+            - current_prefix.unsqueeze(-1)
+            - current_xp.unsqueeze(-1)
+        ).clamp_min(0.0)
+        xp_purchases = torch.ceil(xp_needed / float(_TARGET_LEVEL_XP_PER_BUY))
+        projected_gold_cost = xp_purchases * float(_TARGET_LEVEL_GOLD_PER_BUY)
+        candidates[:, :, 13] = projected_gold_cost / 200.0
+        candidates[:, :, 14] = (
+            current_gold.to(numeric.dtype).unsqueeze(-1) - projected_gold_cost
+        ) / 200.0
         candidates[:, :, 15] = 2.0  # explicit target-level candidate type marker
         if not torch.isfinite(candidates).all():
             raise ValueError("Target-level candidate features contain NaN or infinity.")
