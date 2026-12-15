@@ -718,7 +718,7 @@ def test_acquisition_reward_is_gated_by_observed_native_progress_without_disabli
     assert "acquisition_evidence_available" in engine
     assert "opportunity_cost.total + acquisition.total" in engine
     assert "static bool has_observed_acquisition_progress(" in manager
-    assert "progression.progress_delta > 1e-9 || progression.upgrade_completed" in manager
+    assert "progression.progress_delta > 1e-9;" in manager
     assert "RewardManager::calculate_native_opportunity_cost_reward(" in engine
 
 
