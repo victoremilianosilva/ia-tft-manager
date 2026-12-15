@@ -890,7 +890,7 @@ class TFTPolicy(nn.Module):
     def get_value(
         self, obs=None, masks=None, semantic_state=None, native_input=None,
         recurrent_state=None, episode_start=None, return_recurrent_state=False,
-        active_strategies=None, active_composition_features=None,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
         """Evaluate a state using the same recurrent and hierarchical intent context."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -907,8 +907,12 @@ class TFTPolicy(nn.Module):
             starts = torch.as_tensor(episode_start, dtype=torch.bool, device=obs.device).reshape(obs.shape[0])
             recurrent_state = recurrent_state * (~starts).to(encoded.dtype).unsqueeze(-1)
         next_state = self.recurrent_cell(encoded, recurrent_state)
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
         critic_features = self._condition_action_features(
-            next_state, active_strategies, active_composition_features
+            next_state, active_strategies, active_composition_features,
+            active_target_level_features,
         )
         value = self._critic_value(critic_features, masks)
         return (value, next_state) if return_recurrent_state else value
@@ -1074,7 +1078,8 @@ class TFTPolicy(nn.Module):
             raise ValueError("previous_strategies contains an unsupported strategy ID.")
 
     def _condition_action_features(
-        self, recurrent_features, active_strategies=None, active_composition_features=None
+        self, recurrent_features, active_strategies=None, active_composition_features=None,
+        active_target_level_features=None,
     ):
         """Use the learned strategic head directions as actor-side context.
 
@@ -1120,6 +1125,22 @@ class TFTPolicy(nn.Module):
             )
             conditioned = conditioned + (
                 composition_embedding * known_composition.to(composition_embedding.dtype)
+            ) / 2.0
+        if active_target_level_features is not None:
+            if (
+                not isinstance(active_target_level_features, torch.Tensor)
+                or active_target_level_features.dtype != torch.float32
+                or tuple(active_target_level_features.shape) != (batch_size, 16)
+                or active_target_level_features.device != recurrent_features.device
+                or not torch.isfinite(active_target_level_features).all()
+            ):
+                raise ValueError(
+                    "active_target_level_features must be finite device-local float32 [batch, 16]."
+                )
+            known_target = active_target_level_features.abs().sum(dim=-1, keepdim=True) > 0
+            target_embedding = self.composition_candidate_encoder(active_target_level_features)
+            conditioned = conditioned + (
+                target_embedding * known_target.to(target_embedding.dtype)
             ) / 2.0
         return conditioned
 
@@ -1348,7 +1369,7 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_strategy_decision=False,
         previous_strategies=None, strategy_context=None, active_strategies=None,
-        active_composition_features=None,
+        active_composition_features=None, active_target_levels=None,
     ):
         """Consume either explicit PPO tensors or one typed native input batch."""
         obs, masks, semantic_state = self._resolve_native_ppo_input(
@@ -1364,6 +1385,7 @@ class TFTPolicy(nn.Module):
             strategy_context=strategy_context,
             active_strategies=active_strategies,
             active_composition_features=active_composition_features,
+            active_target_levels=active_target_levels,
         )
         actions, logprob, entropy, value, _ = result[:5]
         if return_strategy_decision:
@@ -1464,6 +1486,7 @@ class TFTPolicy(nn.Module):
         return_strategy_decision=False, previous_strategies=None, strategy_context=None,
         recurrent_features=None, semantic_state_finite_validated=False,
         active_strategies=None, semantic_entities=None, active_composition_features=None,
+        active_target_levels=None,
     ):
         masks = self._validate_mask_bundle(obs, masks)
         if not semantic_state_finite_validated:
@@ -1586,10 +1609,14 @@ class TFTPolicy(nn.Module):
                 raise ValueError("Precomputed recurrent_features must be device-local float32 [batch, hidden].")
             recurrent_state_out = recurrent_features
         features = recurrent_state_out
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
         action_features = self._condition_action_features(
             features,
             active_strategies if active_strategies is not None else previous_strategies,
             active_composition_features,
+            active_target_level_features,
         )
 
         # --- Action type ---
@@ -2090,7 +2117,7 @@ class TFTPolicy(nn.Module):
         self, obs, actions, masks, semantic_state=None, validate_semantic_finite=True,
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, return_recurrent_features=False,
-        active_strategies=None, active_composition_features=None,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
         # Encode the independent semantic/spatial path for the full sequence
         # in one batch. Replay the GRU and action heads in order to preserve BPTT.
@@ -2255,7 +2282,7 @@ class TFTPolicy(nn.Module):
         compute_entropy=True, recurrent_state=None, episode_start=None,
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
         candidate_features=None, item_features=None, inputs_validated=False,
-        active_strategies=None, active_composition_features=None,
+        active_strategies=None, active_composition_features=None, active_target_levels=None,
     ):
         if not inputs_validated:
             masks = self._validate_mask_bundle(obs, masks)
@@ -2295,8 +2322,12 @@ class TFTPolicy(nn.Module):
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
         next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
         hidden = next_recurrent_state
+        active_target_level_features = self._active_target_level_features(
+            semantic_state, active_target_levels
+        )
         action_hidden = self._condition_action_features(
-            hidden, active_strategies, active_composition_features
+            hidden, active_strategies, active_composition_features,
+            active_target_level_features,
         )
         if candidate_features is None:
             candidate_features = self._candidate_features(
