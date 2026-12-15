@@ -127,9 +127,7 @@ def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
             "main_carry_id": 17,
         }],
     }
-    projection["identities"][3]["strategic_owner_provenance"] = {
-        "strategic_context_sequence": 6,
-    }
+    projection["identities"][3]["strategic_context_sequence"] = 6
     projection["composition_candidates"][0][3] = candidate_set
     batch = NativePPOInputBatch.from_projection(
         np.zeros((1, 8, 1), dtype=np.float32),
