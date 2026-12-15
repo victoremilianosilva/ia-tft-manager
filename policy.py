@@ -485,7 +485,7 @@ class TFTPolicy(nn.Module):
             nn.Tanh(),
         )
         self.composition_candidate_scorer = nn.Sequential(
-            nn.Linear(hidden_size * 2, hidden_size),
+            nn.Linear(hidden_size * 2 + len(STRATEGY_CHOICES), hidden_size),
             nn.Tanh(),
             nn.Linear(hidden_size, 1),
         )
@@ -1173,7 +1173,9 @@ class TFTPolicy(nn.Module):
             "probabilities": distribution.probs.detach(),
         }
 
-    def _composition_candidate_logits(self, recurrent_features, candidate_features):
+    def _composition_candidate_logits(
+        self, recurrent_features, candidate_features, selected_strategies
+    ):
         if (
             not isinstance(candidate_features, torch.Tensor)
             or candidate_features.ndim != 3
@@ -1184,15 +1186,25 @@ class TFTPolicy(nn.Module):
             or not torch.isfinite(candidate_features).all()
         ):
             raise ValueError("Composition candidate features must be finite float32 [batch, options, 16].")
+        self._validate_previous_strategies(
+            selected_strategies, (recurrent_features.shape[0],), recurrent_features.device
+        )
+        if (selected_strategies < 0).any():
+            raise ValueError("Composition selection requires the PPO-selected strategic posture.")
         candidate_embeddings = self.composition_candidate_encoder(candidate_features)
         context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
+        strategy_context = F.one_hot(
+            selected_strategies, num_classes=len(STRATEGY_CHOICES)
+        ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
+            -1, candidate_embeddings.shape[1], -1
+        )
         return self.composition_candidate_scorer(
-            torch.cat((context, candidate_embeddings), dim=-1)
+            torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
         ).squeeze(-1)
 
     def _sample_composition_actions(
-        self, recurrent_features, candidate_features, candidate_mask, deterministic=False,
-        compute_entropy=True,
+        self, recurrent_features, candidate_features, candidate_mask, selected_strategies,
+        deterministic=False, compute_entropy=True,
     ):
         if (
             not isinstance(candidate_mask, torch.Tensor)
@@ -1202,7 +1214,7 @@ class TFTPolicy(nn.Module):
             or not candidate_mask.any(dim=-1).all()
         ):
             raise ValueError("Every sampled composition decision requires at least one legal candidate.")
-        logits = self._composition_candidate_logits(recurrent_features, candidate_features)
+        logits = self._composition_candidate_logits(recurrent_features, candidate_features, selected_strategies)
         logits = self._mask_logits(logits, candidate_mask)
         actions, distribution = self._sample_categorical(logits, deterministic)
         logprobs = distribution.log_prob(actions)
@@ -1939,7 +1951,10 @@ class TFTPolicy(nn.Module):
                     raise ValueError("A sampled composition action is blocked by its stored candidate mask.")
                 selected_recurrent = strategy_features[composition_decision_valid]
                 selected_logits = self._mask_logits(
-                    self._composition_candidate_logits(selected_recurrent, selected_features),
+                    self._composition_candidate_logits(
+                        selected_recurrent, selected_features,
+                        strategy_actions[composition_decision_valid],
+                    ),
                     selected_masks,
                 )
                 distribution = Categorical(logits=selected_logits)
