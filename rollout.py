@@ -735,7 +735,7 @@ class RolloutBuffer:
         active_target_levels = values["active_target_levels"].detach().cpu().numpy()
         if np.any(target_level_decision_valid & ~decision_valid):
             raise ValueError("Target-level decisions must occur at a valid strategic decision boundary.")
-        if np.any((active_target_levels < UNKNOWN_TARGET_LEVEL) | (active_target_levels > 10)):
+        if np.any((active_target_levels != UNKNOWN_TARGET_LEVEL) & ((active_target_levels < 1) | (active_target_levels > 10))):
             raise ValueError("Active target levels must be unknown (-1) or between 1 and 10.")
         selected_target_rows = np.flatnonzero(target_level_decision_valid)
         if selected_target_rows.size:
