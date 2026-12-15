@@ -130,6 +130,9 @@ class PPOTrainer:
             evaluation_kwargs["active_strategies"] = hierarchical_decision.get(
                 "active_strategies"
             )
+            evaluation_kwargs["active_composition_features"] = hierarchical_decision.get(
+                "active_composition_features"
+            )
         evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
         new_logprob, entropy, new_values = evaluated[:3]
 
@@ -437,7 +440,7 @@ class PPOTrainer:
                             "strategy_advantages", "strategy_returns",
                             "composition_actions", "composition_logprobs",
                             "composition_logits", "composition_probabilities",
-                            "composition_decision_valid",
+                            "composition_decision_valid", "active_composition_features",
                         )
                     },
                 )
