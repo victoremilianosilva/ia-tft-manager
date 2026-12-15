@@ -25,7 +25,7 @@ public:
         PlannerEvidenceSnapshot planner_evidence;
         UnitPrioritySnapshot unit_priorities;
         LineupPlan lineup;
-        nlohmann::json composition_candidate_set{nullptr};
+        nlohmann::json composition_candidate_set = nullptr;
         bool planner_outputs_valid{false};
         bool diagnostics_enabled{true};
         bool debug_enabled{false};
