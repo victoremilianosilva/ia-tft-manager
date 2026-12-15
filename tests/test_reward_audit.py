@@ -834,6 +834,17 @@ def test_native_purchase_context_requires_explicit_rollback_and_reconciles_refun
     assert rejected["purchase_execution"]["classification"] == "not_applied"
     assert rejected["purchase_execution"]["explicit_rollback_evidence"] is False
 
+    import pytest
+    with pytest.raises(ValueError, match="explicit native refund evidence"):
+        _native_purchase_context_components({
+            "action_type": 0, "handler_applied": False, "purchase_rolled_back": True,
+            "purchase_attempted_cost": 4, "purchase_refund": 2, "action_cost": 0,
+            "gold_before": 30, "gold_after": 30, "status_reason": "purchase_rolled_back",
+            "strategic_coherence_evidence_available": False,
+            "strategic_traits_before": [], "strategic_traits_after": [],
+            "acquisition_unit_relation": -1, "event_id": "episode/1/action/6",
+        })
+
 
 def test_native_purchase_context_does_not_infer_synergy_or_bridge_without_evidence():
     from reward_audit import _native_purchase_context_components
