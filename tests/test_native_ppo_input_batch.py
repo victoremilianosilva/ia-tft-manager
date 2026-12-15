@@ -27,9 +27,10 @@ def _projection(lobbies=2):
             (agents, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS),
             dtype=np.int64,
         ),
-        "identities": [{"player_id": index % 8} for index in range(agents)],
+        "identities": [{"episode_id": 1, "round": 1, "player_id": index % 8} for index in range(agents)],
         "hashes": ["0" * 64 for _ in range(agents)],
         "entity_identity": [{"occupied": [False] * SEMANTIC_ENTITY_SLOTS} for _ in range(agents)],
+        "composition_candidates": [[None for _ in range(8)] for _ in range(lobbies)],
         "contract_id": "tft.ppo.semantic-native-state.v9",
         "contract_hash": "1" * 64,
     }
@@ -92,6 +93,56 @@ def test_native_ppo_input_batch_preserves_aligned_zero_copy_carriers():
         batch.masks["board_move_target_masks"],
         torch.zeros((lobbies * 8, 28, 28), dtype=torch.bool),
     )
+
+
+
+def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
+    projection = _native_projection(1)
+    candidate_set = {
+        "schema_version": 1,
+        "match_id": 1,
+        "player_id": 3,
+        "round": 1,
+        "source_sequence": 7,
+        "producer": "NativeStrategicCompositionGenerator",
+        "valid": True,
+        "has_options": True,
+        "options": [{
+            "composition_identity": "native:TraitA",
+            "direction": "TraitA",
+            "candidate_unit_ids": [17, 18],
+            "main_carry_id": 17,
+        }],
+    }
+    projection["composition_candidates"][0][3] = candidate_set
+    batch = NativePPOInputBatch.from_projection(
+        np.zeros((1, 8, 1), dtype=np.float32),
+        np.zeros((1, 8, 1280), dtype=np.bool_),
+        projection,
+        torch.device("cpu"),
+    )
+    assert batch.semantic_state["composition_candidates"][3] == candidate_set
+    assert batch.semantic_state["composition_candidates"][2] is None
+
+
+def test_native_ppo_input_rejects_stale_composition_candidate_sidecar():
+    projection = _native_projection(1)
+    projection["composition_candidates"][0][3] = {
+        "schema_version": 1,
+        "match_id": 1,
+        "player_id": 3,
+        "round": 0,
+        "source_sequence": 7,
+        "valid": True,
+        "options": [],
+    }
+    with pytest.raises(ValueError, match="identity, freshness, or schema"):
+        NativePPOInputBatch.from_projection(
+            np.zeros((1, 8, 1), dtype=np.float32),
+            np.zeros((1, 8, 1280), dtype=np.bool_),
+            projection,
+            torch.device("cpu"),
+        )
 
 
 def test_native_ppo_input_copies_only_readonly_observation_carriers():
