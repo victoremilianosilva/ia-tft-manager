@@ -8850,7 +8850,7 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             candidate_set.value("player_id", -1) == static_cast<std::int32_t>(i) &&
             candidate_set.value("round", std::uint32_t{0}) == projection.round &&
             candidate_set.value("source_sequence", std::uint64_t{0}) ==
-                impl_->strategic_context_sequences[i] + 1) {
+                impl_->strategic_context_sequences[i]) {
             strategic.composition_candidate_set_json = candidate_set.dump();
         } else {
             strategic.composition_candidate_set_json.clear();
