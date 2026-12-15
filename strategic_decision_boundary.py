@@ -47,7 +47,8 @@ def compute_strategy_decision_boundary(
     """Return boundary mask, novelty state, current novelty and reason codes.
 
     Reason codes are 0=none, 1=initial identity, 2=entity/trait change,
-    3=urgent numeric change, 4=accumulated semantic novelty, and 5=native plan revision.
+    3=urgent numeric change, 4=accumulated semantic novelty, 5=native plan
+    revision and 6=crossing the 50-gold investment threshold.
     """
     vectors = (
         transition_valid, active_strategies, novelty_accumulator,
