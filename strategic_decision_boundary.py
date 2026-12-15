@@ -23,10 +23,13 @@ STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE = 3
 STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY = 4
 STRATEGY_BOUNDARY_PLAN_REVISION = 5
 # semantic_observation.py v9 global feature order: gold/200 is index 5.
-# Crossing 50 gold reopens PPO strategic arbitration; it does not force spending.
+# Crossing 50 gold and each additional 10-gold surplus band reopen PPO
+# strategic arbitration; neither event forces spending.
 STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD = 6
 STRATEGY_GOLD_FEATURE_INDEX = 5
-STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED = 50.0 / 200.0
+STRATEGY_GOLD_NORMALIZER = 200
+STRATEGY_GOLD_INVESTMENT_THRESHOLD = 50
+STRATEGY_GOLD_REVIEW_BAND_SIZE = 10
 
 
 def compute_strategy_decision_boundary(
@@ -48,7 +51,7 @@ def compute_strategy_decision_boundary(
 
     Reason codes are 0=none, 1=initial identity, 2=entity/trait change,
     3=urgent numeric change, 4=accumulated semantic novelty, 5=native plan
-    revision and 6=crossing the 50-gold investment threshold.
+    revision and 6=crossing 50 gold or another 10-gold surplus band.
     """
     vectors = (
         transition_valid, active_strategies, novelty_accumulator,
@@ -90,23 +93,39 @@ def compute_strategy_decision_boundary(
     ).any(dim=(-1, -2))
     entity_urgent = champion_changed | traits_changed
     numeric_urgent = numeric_delta >= urgent_delta_threshold
-    # A 50-gold threshold crossing is economically material even though the
-    # normalized delta (1/200) is below the generic novelty deadband. Reopen
-    # strategy arbitration exactly on the crossing in either direction; while
-    # gold remains on the same side, do not repeatedly reopen the head.
-    gold_threshold_crossed = torch.zeros_like(transition_valid)
+    # A 50-gold threshold crossing is economically material even though
+    # normalized gold changes sit below the generic novelty deadband. Reopen
+    # again at each additional 10-gold surplus band, in either direction, so
+    # accumulated reserves are periodically reconsidered without forcing spend.
+    gold_review_band_changed = torch.zeros_like(transition_valid)
     if current_numeric.shape[-1] > STRATEGY_GOLD_FEATURE_INDEX:
-        current_gold_above_threshold = (
-            current_numeric[:, STRATEGY_GOLD_FEATURE_INDEX]
-            >= STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED
+        current_gold = torch.round(
+            current_numeric[:, STRATEGY_GOLD_FEATURE_INDEX] * STRATEGY_GOLD_NORMALIZER
+        ).to(dtype=torch.long)
+        previous_gold = torch.round(
+            previous_numeric[:, STRATEGY_GOLD_FEATURE_INDEX] * STRATEGY_GOLD_NORMALIZER
+        ).to(dtype=torch.long)
+        current_surplus_band = torch.div(
+            current_gold - STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            STRATEGY_GOLD_REVIEW_BAND_SIZE,
+            rounding_mode="floor",
         )
-        previous_gold_above_threshold = (
-            previous_numeric[:, STRATEGY_GOLD_FEATURE_INDEX]
-            >= STRATEGY_GOLD_INVESTMENT_THRESHOLD_NORMALIZED
+        previous_surplus_band = torch.div(
+            previous_gold - STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            STRATEGY_GOLD_REVIEW_BAND_SIZE,
+            rounding_mode="floor",
         )
-        gold_threshold_crossed = (
-            current_gold_above_threshold != previous_gold_above_threshold
+        current_surplus_band = torch.where(
+            current_gold >= STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            current_surplus_band,
+            torch.full_like(current_surplus_band, -1),
         )
+        previous_surplus_band = torch.where(
+            previous_gold >= STRATEGY_GOLD_INVESTMENT_THRESHOLD,
+            previous_surplus_band,
+            torch.full_like(previous_surplus_band, -1),
+        )
+        gold_review_band_changed = current_surplus_band != previous_surplus_band
     accumulated = novelty_accumulator + (numeric_delta - noise_floor).clamp_min(0.0)
     first_decision = active_strategies < 0
     accumulated_boundary = accumulated >= novelty_threshold
@@ -114,7 +133,7 @@ def compute_strategy_decision_boundary(
     reason = torch.where(accumulated_boundary, STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY, reason)
     reason = torch.where(numeric_urgent, STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE, reason)
     reason = torch.where(
-        gold_threshold_crossed,
+        gold_review_band_changed,
         torch.full_like(reason, STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD),
         reason,
     )
