@@ -1254,6 +1254,95 @@ class TFTPolicy(nn.Module):
             "probabilities": distribution.probs.detach(),
         }
 
+    def _target_level_candidate_features(self, semantic_state):
+        """Build legal target-level alternatives from the current native economy state."""
+        if not isinstance(semantic_state, Mapping):
+            raise TypeError("Target-level candidates require the native semantic-state mapping.")
+        numeric = semantic_state.get("numeric")
+        if (
+            not isinstance(numeric, torch.Tensor)
+            or numeric.ndim != 2
+            or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM
+            or numeric.dtype != torch.float32
+        ):
+            raise ValueError("Target-level candidates require float32 semantic numeric [batch, features].")
+        current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
+        level_values = torch.arange(1, 11, dtype=torch.long, device=numeric.device)
+        candidate_mask = level_values.unsqueeze(0) >= current_levels.unsqueeze(-1)
+        candidate_mask &= (
+            (current_levels >= 1) & (current_levels <= 10)
+        ).unsqueeze(-1)
+
+        batch_size = numeric.shape[0]
+        candidates = numeric.new_zeros((batch_size, 10, 16))
+        candidates[:, :, 0] = level_values.to(numeric.dtype).unsqueeze(0) / 10.0
+        candidates[:, :, 1] = (
+            level_values.unsqueeze(0) - current_levels.unsqueeze(-1)
+        ).to(numeric.dtype) / 10.0
+        # Native planner target level is evidence, not a PPO label. Keep it as
+        # one candidate feature so PPO can retain or override it contextually.
+        candidates[:, :, 2] = numeric[:, 71].unsqueeze(-1)
+        candidates[:, :, 3] = numeric[:, 5].unsqueeze(-1)   # current gold
+        candidates[:, :, 4] = numeric[:, 0].unsqueeze(-1)   # current HP
+        candidates[:, :, 5] = numeric[:, 7].unsqueeze(-1)   # current XP
+        candidates[:, :, 6] = numeric[:, 8].unsqueeze(-1)   # win streak
+        candidates[:, :, 7] = numeric[:, 9].unsqueeze(-1)   # loss streak
+        candidates[:, :, 8] = numeric[:, 10].unsqueeze(-1)  # gold before interest
+        candidates[:, :, 9] = numeric[:, 11].unsqueeze(-1)  # interest
+        candidates[:, :, 10] = numeric[:, 15].unsqueeze(-1) # stage
+        candidates[:, :, 11] = numeric[:, 17].unsqueeze(-1) # active composition
+        candidates[:, :, 12] = numeric[:, 70].unsqueeze(-1) # planner target available
+        candidates[:, :, 15] = 2.0  # explicit target-level candidate type marker
+        if not torch.isfinite(candidates).all():
+            raise ValueError("Target-level candidate features contain NaN or infinity.")
+        return candidates, candidate_mask
+
+    def _sample_target_level_actions(
+        self, recurrent_features, semantic_state, selected_strategies,
+        deterministic=False, compute_entropy=True,
+    ):
+        candidate_features, candidate_mask = self._target_level_candidate_features(
+            semantic_state
+        )
+        if not candidate_mask.any(dim=-1).all():
+            raise ValueError("Every target-level decision requires at least one legal level.")
+        logits = self._mask_logits(
+            self._composition_candidate_logits(
+                recurrent_features, candidate_features, selected_strategies
+            ),
+            candidate_mask,
+        )
+        indices, distribution = self._sample_categorical(logits, deterministic)
+        return {
+            "actions": indices + 1,
+            "indices": indices,
+            "logprobs": distribution.log_prob(indices),
+            "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(indices, dtype=torch.float32),
+            "masks": candidate_mask,
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
+        }
+
+    def _active_target_level_features(self, semantic_state, active_target_levels):
+        if active_target_levels is None:
+            return None
+        numeric = semantic_state.get("numeric") if isinstance(semantic_state, Mapping) else None
+        if (
+            not isinstance(numeric, torch.Tensor)
+            or numeric.ndim != 2
+            or active_target_levels.dtype != torch.long
+            or tuple(active_target_levels.shape) != (numeric.shape[0],)
+            or active_target_levels.device != numeric.device
+            or bool(((active_target_levels < -1) | (active_target_levels > 10)).any())
+        ):
+            raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
+        candidates, _ = self._target_level_candidate_features(semantic_state)
+        indices = active_target_levels.clamp(min=1, max=10) - 1
+        selected = candidates.gather(
+            1, indices.view(-1, 1, 1).expand(-1, 1, 16)
+        ).squeeze(1)
+        return selected * (active_target_levels >= 1).to(selected.dtype).unsqueeze(-1)
+
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
