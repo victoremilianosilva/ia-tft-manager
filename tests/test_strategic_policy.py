@@ -126,6 +126,31 @@ def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions
     assert not torch.allclose(without_target, with_target)
 
 
+def test_target_level_choice_is_replayed_as_a_separate_ppo_decision():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    semantic["numeric"][:, 6] = 0.6
+    semantic["numeric"][:, 70] = 1.0
+    semantic["numeric"][:, 71] = 0.8
+    decision = policy.evaluate_strategy_actions(
+        obs,
+        torch.tensor([0], dtype=torch.long),
+        torch.ones(1, 5, dtype=torch.bool),
+        decision_valid=torch.tensor([True]),
+        previous_strategies=torch.tensor([-1], dtype=torch.long),
+        composition_plan_versions=torch.tensor([1], dtype=torch.long),
+        target_levels=torch.tensor([8], dtype=torch.long),
+        composition_plan_identities=["a" * 64],
+        semantic_state=semantic,
+        recurrent_state=torch.zeros(1, policy.recurrent_hidden_size),
+        episode_start=torch.zeros(1, dtype=torch.bool),
+        target_level_actions=torch.tensor([8], dtype=torch.long),
+        target_level_decision_valid=torch.tensor([True]),
+    )
+    assert torch.isfinite(decision["logprobs"]).all()
+    decision["logprobs"].sum().backward()
+    assert policy.composition_candidate_scorer[0].weight.grad is not None
+
+
 def test_composition_candidate_policy_rejects_rows_without_legal_options():
     policy, _, _, _ = _policy_and_semantic(batch_size=2)
     hidden = torch.randn(2, policy.recurrent_hidden_size)
