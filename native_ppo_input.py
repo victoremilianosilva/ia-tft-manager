@@ -363,18 +363,27 @@ class NativePPOInputBatch:
                         raise TypeError(
                             "Native composition candidate set must be a mapping or None."
                         )
+                    owner_provenance = identity.get("strategic_owner_provenance")
+                    expected_source_sequence = (
+                        owner_provenance.get("strategic_context_sequence") + 1
+                        if isinstance(owner_provenance, Mapping)
+                        and isinstance(owner_provenance.get("strategic_context_sequence"), int)
+                        else None
+                    )
                     if (
                         candidate_set.get("schema_version") != 1
                         or candidate_set.get("match_id") != identity.get("episode_id")
                         or candidate_set.get("player_id") != identity.get("player_id")
                         or candidate_set.get("round") != identity.get("round")
-                        or candidate_set.get("source_sequence", 0) <= 0
+                        or expected_source_sequence is None
+                        or candidate_set.get("source_sequence") != expected_source_sequence
                         or candidate_set.get("valid") is not True
                         or not isinstance(candidate_set.get("options"), list)
                     ):
                         raise ValueError(
                             "Native composition candidate set identity, freshness, or schema is invalid."
                         )
+                    seen_candidate_identities = set()
                     for option in candidate_set["options"]:
                         if (
                             not isinstance(option, Mapping)
@@ -386,6 +395,22 @@ class NativePPOInputBatch:
                             raise ValueError(
                                 "Native composition candidate option is incomplete."
                             )
+                        identity_key = option["composition_identity"]
+                        if identity_key in seen_candidate_identities:
+                            raise ValueError("Native composition candidate identities must be unique.")
+                        seen_candidate_identities.add(identity_key)
+                        for numeric_field in (
+                            "anchor_value", "transition_cost", "contestation"
+                        ):
+                            value = option.get(numeric_field)
+                            if (
+                                isinstance(value, bool)
+                                or not isinstance(value, (int, float))
+                                or not np.isfinite(value)
+                            ):
+                                raise ValueError(
+                                    f"Native composition candidate {numeric_field} must be finite."
+                                )
                     flattened_candidates.append(candidate_set)
 
         contract_id = projection.get("contract_id")
