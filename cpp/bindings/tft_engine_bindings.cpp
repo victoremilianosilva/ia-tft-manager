@@ -1972,7 +1972,7 @@ public:
                                     !(e.purchase_attempted_cost > 0 &&
                                       e.purchase_refund == e.purchase_attempted_cost &&
                                       e.action_cost == 0)))
-                            : (e.purchase_attempted_cost == 0 && e.purchase_refund == 0));
+                            : (e.purchase_attempted_cost == 0 && e.purchase_refund == 0)));
                 const bool progression_contract_valid =
                     purchase_transaction_valid &&
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
