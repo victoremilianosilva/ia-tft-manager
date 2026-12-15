@@ -351,27 +351,27 @@ def _viewer_composition_candidate_inputs(
             return features, mask, identities, "invalid_option"
         unit = option.get("anchor_unit")
         unit = unit if isinstance(unit, Mapping) else {}
-        raw_features = (
-            option.get("anchor_value", 0.0) / 50.0,
-            option.get("transition_cost", 0.0),
-            option.get("contestation", 0.0) / 21.0,
-            option.get("reusable_owned_units", 0) / 10.0,
-            float(bool(option.get("shop_available", False))),
-            unit.get("cost", 0) / 5.0,
-            unit.get("star", 1) / 3.0,
-            unit.get("copies_owned", 0) / 9.0,
-            float(bool(unit.get("on_board", False))),
-            float(bool(unit.get("on_bench", False))),
-            float(bool(unit.get("is_core", False))),
-            unit.get("board_contribution", 0.0),
-            unit.get("composition_fit", 0.0),
-            unit.get("item_fit", 0.0),
-            float(bool(unit.get("item_fit_available", False))),
-            unit.get("item_fit_uncertainty", 1.0),
-        )
         try:
+            raw_features = (
+                option.get("anchor_value", 0.0) / 50.0,
+                option.get("transition_cost", 0.0),
+                option.get("contestation", 0.0) / 21.0,
+                option.get("reusable_owned_units", 0) / 10.0,
+                float(bool(option.get("shop_available", False))),
+                unit.get("cost", 0) / 5.0,
+                unit.get("star", 1) / 3.0,
+                unit.get("copies_owned", 0) / 9.0,
+                float(bool(unit.get("on_board", False))),
+                float(bool(unit.get("on_bench", False))),
+                float(bool(unit.get("is_core", False))),
+                unit.get("board_contribution", 0.0),
+                unit.get("composition_fit", 0.0),
+                unit.get("item_fit", 0.0),
+                float(bool(unit.get("item_fit_available", False))),
+                unit.get("item_fit_uncertainty", 1.0),
+            )
             row = np.asarray(raw_features, dtype=np.float32)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return features, mask, identities, "invalid_features"
         if row.shape != (COMPOSITION_CANDIDATE_FEATURES,) or not np.isfinite(row).all():
             return features, mask, identities, "invalid_features"
@@ -1403,6 +1403,7 @@ class ViewerSession:
             "mask": candidate_mask[0].detach().cpu().tolist() if composition_decision_valid_value else None,
             "logits": composition_logits[0].detach().cpu().tolist() if composition_decision_valid_value else None,
             "probabilities": composition_probabilities[0].detach().cpu().tolist() if composition_decision_valid_value else None,
+            "candidate_features": candidate_features[0].detach().cpu().tolist() if composition_decision_valid_value else None,
             "conditioning_active": bool(active_composition_features.abs().sum().item() > 0),
             "source": "fresh_native_composition_candidate_sidecar",
         }
@@ -1421,6 +1422,7 @@ class ViewerSession:
             "mask": target_level_masks[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
             "logits": target_level_logits[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
             "probabilities": target_level_probabilities[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
+            "candidate_features": target_level_candidate_features[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
             "conditioned_on_composition": active_composition_identity,
             "source": "ppo_target_level_candidate_policy",
         }
