@@ -1767,6 +1767,11 @@ class RolloutBuffer:
                 "strategy_novelty": self.strategy_novelty[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_boundary_reason": self.strategy_boundary_reason[:steps].reshape(total_transitions)[batch_idx],
                 "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "composition_actions": self.composition_actions[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logprobs": self.composition_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logits": self.composition_logits[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_probabilities": self.composition_probabilities[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_decision_valid": self.composition_decision_valid[:steps].reshape(total_transitions)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "composition_plan_identities": [
@@ -1882,6 +1887,11 @@ class RolloutBuffer:
                     "strategy_novelty": sequence_tensor(self.strategy_novelty),
                     "strategy_boundary_reason": sequence_tensor(self.strategy_boundary_reason),
                     "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
+                    "composition_actions": sequence_tensor(self.composition_actions),
+                    "composition_logprobs": sequence_tensor(self.composition_logprobs),
+                    "composition_logits": sequence_tensor(self.composition_logits),
+                    "composition_probabilities": sequence_tensor(self.composition_probabilities),
+                    "composition_decision_valid": sequence_tensor(self.composition_decision_valid),
                     "active_strategies": sequence_tensor(self.active_strategies),
                     "previous_strategies": sequence_tensor(self.previous_strategies),
                     "composition_plan_identities": [
