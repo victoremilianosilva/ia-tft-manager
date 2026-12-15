@@ -1213,10 +1213,25 @@ class ViewerSession:
             current_trait_ids=current_trait_ids.to(obs.device),
             previous_trait_ids=self.strategy_reference_trait_ids[player_id:player_id + 1].to(obs.device),
         )
+        active_candidate_identity = self.active_composition_candidate_identities[player_id]
+        candidate_identity_invalidated = (
+            active_candidate_identity is not None
+            and active_candidate_identity not in candidate_identities
+        )
+        if active_candidate_identity is not None and not candidate_identity_invalidated:
+            active_candidate_index = candidate_identities.index(active_candidate_identity)
+            self.active_composition_features[player_id].copy_(
+                candidate_features[0, active_candidate_index].detach().cpu()
+            )
         plan_transition = (
             not identity_changed
-            and self.active_plan_signatures[player_id] is not None
-            and self.active_plan_signatures[player_id] != plan_signature
+            and (
+                (
+                    self.active_plan_signatures[player_id] is not None
+                    and self.active_plan_signatures[player_id] != plan_signature
+                )
+                or candidate_identity_invalidated
+            )
         )
         strategy_decision_valid, strategy_boundary_reason = include_plan_revision_boundary(
             strategy_decision_valid,
