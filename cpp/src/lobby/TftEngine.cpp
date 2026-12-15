@@ -6585,12 +6585,16 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         }
                         lobby.register_position_state(player_id);
                     } else {
+                        const auto gold_after_refund = economy.gold;
                         lobby.economy_engine.add_gold(
                             economy,
                             definition->cost
                         );
-                        purchase_rolled_back = true;
-                        purchase_refund = definition->cost;
+                        purchase_refund = std::max<std::int32_t>(
+                            0, economy.gold - gold_after_refund);
+                        purchase_rolled_back =
+                            purchase_refund == definition->cost &&
+                            economy.gold == old_gold;
                     }
                 }
             }
