@@ -176,16 +176,37 @@ def _native_purchase_context_components(action_event: Mapping[str, Any]) -> dict
         "traits_lost": lost,
         "causal_action_event_id": str(action_event.get("event_id", "")),
     }
+    synergy_action = action_type in (0, 3)
     synergy_activation = {
         "classification": (
             "inconclusive" if not strategic_evidence
-            else "activated" if action_type == 0 and gained
-            else "no_activation_observed" if action_type == 0
+            else "activated" if synergy_action and gained
+            else "no_activation_observed" if synergy_action
             else "not_applicable"
         ),
-        "activated_traits": gained if action_type == 0 else [],
-        "deactivated_traits": lost if action_type == 0 else [],
-        "evidence_source": "native_active_board_traits",
+        "activated_traits": gained if synergy_action else [],
+        "deactivated_traits": lost if synergy_action else [],
+        "evidence_source": "native_active_board_traits_and_trait_milestones",
+        "causal_action_event_id": str(action_event.get("event_id", "")),
+    }
+    acquisition_evidence = action_event.get("acquisition_reward_evidence_available") is True
+    synergy_contribution = float(action_event.get("acquisition_reward_synergy_contribution", 0.0))
+    composition_fit = float(action_event.get("acquisition_reward_composition_fit", 0.0))
+    if (not math.isfinite(synergy_contribution) or not 0.0 <= synergy_contribution <= 1.0
+        or not math.isfinite(composition_fit) or not 0.0 <= composition_fit <= 1.0):
+        raise ValueError("Native acquisition synergy evidence is outside contract bounds.")
+    purchase_synergy_potential = {
+        "classification": (
+            "inconclusive" if action_type == 0 and not acquisition_evidence
+            else "candidate_synergy_support" if action_type == 0 and synergy_contribution > 0.0
+            else "no_synergy_support_observed" if action_type == 0
+            else "not_applicable"
+        ),
+        "synergy_contribution": synergy_contribution if acquisition_evidence else 0.0,
+        "composition_fit": composition_fit if acquisition_evidence else 0.0,
+        "selected_champion_id": int(action_event.get("acquisition_reward_champion_id", -1)),
+        "evidence_source": "native_unit_priority_planner",
+        "is_activation": False,
         "causal_action_event_id": str(action_event.get("event_id", "")),
     }
 
@@ -217,6 +238,7 @@ def _native_purchase_context_components(action_event: Mapping[str, Any]) -> dict
     return {
         "composition_transition": composition_transition,
         "synergy_activation": synergy_activation,
+        "purchase_synergy_potential": purchase_synergy_potential,
         "unit_composition_role": unit_role,
         "purchase_execution": purchase_execution,
     }
