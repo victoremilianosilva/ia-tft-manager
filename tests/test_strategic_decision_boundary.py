@@ -5,10 +5,12 @@ from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
     STRATEGY_BOUNDARY_INITIAL,
     STRATEGY_BOUNDARY_NONE,
+    STRATEGY_BOUNDARY_PLAN_REVISION,
     STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE,
     apply_strategy_decision,
     build_strategy_context,
     compute_strategy_decision_boundary,
+    include_plan_revision_boundary,
 )
 
 
@@ -97,6 +99,27 @@ def test_stable_evidence_does_not_repeatedly_reopen_strategy_decisions():
         )
         assert not boundary.item()
         assert reason.item() == STRATEGY_BOUNDARY_NONE
+
+
+def test_native_plan_revision_forces_a_fresh_strategic_decision():
+    boundary = torch.tensor([False, True, False])
+    reasons = torch.tensor([
+        STRATEGY_BOUNDARY_NONE,
+        STRATEGY_BOUNDARY_ENTITY_CHANGE,
+        STRATEGY_BOUNDARY_NONE,
+    ], dtype=torch.long)
+    plan_transition = torch.tensor([True, True, False])
+
+    decision_valid, merged_reasons = include_plan_revision_boundary(
+        boundary, reasons, plan_transition
+    )
+
+    assert decision_valid.tolist() == [True, True, False]
+    assert merged_reasons.tolist() == [
+        STRATEGY_BOUNDARY_PLAN_REVISION,
+        STRATEGY_BOUNDARY_ENTITY_CHANGE,
+        STRATEGY_BOUNDARY_NONE,
+    ]
 
 
 def test_strategy_context_encodes_active_age_and_recent_outcome():
