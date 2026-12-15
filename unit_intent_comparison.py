@@ -121,9 +121,10 @@ def compare_ppo_action_intents(actions, semantic_state):
         source_valid = occupied[move_bench_rows, source_slots] & (source_ids > 0)
         target_valid = occupied[move_bench_rows, target_slots]
         same_champion = (source_ids > 0) & (source_ids == target_ids) & target_valid
-        can_upgrade = same_champion & (
-            (entities[move_bench_rows, source_slots, 1] < 1.0)
-            | (entities[move_bench_rows, target_slots, 1] < 1.0)
+        source_star = entities[move_bench_rows, source_slots, 1]
+        target_star = entities[move_bench_rows, target_slots, 1]
+        can_upgrade = same_champion & (source_star < 1.0) & torch.isclose(
+            source_star, target_star, rtol=0.0, atol=1e-6
         )
         source_labels = torch.where(
             can_upgrade,
@@ -152,9 +153,10 @@ def compare_ppo_action_intents(actions, semantic_state):
         source_valid = occupied[move_board_rows, source_slots] & (source_ids > 0)
         target_valid = occupied[move_board_rows, target_slots]
         same_champion = (source_ids > 0) & (source_ids == target_ids) & target_valid
-        can_upgrade = same_champion & (
-            (entities[move_board_rows, source_slots, 1] < 1.0)
-            | (entities[move_board_rows, target_slots, 1] < 1.0)
+        source_star = entities[move_board_rows, source_slots, 1]
+        target_star = entities[move_board_rows, target_slots, 1]
+        can_upgrade = same_champion & (source_star < 1.0) & torch.isclose(
+            source_star, target_star, rtol=0.0, atol=1e-6
         )
         source_labels = torch.where(
             can_upgrade,
