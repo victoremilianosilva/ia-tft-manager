@@ -107,6 +107,8 @@ def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions
     assert torch.isfinite(sampled["logprobs"]).all()
 
     masks = _complete_mask_bundle({}, batch_size=2)
+    masks["type_mask"][:, 2] = True
+    masks["shop_mask"][:] = True
     actions = torch.tensor([[6, 0, 0, 0, 0, 0], [6, 0, 0, 0, 0, 0]], dtype=torch.long)
     recurrent = torch.zeros(2, policy.recurrent_hidden_size)
     with torch.no_grad():
