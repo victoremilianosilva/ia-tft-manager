@@ -15,7 +15,7 @@ namespace tft::composition_intelligence {
 class CompositionIntelligencePlayerRuntime {
 public:
     struct Snapshot {
-        static constexpr std::uint32_t kVersion = 2;
+        static constexpr std::uint32_t kVersion = 3;
         std::uint32_t version{kVersion};
         ActiveCompositionManager::Snapshot active;
         CompositionTargetLevelPlan target_level_plan;
