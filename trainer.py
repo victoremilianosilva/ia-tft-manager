@@ -1437,6 +1437,8 @@ class Trainer:
                 next_value = self.policy.get_value(
                     native_input=next_ppo_input,
                     recurrent_state=recurrent_state,
+                    active_strategies=active_strategy_by_agent,
+                    active_composition_features=active_composition_features_by_agent,
                 )
 
             # Finalize delayed transfers before GAE. If no exclusive native
