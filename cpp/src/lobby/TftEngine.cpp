@@ -2750,7 +2750,7 @@ struct TFTEngine::Impl {
                     anchor.transition_cost = generated.transition_cost;
                     anchor.reusable_owned_units = generated.reusable_owned_units;
                     anchor.shop_available = generated.anchor_available_in_shop;
-                    planner_context.anchor_candidates.push_back(std::move(anchor));
+                    strategic_context.anchor_candidates.push_back(std::move(anchor));
                     if (generated.direction == planner_context.current_composition_direction) {
                         planner_context.current_direction_viable = true;
                         planner_context.current_direction_score = generated.score;
@@ -2844,6 +2844,62 @@ struct TFTEngine::Impl {
                                     candidate.target_composition_direction) == 0;
                             }),
                         planner_context.anchor_candidates.end());
+                }
+
+                // Publish the exact alternatives produced from this strategic
+                // evidence snapshot. They remain candidates, not planner-selected
+                // actions or evaluator labels.
+                {
+                    nlohmann::json candidate_set = nlohmann::json::object();
+                    candidate_set["schema_version"] = 1;
+                    candidate_set["match_id"] = episode_id;
+                    candidate_set["player_id"] = static_cast<std::int32_t>(i);
+                    candidate_set["round"] = static_cast<std::uint32_t>(current_round);
+                    candidate_set["source_sequence"] = strategic_context_sequences[i] + 1;
+                    candidate_set["producer"] = "NativeStrategicCompositionGenerator";
+                    candidate_set["valid"] = true;
+                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
+                    candidate_set["options"] = nlohmann::json::array();
+                    for (const auto& candidate : planner_context.anchor_candidates) {
+                        const auto& unit = candidate.unit;
+                        nlohmann::json option = nlohmann::json::object();
+                        option["composition_identity"] = candidate.composition_identity;
+                        option["direction"] = candidate.target_composition_direction;
+                        option["candidate_unit_ids"] = candidate.candidate_unit_ids;
+                        option["main_carry_id"] = candidate.main_carry_id;
+                        option["traits"] = candidate.candidate_traits;
+                        option["evidence"] = candidate.evidence;
+                        option["anchor_value"] = candidate.anchor_value;
+                        option["transition_cost"] = candidate.transition_cost;
+                        option["contestation"] = candidate.contestation;
+                        option["reusable_owned_units"] = candidate.reusable_owned_units;
+                        option["shop_available"] = candidate.shop_available;
+                        nlohmann::json anchor_unit = nlohmann::json::object();
+                        anchor_unit["champion_id"] = unit.champion_id;
+                        anchor_unit["champion_key"] = unit.champion_key;
+                        anchor_unit["cost"] = unit.cost;
+                        anchor_unit["star"] = unit.star;
+                        anchor_unit["copies_owned"] = unit.copies_owned;
+                        anchor_unit["on_board"] = unit.on_board;
+                        anchor_unit["on_bench"] = unit.on_bench;
+                        anchor_unit["is_core"] = unit.is_core;
+                        anchor_unit["board_contribution"] = unit.board_contribution;
+                        anchor_unit["board_contribution_available"] = unit.board_contribution_available;
+                        anchor_unit["composition_fit"] = unit.composition_fit;
+                        anchor_unit["item_fit"] = unit.item_fit;
+                        anchor_unit["item_fit_available"] = unit.item_fit_available;
+                        anchor_unit["item_fit_source"] = unit.item_fit_source;
+                        anchor_unit["item_fit_uncertainty"] = unit.item_fit_uncertainty;
+                        anchor_unit["traits"] = unit.traits;
+                        anchor_unit["copies_by_star"] = nlohmann::json::array({
+                            unit.copies_by_star[0], unit.copies_by_star[1],
+                            unit.copies_by_star[2], unit.copies_by_star[3]
+                        });
+                        option["anchor_unit"] = std::move(anchor_unit);
+                        candidate_set["options"].push_back(std::move(option));
+                    }
+                    composition_intelligence_players[i].composition_candidate_set =
+                        std::move(candidate_set);
                 }
 
                 auto planner_commitment = strategic_planner_commitments[i];
@@ -4114,61 +4170,8 @@ struct TFTEngine::Impl {
                 runtime.planner_evidence = evidence;
                 runtime.unit_priorities = priorities;
                 runtime.lineup = lineup;
-                // Preserve the complete native candidate set as a structured,
-                // decision-correlated sidecar. These are alternatives/evidence,
-                // never a selected action or evaluator target.
-                {
-                    const auto candidate_sequence = strategic_context_sequences[i];
-                    nlohmann::json candidate_set = nlohmann::json::object();
-                    candidate_set["schema_version"] = 1;
-                    candidate_set["match_id"] = episode_id;
-                    candidate_set["player_id"] = static_cast<std::int32_t>(i);
-                    candidate_set["round"] = round_id;
-                    candidate_set["source_sequence"] = candidate_sequence;
-                    candidate_set["producer"] = "NativeStrategicCompositionGenerator";
-                    candidate_set["valid"] = true;
-                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
-                    candidate_set["options"] = nlohmann::json::array();
-                    for (const auto& candidate : planner_context.anchor_candidates) {
-                        const auto& unit = candidate.unit;
-                        nlohmann::json option = nlohmann::json::object();
-                        option["composition_identity"] = candidate.composition_identity;
-                        option["direction"] = candidate.target_composition_direction;
-                        option["candidate_unit_ids"] = candidate.candidate_unit_ids;
-                        option["main_carry_id"] = candidate.main_carry_id;
-                        option["traits"] = candidate.candidate_traits;
-                        option["evidence"] = candidate.evidence;
-                        option["anchor_value"] = candidate.anchor_value;
-                        option["transition_cost"] = candidate.transition_cost;
-                        option["contestation"] = candidate.contestation;
-                        option["reusable_owned_units"] = candidate.reusable_owned_units;
-                        option["shop_available"] = candidate.shop_available;
-                        nlohmann::json anchor_unit = nlohmann::json::object();
-                        anchor_unit["champion_id"] = unit.champion_id;
-                        anchor_unit["champion_key"] = unit.champion_key;
-                        anchor_unit["cost"] = unit.cost;
-                        anchor_unit["star"] = unit.star;
-                        anchor_unit["copies_owned"] = unit.copies_owned;
-                        anchor_unit["on_board"] = unit.on_board;
-                        anchor_unit["on_bench"] = unit.on_bench;
-                        anchor_unit["is_core"] = unit.is_core;
-                        anchor_unit["board_contribution"] = unit.board_contribution;
-                        anchor_unit["board_contribution_available"] = unit.board_contribution_available;
-                        anchor_unit["composition_fit"] = unit.composition_fit;
-                        anchor_unit["item_fit"] = unit.item_fit;
-                        anchor_unit["item_fit_available"] = unit.item_fit_available;
-                        anchor_unit["item_fit_source"] = unit.item_fit_source;
-                        anchor_unit["item_fit_uncertainty"] = unit.item_fit_uncertainty;
-                        anchor_unit["traits"] = unit.traits;
-                        anchor_unit["copies_by_star"] = {
-                            unit.copies_by_star[0], unit.copies_by_star[1],
-                            unit.copies_by_star[2], unit.copies_by_star[3]
-                        };
-                        option["anchor_unit"] = std::move(anchor_unit);
-                        candidate_set["options"].push_back(std::move(option));
-                    }
-                    runtime.composition_candidate_set = std::move(candidate_set);
-                }
+                // Candidate alternatives are published by the native strategic
+                // evidence builder, which owns the exact candidate set and sequence.
                 runtime.planner_outputs_valid = active.has_value() &&
                     !priorities.stale && !lineup.stale &&
                     priorities.composition_id == active->candidate.composition_id &&
