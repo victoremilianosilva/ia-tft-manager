@@ -80,7 +80,9 @@ def test_composition_candidate_policy_is_masked_and_strategy_conditioned():
 
 def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=2, hidden_size=16)
+    semantic["numeric"][:, 5] = 0.5  # 100 current gold
     semantic["numeric"][:, 6] = 0.6
+    semantic["numeric"][:, 7] = 0.4  # 4 current XP
     semantic["numeric"][:, 70] = 1.0
     semantic["numeric"][:, 71] = 0.8
     candidates, candidate_mask = policy._target_level_candidate_features(semantic)
@@ -91,10 +93,14 @@ def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions
     assert candidate_mask[:, 5:].all()
     assert candidates[0, 7, 0].item() == pytest.approx(0.8)
     assert candidates[0, 7, 2].item() == pytest.approx(0.8)
-    assert candidates[0, 7, 13].item() == pytest.approx(1.0)
-    assert candidates[0, 7, 14].item() == pytest.approx(0.0)
-    assert candidates[0, 9, 13].item() == pytest.approx(0.0)
-    assert candidates[0, 9, 14].item() == pytest.approx(2.0 / 9.0)
+    # From level 6 to 8 requires 92 XP; existing 4 XP leaves 88 XP,
+    # i.e. 22 native 4-XP purchases at 4 gold each.
+    assert candidates[0, 7, 13].item() == pytest.approx(88.0 / 200.0)
+    assert candidates[0, 7, 14].item() == pytest.approx(12.0 / 200.0)
+    # Level 10 is a valid long-term target even though its projected XP
+    # investment exceeds the current reserve.
+    assert candidates[0, 9, 13].item() == pytest.approx(224.0 / 200.0)
+    assert candidates[0, 9, 14].item() == pytest.approx(-124.0 / 200.0)
 
     sampled = policy._sample_target_level_actions(
         torch.randn(2, policy.recurrent_hidden_size),
