@@ -1173,6 +1173,48 @@ class TFTPolicy(nn.Module):
             "probabilities": distribution.probs.detach(),
         }
 
+    def _composition_candidate_logits(self, recurrent_features, candidate_features):
+        if (
+            not isinstance(candidate_features, torch.Tensor)
+            or candidate_features.ndim != 3
+            or candidate_features.shape[0] != recurrent_features.shape[0]
+            or candidate_features.shape[-1] != 16
+            or candidate_features.device != recurrent_features.device
+            or candidate_features.dtype != torch.float32
+            or not torch.isfinite(candidate_features).all()
+        ):
+            raise ValueError("Composition candidate features must be finite float32 [batch, options, 16].")
+        candidate_embeddings = self.composition_candidate_encoder(candidate_features)
+        context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
+        return self.composition_candidate_scorer(
+            torch.cat((context, candidate_embeddings), dim=-1)
+        ).squeeze(-1)
+
+    def _sample_composition_actions(
+        self, recurrent_features, candidate_features, candidate_mask, deterministic=False,
+        compute_entropy=True,
+    ):
+        if (
+            not isinstance(candidate_mask, torch.Tensor)
+            or candidate_mask.dtype != torch.bool
+            or tuple(candidate_mask.shape) != tuple(candidate_features.shape[:2])
+            or candidate_mask.device != recurrent_features.device
+            or not candidate_mask.any(dim=-1).all()
+        ):
+            raise ValueError("Every sampled composition decision requires at least one legal candidate.")
+        logits = self._composition_candidate_logits(recurrent_features, candidate_features)
+        logits = self._mask_logits(logits, candidate_mask)
+        actions, distribution = self._sample_categorical(logits, deterministic)
+        logprobs = distribution.log_prob(actions)
+        return {
+            "actions": actions,
+            "logprobs": logprobs,
+            "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
+            "masks": candidate_mask,
+            "logits": logits.detach(),
+            "probabilities": distribution.probs.detach(),
+        }
+
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
         compute_entropy=True, recurrent_state=None, episode_start=None,
@@ -1740,8 +1782,9 @@ class TFTPolicy(nn.Module):
         previous_strategies, composition_plan_versions, target_levels,
         composition_plan_identities, semantic_state, recurrent_state, episode_start,
         recurrent_features=None, strategy_context=None,
+        composition_actions=None, composition_decision_valid=None,
     ):
-        """Re-evaluate only strategic decision rows on the exact recurrent PPO timeline."""
+        """Re-evaluate strategic and composition choices on the exact recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
             raise TypeError("decision_valid must be a bool tensor")
         expected_shape = tuple(decision_valid.shape)
@@ -1854,6 +1897,54 @@ class TFTPolicy(nn.Module):
             distribution = Categorical(logits=selected_logits)
             logprobs[decision_valid] = distribution.log_prob(selected_actions)
             entropy[decision_valid] = distribution.entropy()
+
+        if composition_decision_valid is not None:
+            if (
+                not isinstance(composition_decision_valid, torch.Tensor)
+                or composition_decision_valid.dtype != torch.bool
+                or tuple(composition_decision_valid.shape) != expected_shape
+                or composition_decision_valid.device != obs.device
+                or bool((composition_decision_valid & ~decision_valid).any())
+            ):
+                raise ValueError("Composition decision mask must be a subset of strategy decision rows.")
+            if not isinstance(composition_actions, torch.Tensor) or (
+                composition_actions.dtype != torch.long
+                or tuple(composition_actions.shape) != expected_shape
+                or composition_actions.device != obs.device
+            ):
+                raise ValueError("Composition actions are not aligned with the strategic timeline.")
+            candidate_features = semantic_state.get("composition_candidate_features")
+            candidate_mask = semantic_state.get("composition_candidate_mask")
+            expected_features_shape = (*expected_shape, 32, 16)
+            expected_mask_shape = (*expected_shape, 32)
+            if (
+                not isinstance(candidate_features, torch.Tensor)
+                or tuple(candidate_features.shape) != expected_features_shape
+                or candidate_features.device != obs.device
+                or not isinstance(candidate_mask, torch.Tensor)
+                or candidate_mask.dtype != torch.bool
+                or tuple(candidate_mask.shape) != expected_mask_shape
+                or candidate_mask.device != obs.device
+            ):
+                raise ValueError("Composition candidate tensors are not aligned with the PPO timeline.")
+            if bool(composition_decision_valid.any()):
+                selected_actions = composition_actions[composition_decision_valid]
+                selected_masks = candidate_mask[composition_decision_valid]
+                selected_features = candidate_features[composition_decision_valid]
+                if (
+                    (selected_actions < 0).any()
+                    or (selected_actions >= selected_masks.shape[-1]).any()
+                    or not selected_masks.gather(1, selected_actions.unsqueeze(-1)).all()
+                ):
+                    raise ValueError("A sampled composition action is blocked by its stored candidate mask.")
+                selected_recurrent = strategy_features[composition_decision_valid]
+                selected_logits = self._mask_logits(
+                    self._composition_candidate_logits(selected_recurrent, selected_features),
+                    selected_masks,
+                )
+                distribution = Categorical(logits=selected_logits)
+                logprobs[composition_decision_valid] += distribution.log_prob(selected_actions)
+                entropy[composition_decision_valid] += distribution.entropy()
 
         return {
             "logprobs": logprobs,
