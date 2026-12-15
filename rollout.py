@@ -750,6 +750,10 @@ class RolloutBuffer:
                 raise ValueError("Every target-level decision must retain at least one legal level.")
             if np.any(target_level_probabilities[selected_target_rows, selected_levels - 1] <= 0.0):
                 raise ValueError("Selected target level must have positive recorded probability.")
+            if np.any(
+                target_level_probabilities[selected_target_rows][~target_level_masks[selected_target_rows]] != 0.0
+            ):
+                raise ValueError("Illegal target levels must have zero recorded probability.")
             if not np.allclose(
                 target_level_probabilities[selected_target_rows].sum(axis=1),
                 1.0, rtol=1e-5, atol=1e-6,
