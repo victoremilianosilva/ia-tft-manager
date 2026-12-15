@@ -489,10 +489,10 @@ int main() {
     require_close(RewardManager::has_observed_acquisition_progress(unit_pair_formed) ? 1.0 : 0.0,
                   1.0, "second physical copy qualifies as acquisition progress");
 
-    require_close(unit_two_star_upgrade.progress_delta, 0.0,
-                  "third copy merge preserves equivalent base-copy count");
+    require_close(unit_two_star_upgrade.progress_delta, 1.0 / 9.0,
+                  "third purchased copy remains visible in equivalent physical-copy delta");
     require_close(RewardManager::has_observed_acquisition_progress(unit_two_star_upgrade) ? 1.0 : 0.0,
-                  1.0, "completed two-star merge qualifies despite conserved equivalent copies");
+                  1.0, "completed two-star merge qualifies through its positive physical-copy delta");
 
     const auto purchase_without_progress = RewardManager::calculate_native_unit_progression_reward(
         0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, true);
