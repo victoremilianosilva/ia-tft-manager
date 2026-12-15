@@ -6474,10 +6474,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
         const std::int32_t economic_win_streak_before = economy.win_streak;
         const std::int32_t economic_loss_streak_before = economy.loss_streak;
-        const double pre_action_board_quality = lobby.board_quality_score(player_id);
         const bool emergency_spend_pressure =
             economic_hp_before <= 35.0 || economic_loss_streak_before >= 3 ||
-            (std::isfinite(pre_action_board_quality) && pre_action_board_quality <= -0.35);
+            (std::isfinite(board_quality_before) && board_quality_before <= -0.35);
         // Only the first PASS in a round is charged for a missed opportunity;
         // subsequent PASS actions are waiting turns, not repeated decisions.
         const double economic_shop_opportunity_before =
