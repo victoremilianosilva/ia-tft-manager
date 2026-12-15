@@ -1372,12 +1372,13 @@ class TFTPolicy(nn.Module):
             or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
         ):
             raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
-        candidates, _ = self._target_level_candidate_features(semantic_state)
+        candidates, candidate_mask = self._target_level_candidate_features(semantic_state)
         indices = active_target_levels.clamp(min=1, max=10) - 1
         selected = candidates.gather(
             1, indices.view(-1, 1, 1).expand(-1, 1, 16)
         ).squeeze(1)
-        return selected * (active_target_levels >= 1).to(selected.dtype).unsqueeze(-1)
+        known_target = (active_target_levels >= 1) & candidate_mask.any(dim=-1)
+        return selected * known_target.to(selected.dtype).unsqueeze(-1)
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
