@@ -114,7 +114,7 @@ def test_ppo_target_level_policy_masks_unreachable_levels_and_conditions_actions
     with torch.no_grad():
         policy.type_head.weight.zero_()
         policy.type_head.bias.zero_()
-        policy.type_head.weight[0, 0] = 1.0
+        policy.type_head.weight[2, 0] = 1.0
         policy.composition_candidate_encoder[0].weight.zero_()
         policy.composition_candidate_encoder[0].bias.zero_()
         policy.composition_candidate_encoder[0].weight[0, 0] = 1.0
