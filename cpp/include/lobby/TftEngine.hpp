@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -391,6 +392,8 @@ struct AuditStrategicOwnerSnapshot {
     std::string composition_target_level_reason;
     std::string composition_target_level_provenance;
     CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
+    // Structured, versioned alternatives consumed by PPO; null means unavailable.
+    nlohmann::json composition_candidate_set{nullptr};
     std::uint64_t active_source_sequence{0};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
@@ -626,6 +629,8 @@ struct SemanticStrategicProjectionCarrier {
     std::string composition_target_level_reason;
     std::string composition_target_level_provenance;
     CompositionTargetLevelEvidenceSnapshot composition_target_level_evidence;
+    // Structured, versioned alternatives consumed by PPO; null means unavailable.
+    nlohmann::json composition_candidate_set{nullptr};
     std::vector<std::int32_t> active_unit_ids;
     std::vector<std::int32_t> active_core_unit_ids;
     bool direction_valid{false};
