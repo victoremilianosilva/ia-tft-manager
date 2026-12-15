@@ -727,6 +727,45 @@ class RolloutBuffer:
         ):
             raise ValueError("Non-decision rows must not carry composition policy payloads.")
 
+        target_level_actions = values["target_level_actions"].detach().cpu().numpy()
+        target_level_logprobs = values["target_level_logprobs"].detach().cpu().numpy()
+        target_level_decision_valid = values["target_level_decision_valid"].detach().cpu().numpy()
+        target_level_probabilities = values["target_level_probabilities"].detach().cpu().numpy()
+        target_level_masks = values["target_level_masks"].detach().cpu().numpy()
+        active_target_levels = values["active_target_levels"].detach().cpu().numpy()
+        if np.any(target_level_decision_valid & ~decision_valid):
+            raise ValueError("Target-level decisions must occur at a valid strategic decision boundary.")
+        if np.any((active_target_levels < UNKNOWN_TARGET_LEVEL) | (active_target_levels > 10)):
+            raise ValueError("Active target levels must be unknown (-1) or between 1 and 10.")
+        selected_target_rows = np.flatnonzero(target_level_decision_valid)
+        if selected_target_rows.size:
+            selected_levels = target_level_actions[selected_target_rows]
+            if np.any((selected_levels < 1) | (selected_levels > 10)):
+                raise ValueError("Target-level action must be an integer from 1 through 10.")
+            if not target_level_masks[
+                selected_target_rows, selected_levels - 1
+            ].all():
+                raise ValueError("Selected target level is blocked by its stored legal-level mask.")
+            if not target_level_masks[selected_target_rows].any(axis=1).all():
+                raise ValueError("Every target-level decision must retain at least one legal level.")
+            if np.any(target_level_probabilities[selected_target_rows, selected_levels - 1] <= 0.0):
+                raise ValueError("Selected target level must have positive recorded probability.")
+            if not np.allclose(
+                target_level_probabilities[selected_target_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Target-level probabilities must be normalized.")
+            if not np.array_equal(active_target_levels[selected_target_rows], selected_levels):
+                raise ValueError("Active target levels must equal the selected level on decision rows.")
+        non_target_rows = np.flatnonzero(~target_level_decision_valid)
+        if non_target_rows.size and (
+            np.any(target_level_actions[non_target_rows] != -1)
+            or np.any(target_level_logprobs[non_target_rows] != 0.0)
+            or np.any(target_level_probabilities[non_target_rows] != 0.0)
+            or target_level_masks[non_target_rows].any()
+        ):
+            raise ValueError("Non-decision rows must not carry target-level policy payloads.")
+
         identities = payload.get("composition_plan_identities")
         if (
             not isinstance(identities, Sequence)
