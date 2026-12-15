@@ -844,6 +844,13 @@ class Trainer:
         active_composition_features_by_agent = torch.zeros(
             (self.num_agents, 16), dtype=torch.float32, device=self.device
         )
+        active_plan_identity_by_agent = [None] * self.num_agents
+        active_plan_version_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
+        active_target_level_by_agent = torch.full(
+            (self.num_agents,), -1, dtype=torch.long, device=self.device
+        )
         strategy_age_by_agent = torch.zeros(
             self.num_agents, dtype=torch.long, device=self.device
         )
@@ -948,6 +955,9 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_plan_identity_by_agent[agent_index] = None
+                        active_plan_version_by_agent[agent_index] = -1
+                        active_target_level_by_agent[agent_index] = -1
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
@@ -965,26 +975,22 @@ class Trainer:
                 target_levels = torch.tensor(
                     target_level_values, dtype=torch.long, device=self.device
                 )
-                plan_transition = torch.zeros(
-                    self.num_agents, dtype=torch.bool, device=self.device
+                composition_plan_identity_changed = torch.tensor(
+                    [
+                        active_plan_identity_by_agent[index] != composition_plan_identities[index]
+                        for index in range(self.num_agents)
+                    ], dtype=torch.bool, device=self.device,
                 )
-                if rollout.ptr > 0 and rollout._hierarchical_metadata_present:
-                    previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
-                    previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
-                    previous_target_levels = rollout.target_levels[rollout.ptr - 1]
-                    composition_plan_identity_changed = torch.tensor(
-                        [
-                            previous_plan_identities[index] != composition_plan_identities[index]
-                            for index in range(self.num_agents)
-                        ], dtype=torch.bool, device=self.device,
-                    )
-                    plan_transition = (
-                        transition_valid_tensor & ~memory_episode_start
-                    ) & (
-                        composition_plan_identity_changed
-                        | previous_plan_versions.ne(composition_plan_versions)
-                        | previous_target_levels.ne(target_levels)
-                    )
+                plan_transition = (
+                    transition_valid_tensor & ~memory_episode_start
+                ) & (
+                    composition_plan_identity_changed
+                    | active_plan_version_by_agent.ne(composition_plan_versions)
+                    | active_target_level_by_agent.ne(target_levels)
+                )
+                active_plan_identity_by_agent = list(composition_plan_identities)
+                active_plan_version_by_agent.copy_(composition_plan_versions)
+                active_target_level_by_agent.copy_(target_levels)
 
 
                 current_numeric = semantic_state["numeric"]
