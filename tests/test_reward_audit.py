@@ -710,6 +710,35 @@ def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
     assert pair["outcome_classification"] == "useful"
     assert pair["outcome_reason"] == "pair_formed"
 
+    # The third matching exemplar completes the 2-star upgrade.
+    third_copy = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 0, 1, 0],
+        progress_before=2 / 9, progress_after=3 / 9,
+        progress_delta=1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=True, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert third_copy["outcome_classification"] == "useful"
+    assert third_copy["outcome_reason"] == "upgrade_completed"
+    assert third_copy["upgrade_completed"] is True
+
+    # The same contract recognizes a completed 2-star to 3-star upgrade.
+    final_upgrade = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 0, 2, 0],
+        copies_after_by_star=[0, 0, 0, 1],
+        progress_before=6 / 9, progress_after=9 / 9,
+        progress_delta=3 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=True, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert final_upgrade["outcome_classification"] == "useful"
+    assert final_upgrade["outcome_reason"] == "upgrade_completed"
+
     reverted = _native_unit_progression_components(
         action_type=0, evidence_available=True, handler_applied=True,
         champion_id=42, copies_before_by_star=[0, 1, 0, 0],
