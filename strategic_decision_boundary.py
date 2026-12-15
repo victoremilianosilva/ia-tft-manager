@@ -21,6 +21,7 @@ STRATEGY_BOUNDARY_INITIAL = 1
 STRATEGY_BOUNDARY_ENTITY_CHANGE = 2
 STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE = 3
 STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY = 4
+STRATEGY_BOUNDARY_PLAN_REVISION = 5
 
 
 def compute_strategy_decision_boundary(
@@ -41,7 +42,7 @@ def compute_strategy_decision_boundary(
     """Return boundary mask, novelty state, current novelty and reason codes.
 
     Reason codes are 0=none, 1=initial identity, 2=entity/trait change,
-    3=urgent numeric change, and 4=accumulated semantic novelty.
+    3=urgent numeric change, 4=accumulated semantic novelty, and 5=native plan revision.
     """
     vectors = (
         transition_valid, active_strategies, novelty_accumulator,
