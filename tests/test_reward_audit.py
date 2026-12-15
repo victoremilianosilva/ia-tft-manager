@@ -406,7 +406,7 @@ def test_reward_audit_validates_pass_with_native_actionable_shop_opportunity():
     values = _inputs()
     _attach_economic_reward(
         values, action_type=6, interest_before=2, interest_after=2,
-        shop_before=0.75, shop_after=0.75, health_pressure=1.0, stage=3,
+        shop_before=0.75, shop_after=0.75, hp_before=100.0, health_pressure=1.0, stage=3,
     )
 
     record = _build(ledger, values)
@@ -422,7 +422,7 @@ def test_reward_audit_keeps_pass_neutral_without_native_shop_opportunity():
     values = _inputs()
     _attach_economic_reward(
         values, action_type=6, interest_before=2, interest_after=2,
-        shop_before=0.0, shop_after=0.0, health_pressure=1.0, stage=3,
+        shop_before=0.0, shop_after=0.0, hp_before=100.0, health_pressure=1.0, stage=3,
     )
 
     record = _build(ledger, values)
