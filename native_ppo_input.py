@@ -329,17 +329,23 @@ class NativePPOInputBatch:
                 else:
                     hashes = values
         composition_candidates = projection.get("composition_candidates")
-        if (
-            isinstance(composition_candidates, (str, bytes))
-            or not hasattr(composition_candidates, "__len__")
-            or len(composition_candidates) != lobby_count
-        ):
-            raise ValueError(
-                "Native composition candidate sidecar must contain one indexed row per lobby."
-            )
-        flattened_candidates = []
-        for lobby_index in range(lobby_count):
-            lobby_rows = composition_candidates[lobby_index]
+        # Older projection fixtures and warm-start payloads may not carry the
+        # optional sidecar yet. Preserve that as unavailable (None), never as
+        # an observed empty candidate set or a fabricated numeric zero.
+        if composition_candidates is None:
+            flattened_candidates = [None for _ in range(agent_count)]
+        else:
+            if (
+                isinstance(composition_candidates, (str, bytes))
+                or not hasattr(composition_candidates, "__len__")
+                or len(composition_candidates) != lobby_count
+            ):
+                raise ValueError(
+                    "Native composition candidate sidecar must contain one indexed row per lobby."
+                )
+            flattened_candidates = []
+            for lobby_index in range(lobby_count):
+                lobby_rows = composition_candidates[lobby_index]
             if (
                 isinstance(lobby_rows, (str, bytes))
                 or not hasattr(lobby_rows, "__len__")
@@ -354,28 +360,28 @@ class NativePPOInputBatch:
                     continue
                 if not isinstance(candidate_set, Mapping):
                     raise TypeError("Native composition candidate set must be a mapping or None.")
-                if (
-                    candidate_set.get("schema_version") != 1
-                    or candidate_set.get("match_id") != identity.get("episode_id")
-                    or candidate_set.get("player_id") != identity.get("player_id")
-                    or candidate_set.get("round") != identity.get("round")
-                    or candidate_set.get("source_sequence", 0) <= 0
-                    or candidate_set.get("valid") is not True
-                    or not isinstance(candidate_set.get("options"), list)
-                ):
-                    raise ValueError(
-                        "Native composition candidate set identity, freshness, or schema is invalid."
-                    )
-                for option in candidate_set["options"]:
                     if (
-                        not isinstance(option, Mapping)
-                        or not option.get("composition_identity")
-                        or not option.get("direction")
-                        or not isinstance(option.get("candidate_unit_ids"), list)
-                        or not option["candidate_unit_ids"]
+                        candidate_set.get("schema_version") != 1
+                        or candidate_set.get("match_id") != identity.get("episode_id")
+                        or candidate_set.get("player_id") != identity.get("player_id")
+                        or candidate_set.get("round") != identity.get("round")
+                        or candidate_set.get("source_sequence", 0) <= 0
+                        or candidate_set.get("valid") is not True
+                        or not isinstance(candidate_set.get("options"), list)
                     ):
-                        raise ValueError("Native composition candidate option is incomplete.")
-                flattened_candidates.append(candidate_set)
+                        raise ValueError(
+                            "Native composition candidate set identity, freshness, or schema is invalid."
+                        )
+                    for option in candidate_set["options"]:
+                        if (
+                            not isinstance(option, Mapping)
+                            or not option.get("composition_identity")
+                            or not option.get("direction")
+                            or not isinstance(option.get("candidate_unit_ids"), list)
+                            or not option["candidate_unit_ids"]
+                        ):
+                            raise ValueError("Native composition candidate option is incomplete.")
+                    flattened_candidates.append(candidate_set)
 
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
