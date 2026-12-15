@@ -1302,7 +1302,7 @@ class TFTPolicy(nn.Module):
         ).to(numeric.dtype) / 10.0
         # Native planner target level is evidence, not a PPO label. Keep it as
         # one candidate feature so PPO can retain or override it contextually.
-        candidates[:, :, 2] = numeric[:, 71].unsqueeze(-1)
+        candidates[:, :, 2] = (numeric[:, 71] * numeric[:, 70]).unsqueeze(-1)
         candidates[:, :, 3] = numeric[:, 5].unsqueeze(-1)   # current gold
         candidates[:, :, 4] = numeric[:, 0].unsqueeze(-1)   # current HP
         candidates[:, :, 5] = numeric[:, 7].unsqueeze(-1)   # current XP
