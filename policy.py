@@ -2031,6 +2031,16 @@ class TFTPolicy(nn.Module):
                 or active_strategies.device != obs.device
             ):
                 raise ValueError("Sequence active_strategies must be device-local int64 [time, agents].")
+            if active_composition_features is not None and (
+                not isinstance(active_composition_features, torch.Tensor)
+                or active_composition_features.dtype != torch.float32
+                or tuple(active_composition_features.shape) != (time_steps, agents, 16)
+                or active_composition_features.device != obs.device
+                or not torch.isfinite(active_composition_features).all()
+            ):
+                raise ValueError(
+                    "Sequence active_composition_features must be finite float32 [time, agents, 16]."
+                )
             if not isinstance(masks, Mapping):
                 self._validate_mask_bundle(flat_obs, masks)
             expected_mask_keys = set(MASK_SHAPES)
