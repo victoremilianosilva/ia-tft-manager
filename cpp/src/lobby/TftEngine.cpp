@@ -2750,7 +2750,7 @@ struct TFTEngine::Impl {
                     anchor.transition_cost = generated.transition_cost;
                     anchor.reusable_owned_units = generated.reusable_owned_units;
                     anchor.shop_available = generated.anchor_available_in_shop;
-                    strategic_context.anchor_candidates.push_back(std::move(anchor));
+                    planner_context.anchor_candidates.push_back(std::move(anchor));
                     if (generated.direction == planner_context.current_composition_direction) {
                         planner_context.current_direction_viable = true;
                         planner_context.current_direction_score = generated.score;
@@ -2835,15 +2835,15 @@ struct TFTEngine::Impl {
                 for (const auto& hypothesis : discovery_result.hypotheses)
                     discoverable_directions.insert(hypothesis.anchor.direction);
                 if (planner_context.current_composition_direction.empty()) {
-                    strategic_context.anchor_candidates.erase(
+                    planner_context.anchor_candidates.erase(
                         std::remove_if(
-                            strategic_context.anchor_candidates.begin(),
-                            strategic_context.anchor_candidates.end(),
+                            planner_context.anchor_candidates.begin(),
+                            planner_context.anchor_candidates.end(),
                             [&](const auto& candidate) {
                                 return discoverable_directions.count(
                                     candidate.target_composition_direction) == 0;
                             }),
-                        strategic_context.anchor_candidates.end());
+                        planner_context.anchor_candidates.end());
                 }
 
                 auto planner_commitment = strategic_planner_commitments[i];
@@ -3695,7 +3695,7 @@ struct TFTEngine::Impl {
                     for (const auto& unit : player_envs[opponent].bench)
                         if (unit) count_contested(*unit);
                 }
-                strategic_context.anchor_candidates.push_back(std::move(anchor));
+                planner_context.anchor_candidates.push_back(std::move(anchor));
             }
 
             strategy::StrategicEvidenceContextInput evidence_input;
@@ -4127,9 +4127,9 @@ struct TFTEngine::Impl {
                     candidate_set["source_sequence"] = candidate_sequence;
                     candidate_set["producer"] = "NativeStrategicCompositionGenerator";
                     candidate_set["valid"] = true;
-                    candidate_set["has_options"] = !strategic_context.anchor_candidates.empty();
+                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
                     candidate_set["options"] = nlohmann::json::array();
-                    for (const auto& candidate : strategic_context.anchor_candidates) {
+                    for (const auto& candidate : planner_context.anchor_candidates) {
                         const auto& unit = candidate.unit;
                         nlohmann::json option = nlohmann::json::object();
                         option["composition_identity"] = candidate.composition_identity;
@@ -8851,9 +8851,9 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
             candidate_set.value("round", std::uint32_t{0}) == projection.round &&
             candidate_set.value("source_sequence", std::uint64_t{0}) ==
                 impl_->strategic_context_sequences[i]) {
-            strategic.composition_candidate_set_json = candidate_set.dump();
+            strategic.composition_candidate_set = candidate_set;
         } else {
-            strategic.composition_candidate_set_json.clear();
+            strategic.composition_candidate_set = nullptr;
         }
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
@@ -9510,7 +9510,7 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
             strategic.composition_candidate_set_json.clear();
         }
         if (semantic_strategic)
-            semantic_strategic->composition_candidate_set_json = strategic.composition_candidate_set_json;
+            semantic_strategic->composition_candidate_set = candidate_set;
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
