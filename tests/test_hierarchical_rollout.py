@@ -103,6 +103,7 @@ def _hierarchical_row(step):
         "strategy_decision_valid": decision_valid,
         "active_strategies": active,
         "active_composition_features": torch.full((batch, 16), float(step + 1)),
+        "active_target_levels": torch.tensor([8, 7], dtype=torch.long),
         "previous_strategies": previous,
         "composition_plan_identities": plan_ids,
         "composition_plan_versions": plan_versions,
@@ -160,6 +161,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
                 rows[(step, agent_index)] = {
                     "strategy": int(batch["active_strategies"][time_index, batch_agent_index].item()),
                     "active_composition": batch["active_composition_features"][time_index, batch_agent_index].clone(),
+                    "active_target_level": int(batch["active_target_levels"][time_index, batch_agent_index].item()),
                     "decision": bool(batch["strategy_decision_valid"][time_index, batch_agent_index].item()),
                     "plan": identity,
                     "version": int(batch["composition_plan_versions"][time_index, batch_agent_index].item()),
@@ -177,6 +179,8 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert rows[(0, 0)]["strategy"] == 0
     torch.testing.assert_close(rows[(0, 0)]["active_composition"], torch.ones(16))
     torch.testing.assert_close(rows[(4, 1)]["active_composition"], torch.full((16,), 5.0))
+    assert rows[(0, 0)]["active_target_level"] == 8
+    assert rows[(4, 1)]["active_target_level"] == 7
     torch.testing.assert_close(
         rows[(0, 0)]["strategy_probabilities"],
         torch.full((len(STRATEGY_CHOICES),), 1.0 / len(STRATEGY_CHOICES)),
@@ -215,6 +219,12 @@ def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
     decision["strategy_decision_valid"][0] = True
     decision["strategy_boundary_reason"][0] = 5
     decision["active_strategies"][0] = 0
+    decision["target_level_actions"][0] = 8
+    decision["target_level_logprobs"][0] = -0.5
+    decision["target_level_masks"][0, 5:] = True
+    decision["target_level_probabilities"][0, 5:] = 0.2
+    decision["target_level_decision_valid"][0] = True
+    decision["active_target_levels"][0] = 8
 
     rollout.add(
         torch.zeros(2, 1),
@@ -229,6 +239,9 @@ def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
     )
     assert rollout.strategy_decision_valid[0, 0]
     assert rollout.strategy_boundary_reason[0, 0].item() == 5
+    assert rollout.target_level_decision_valid[0, 0]
+    assert rollout.target_level_actions[0, 0].item() == 8
+    assert rollout.active_target_levels[0, 0].item() == 8
 
 
 def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
