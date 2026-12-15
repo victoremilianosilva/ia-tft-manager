@@ -1036,6 +1036,49 @@ class Trainer:
                         strategy_probabilities[selected_rows] = strategy_sample["probabilities"]
                         strategy_masks[selected_rows] = strategy_sample["masks"]
 
+                    composition_candidate_features = semantic_state.get(
+                        "composition_candidate_features"
+                    )
+                    composition_candidate_mask = semantic_state.get(
+                        "composition_candidate_mask"
+                    )
+                    if (
+                        not isinstance(composition_candidate_features, torch.Tensor)
+                        or tuple(composition_candidate_features.shape) != (self.num_agents, 32, 16)
+                        or not isinstance(composition_candidate_mask, torch.Tensor)
+                        or composition_candidate_mask.dtype != torch.bool
+                        or tuple(composition_candidate_mask.shape) != (self.num_agents, 32)
+                    ):
+                        raise RuntimeError("Native PPO composition candidate tensors are missing or misaligned.")
+                    composition_decision_valid = (
+                        strategy_decision_valid & composition_candidate_mask.any(dim=-1)
+                    )
+                    composition_actions = torch.full(
+                        (self.num_agents,), -1, dtype=torch.long, device=self.device
+                    )
+                    composition_logprobs = torch.zeros(
+                        self.num_agents, dtype=torch.float32, device=self.device
+                    )
+                    composition_logits = torch.zeros(
+                        (self.num_agents, 32), dtype=torch.float32, device=self.device
+                    )
+                    composition_probabilities = torch.zeros_like(composition_logits)
+                    if bool(composition_decision_valid.any()):
+                        composition_rows = torch.nonzero(
+                            composition_decision_valid, as_tuple=False
+                        ).squeeze(-1)
+                        composition_sample = self.policy._sample_composition_actions(
+                            strategy_recurrent_features.index_select(0, composition_rows),
+                            composition_candidate_features.index_select(0, composition_rows),
+                            composition_candidate_mask.index_select(0, composition_rows),
+                            deterministic=False,
+                            compute_entropy=False,
+                        )
+                        composition_actions[composition_rows] = composition_sample["actions"]
+                        composition_logprobs[composition_rows] = composition_sample["logprobs"]
+                        composition_logits[composition_rows] = composition_sample["logits"]
+                        composition_probabilities[composition_rows] = composition_sample["probabilities"]
+
                     active_strategy_by_agent = apply_strategy_decision(
                         active_strategy_by_agent, sampled_strategies, strategy_decision_valid
                     )
@@ -1117,6 +1160,11 @@ class Trainer:
                     "strategy_novelty": strategy_novelty,
                     "strategy_boundary_reason": strategy_boundary_reason,
                     "strategy_decision_valid": strategy_decision_valid,
+                    "composition_actions": composition_actions,
+                    "composition_logprobs": composition_logprobs,
+                    "composition_logits": composition_logits,
+                    "composition_probabilities": composition_probabilities,
+                    "composition_decision_valid": composition_decision_valid,
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
                     "composition_plan_identities": composition_plan_identities,
