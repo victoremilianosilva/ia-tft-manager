@@ -844,6 +844,7 @@ class Trainer:
         active_composition_features_by_agent = torch.zeros(
             (self.num_agents, 16), dtype=torch.float32, device=self.device
         )
+        active_composition_identity_by_agent = [None] * self.num_agents
         active_target_levels_by_agent = torch.full(
             (self.num_agents,), -1, dtype=torch.long, device=self.device
         )
@@ -958,6 +959,7 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_composition_identity_by_agent[agent_index] = None
                         active_target_levels_by_agent[agent_index] = -1
                         active_plan_identity_by_agent[agent_index] = None
                         active_plan_version_by_agent[agent_index] = -1
@@ -985,12 +987,37 @@ class Trainer:
                         for index in range(self.num_agents)
                     ], dtype=torch.bool, device=self.device,
                 )
+                current_candidate_identities = ppo_input.semantic_state.get(
+                    "composition_candidate_identities", [[] for _ in range(self.num_agents)]
+                )
+                candidate_identity_invalidated = torch.zeros(
+                    self.num_agents, dtype=torch.bool, device=self.device
+                )
+                current_candidate_features = ppo_input.semantic_state.get(
+                    "composition_candidate_features"
+                )
+                for agent_index in range(self.num_agents):
+                    active_candidate_identity = active_composition_identity_by_agent[agent_index]
+                    candidate_row = (
+                        current_candidate_identities[agent_index]
+                        if agent_index < len(current_candidate_identities) else []
+                    )
+                    if active_candidate_identity is None:
+                        continue
+                    if active_candidate_identity not in candidate_row:
+                        candidate_identity_invalidated[agent_index] = True
+                    elif isinstance(current_candidate_features, torch.Tensor):
+                        candidate_index = candidate_row.index(active_candidate_identity)
+                        active_composition_features_by_agent[agent_index].copy_(
+                            current_candidate_features[agent_index, candidate_index]
+                        )
                 plan_transition = (
                     transition_valid_tensor & ~memory_episode_start
                 ) & (
                     composition_plan_identity_changed
                     | active_plan_version_by_agent.ne(composition_plan_versions)
                     | active_target_level_by_agent.ne(target_levels)
+                    | candidate_identity_invalidated
                 )
                 active_plan_identity_by_agent = list(composition_plan_identities)
                 active_plan_version_by_agent.copy_(composition_plan_versions)
@@ -1039,6 +1066,8 @@ class Trainer:
                     strategy_novelty_accumulator,
                 )
                 active_composition_features_by_agent[plan_transition].zero_()
+                for agent_index in torch.nonzero(plan_transition, as_tuple=False).squeeze(-1).tolist():
+                    active_composition_identity_by_agent[agent_index] = None
                 active_target_levels_by_agent[plan_transition] = -1
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
@@ -1150,6 +1179,13 @@ class Trainer:
                             )
                             .squeeze(1)
                         )
+                        for row_index, selected_index in zip(
+                            composition_rows.tolist(),
+                            composition_sample["actions"].tolist(),
+                        ):
+                            active_composition_identity_by_agent[row_index] = (
+                                current_candidate_identities[row_index][selected_index]
+                            )
 
                     target_level_candidate_features, target_level_candidate_mask = (
                         self.policy._target_level_candidate_features(ppo_input.semantic_state)
@@ -1469,6 +1505,7 @@ class Trainer:
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
                         active_composition_features_by_agent[agent_index].zero_()
+                        active_composition_identity_by_agent[agent_index] = None
                         active_target_levels_by_agent[agent_index] = -1
                         active_plan_identity_by_agent[agent_index] = None
                         active_plan_version_by_agent[agent_index] = -1
