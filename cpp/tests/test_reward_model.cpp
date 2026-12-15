@@ -122,6 +122,15 @@ int main() {
     require_close(unproductive_reroll.total, 0.0,
                   "reroll without actionable candidates is neutral");
 
+    const auto repeated_reroll_without_conversion = RewardManager::calculate_economic_reward(
+        1, 2, 1, 0.0, 0.0, 0.75, 0.75, 0.0, 1.25, 3, true);
+    require_close(repeated_reroll_without_conversion.shop_opportunity, 0.0,
+                  "repeated reroll without additional conversion receives no opportunity bonus");
+    require_close(repeated_reroll_without_conversion.interest, -0.01,
+                  "repeated reroll still pays its realized interest opportunity cost");
+    require_close(repeated_reroll_without_conversion.total, -0.01,
+                  "repeated unproductive reroll is accountable without arbitrary per-reroll penalty");
+
     const auto productive_reroll = RewardManager::calculate_economic_reward(
         1, 5, 5, 0.0, 0.0, 0.25, 0.75, 0.0, 1.25, 3, true);
     require_close(productive_reroll.shop_opportunity,
