@@ -1320,11 +1320,25 @@ class TFTPolicy(nn.Module):
 
     def _sample_target_level_actions(
         self, recurrent_features, semantic_state, selected_strategies,
-        deterministic=False, compute_entropy=True,
+        deterministic=False, compute_entropy=True, active_composition_features=None,
     ):
         candidate_features, candidate_mask = self._target_level_candidate_features(
             semantic_state
         )
+        if active_composition_features is not None:
+            if (
+                not isinstance(active_composition_features, torch.Tensor)
+                or active_composition_features.dtype != torch.float32
+                or tuple(active_composition_features.shape) != (recurrent_features.shape[0], 16)
+                or active_composition_features.device != recurrent_features.device
+                or not torch.isfinite(active_composition_features).all()
+            ):
+                raise ValueError("Target-level composition context must be finite float32 [batch, 16].")
+            known_composition = active_composition_features.abs().sum(dim=-1, keepdim=True) > 0
+            recurrent_features = recurrent_features + (
+                self.composition_candidate_encoder(active_composition_features)
+                * known_composition.to(recurrent_features.dtype)
+            ) / 2.0
         if not candidate_mask.any(dim=-1).all():
             raise ValueError("Every target-level decision requires at least one legal level.")
         logits = self._mask_logits(
@@ -1943,6 +1957,7 @@ class TFTPolicy(nn.Module):
         recurrent_features=None, strategy_context=None,
         composition_actions=None, composition_decision_valid=None,
         target_level_actions=None, target_level_decision_valid=None, target_level_masks=None,
+        active_composition_features=None,
     ):
         """Re-evaluate strategy, composition and target-level choices on the recurrent PPO timeline."""
         if not isinstance(decision_valid, torch.Tensor) or decision_valid.dtype != torch.bool:
@@ -2159,6 +2174,21 @@ class TFTPolicy(nn.Module):
                     raise ValueError("A sampled target level is blocked by the native current-level mask.")
                 selected_recurrent = strategy_features[target_level_decision_valid]
                 selected_strategies = strategy_actions[target_level_decision_valid]
+                if active_composition_features is not None:
+                    if (
+                        not isinstance(active_composition_features, torch.Tensor)
+                        or active_composition_features.dtype != torch.float32
+                        or tuple(active_composition_features.shape) != (*expected_shape, 16)
+                        or active_composition_features.device != obs.device
+                        or not torch.isfinite(active_composition_features).all()
+                    ):
+                        raise ValueError("Replay composition context must be finite float32 [..., agents, 16].")
+                    selected_composition = active_composition_features[target_level_decision_valid]
+                    known_composition = selected_composition.abs().sum(dim=-1, keepdim=True) > 0
+                    selected_recurrent = selected_recurrent + (
+                        self.composition_candidate_encoder(selected_composition)
+                        * known_composition.to(selected_recurrent.dtype)
+                    ) / 2.0
                 selected_logits = self._mask_logits(
                     self._composition_candidate_logits(
                         selected_recurrent, selected_features, selected_strategies
