@@ -1030,6 +1030,14 @@ struct ActionOutcomeEvent {
     double acquisition_reward_synergy_contribution{0.0};
     double acquisition_reward_effective_value{0.0};
     double acquisition_reward{0.0};
+    // Native strategic relation captured at the selected champion's decision boundary.
+    // Values follow UnitStrategicRelation: ActiveCore, ActiveFlex, SharedCore,
+    // SharedFlex, Bridge, OutsideTarget, MissingTarget; -1 means unavailable.
+    std::int32_t acquisition_unit_relation{-1};
+    // True only when gold was spent and explicitly refunded after shop.take_unit failed.
+    bool purchase_rolled_back{false};
+    std::int32_t purchase_attempted_cost{0};
+    std::int32_t purchase_refund{0};
     std::string unit_progression_contract_id{"tft.ppo.unit-progression-native"};
     std::uint32_t unit_progression_contract_version{1};
     bool unit_progression_evidence_available{false};
