@@ -265,7 +265,7 @@ def _economic_reward_components(
     stage: int,
 ) -> dict[str, float]:
     if (
-        action_type not in (0, 1, 2, 5)
+        action_type not in (0, 1, 2, 5, 6)
         or interest_before < 0 or interest_after < 0
         or gold_before < 0 or gold_after < 0 or stage < 1
         or xp_before < 0 or xp_after < 0
@@ -362,7 +362,12 @@ def _economic_reward_components(
         )
         if action_type == 1 and (
             shop_opportunity_before > 0.0 or shop_opportunity_after > 0.0
-        ) else 0.0
+        ) else (
+            -0.01 * math.tanh(
+                shop_opportunity_before * health_pressure * stage_factor
+            )
+            if action_type == 6 and shop_opportunity_before > 0.0 else 0.0
+        )
     )
     total = min(0.05, max(-0.05, interest + xp + shop))
     return {
