@@ -38,6 +38,19 @@ public:
         std::vector<nlohmann::json> stage_trace;
     };
 
+    [[nodiscard]] std::string composition_candidate_set_json_for(
+        std::uint64_t match_id, std::int32_t player_id,
+        std::uint32_t round, std::uint64_t source_sequence) const {
+        if (!composition_candidate_set.is_object() ||
+            composition_candidate_set.value("schema_version", 0) != 1 ||
+            composition_candidate_set.value("match_id", std::uint64_t{0}) != match_id ||
+            composition_candidate_set.value("player_id", -1) != player_id ||
+            composition_candidate_set.value("round", std::uint32_t{0}) != round ||
+            composition_candidate_set.value("source_sequence", std::uint64_t{0}) != source_sequence)
+            return {};
+        return composition_candidate_set.dump();
+    }
+
     [[nodiscard]] Snapshot capture_snapshot() const {
         return Snapshot{Snapshot::kVersion, active.capture_snapshot(),
             target_level_plan, transitions.capture_snapshot(), recorder.capture_snapshot(), snapshots,
