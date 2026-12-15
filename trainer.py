@@ -953,6 +953,39 @@ class Trainer:
                         memory_episode_start[agent_index] = True
                         memory_identity_by_agent[agent_index] = identity_key
 
+                (
+                    composition_plan_identities,
+                    composition_plan_version_values,
+                    target_level_values,
+                ) = build_composition_plan_metadata(ppo_input.identities)
+                composition_plan_versions = torch.tensor(
+                    composition_plan_version_values, dtype=torch.long, device=self.device
+                )
+                target_levels = torch.tensor(
+                    target_level_values, dtype=torch.long, device=self.device
+                )
+                plan_transition = torch.zeros(
+                    self.num_agents, dtype=torch.bool, device=self.device
+                )
+                if rollout.ptr > 0 and rollout._hierarchical_metadata_present:
+                    previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
+                    previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
+                    previous_target_levels = rollout.target_levels[rollout.ptr - 1]
+                    identity_changed = torch.tensor(
+                        [
+                            previous_plan_identities[index] != composition_plan_identities[index]
+                            for index in range(self.num_agents)
+                        ], dtype=torch.bool, device=self.device,
+                    )
+                    plan_transition = (
+                        ~memory_episode_start
+                    ) & (
+                        identity_changed
+                        | previous_plan_versions.ne(composition_plan_versions)
+                        | previous_target_levels.ne(target_levels)
+                    )
+
+
                 current_numeric = semantic_state["numeric"]
                 current_champion_ids = semantic_state["champion_ids"]
                 current_trait_ids = semantic_state["items"]["trait_ids"]
@@ -981,6 +1014,21 @@ class Trainer:
                     current_trait_ids=current_trait_ids,
                     previous_trait_ids=strategy_reference_trait_ids,
                 )
+                # A native plan revision invalidates the previous composition intent.
+                # Re-query the hierarchical policy at that boundary instead of
+                # carrying a stale candidate embedding into actions for the new plan.
+                strategy_decision_valid = strategy_decision_valid | plan_transition
+                strategy_boundary_reason = torch.where(
+                    plan_transition & (strategy_boundary_reason == 0),
+                    torch.full_like(strategy_boundary_reason, 5),
+                    strategy_boundary_reason,
+                )
+                strategy_novelty_accumulator = torch.where(
+                    plan_transition,
+                    torch.zeros_like(strategy_novelty_accumulator),
+                    strategy_novelty_accumulator,
+                )
+                active_composition_features_by_agent[plan_transition].zero_()
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
                 )
@@ -1130,37 +1178,6 @@ class Trainer:
                     ),
                     strategy_age_by_agent,
                 )
-                (
-                    composition_plan_identities,
-                    composition_plan_version_values,
-                    target_level_values,
-                ) = build_composition_plan_metadata(ppo_input.identities)
-                composition_plan_versions = torch.tensor(
-                    composition_plan_version_values, dtype=torch.long, device=self.device
-                )
-                target_levels = torch.tensor(
-                    target_level_values, dtype=torch.long, device=self.device
-                )
-                plan_transition = torch.zeros(
-                    self.num_agents, dtype=torch.bool, device=self.device
-                )
-                if rollout.ptr > 0 and rollout._hierarchical_metadata_present:
-                    previous_plan_identities = rollout.composition_plan_identities[rollout.ptr - 1]
-                    previous_plan_versions = rollout.composition_plan_versions[rollout.ptr - 1]
-                    previous_target_levels = rollout.target_levels[rollout.ptr - 1]
-                    identity_changed = torch.tensor(
-                        [
-                            previous_plan_identities[index] != composition_plan_identities[index]
-                            for index in range(self.num_agents)
-                        ], dtype=torch.bool, device=self.device,
-                    )
-                    plan_transition = (
-                        ~memory_episode_start
-                    ) & (
-                        identity_changed
-                        | previous_plan_versions.ne(composition_plan_versions)
-                        | previous_target_levels.ne(target_levels)
-                    )
 
                 hierarchical_decision = {
                     "contract_id": HIERARCHICAL_ROLLOUT_CONTRACT_ID,
