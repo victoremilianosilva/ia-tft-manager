@@ -1180,6 +1180,9 @@ class Trainer:
                             sampled_strategies.index_select(0, target_level_rows),
                             deterministic=False,
                             compute_entropy=False,
+                            active_composition_features=active_composition_features_by_agent.index_select(
+                                0, target_level_rows
+                            ),
                         )
                         target_level_actions[target_level_rows] = target_level_sample["actions"]
                         target_level_logprobs[target_level_rows] = target_level_sample["logprobs"]
