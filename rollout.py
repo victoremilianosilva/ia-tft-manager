@@ -653,7 +653,7 @@ class RolloutBuffer:
             raise ValueError("composition plan versions must be >= -1.")
         if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
             raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
-        if np.any((boundary_reasons < 0) | (boundary_reasons > 5)):
+        if np.any((boundary_reasons < 0) | (boundary_reasons > 6)):
             raise ValueError("strategy_boundary_reason contains an unsupported reason code.")
         if np.any(decision_valid != (boundary_reasons > 0)):
             raise ValueError("strategy_boundary_reason must exactly identify strategic decision rows.")
