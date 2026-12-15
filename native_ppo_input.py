@@ -30,6 +30,9 @@ from action_contract import (
 )
 from cpp_lobby_env import CppTFTLobbyWrapper
 from engine_contracts import PLAYERS_PER_LOBBY
+MAX_COMPOSITION_CANDIDATES = 32
+COMPOSITION_CANDIDATE_FEATURES = 16
+
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ITEM_OFFSET,
@@ -413,6 +416,55 @@ class NativePPOInputBatch:
                                 )
                     flattened_candidates.append(candidate_set)
 
+        composition_feature_rows = np.zeros(
+            (agent_count, MAX_COMPOSITION_CANDIDATES, COMPOSITION_CANDIDATE_FEATURES),
+            dtype=np.float32,
+        )
+        composition_candidate_mask = np.zeros(
+            (agent_count, MAX_COMPOSITION_CANDIDATES), dtype=np.bool_
+        )
+        composition_candidate_identities = [
+            [None for _ in range(MAX_COMPOSITION_CANDIDATES)]
+            for _ in range(agent_count)
+        ]
+        for agent_index, candidate_set in enumerate(flattened_candidates):
+            if candidate_set is None:
+                continue
+            options = candidate_set["options"]
+            if len(options) > MAX_COMPOSITION_CANDIDATES:
+                raise ValueError(
+                    "Native composition candidate count exceeds the explicit PPO sidecar capacity."
+                )
+            for option_index, option in enumerate(options):
+                unit = option.get("anchor_unit")
+                unit = unit if isinstance(unit, Mapping) else {}
+                raw_features = (
+                    option.get("anchor_value", 0.0) / 100.0,
+                    option.get("transition_cost", 0.0) / 100.0,
+                    option.get("contestation", 0.0) / 100.0,
+                    option.get("reusable_owned_units", 0) / 9.0,
+                    float(bool(option.get("shop_available", False))),
+                    unit.get("cost", 0) / 5.0,
+                    unit.get("star", 1) / 3.0,
+                    unit.get("copies_owned", 0) / 9.0,
+                    float(bool(unit.get("on_board", False))),
+                    float(bool(unit.get("on_bench", False))),
+                    float(bool(unit.get("is_core", False))),
+                    unit.get("board_contribution", 0.0) / 100.0,
+                    unit.get("composition_fit", 0.0) / 100.0,
+                    unit.get("item_fit", 0.0) / 100.0,
+                    float(bool(unit.get("item_fit_available", False))),
+                    unit.get("item_fit_uncertainty", 1.0),
+                )
+                feature_values = np.asarray(raw_features, dtype=np.float32)
+                if not np.isfinite(feature_values).all():
+                    raise ValueError("Native composition candidate features must be finite.")
+                composition_feature_rows[agent_index, option_index] = feature_values
+                composition_candidate_mask[agent_index, option_index] = True
+                composition_candidate_identities[agent_index][option_index] = (
+                    option["composition_identity"]
+                )
+
         contract_id = projection.get("contract_id")
         contract_hash = projection.get("contract_hash")
         if contract_id != "tft.ppo.semantic-native-state.v9":
@@ -464,6 +516,13 @@ class NativePPOInputBatch:
             "champion_ids": champion_tensor,
             "entity_identity": entity_identity,
             "composition_candidates": flattened_candidates,
+            "composition_candidate_features": torch.as_tensor(
+                composition_feature_rows, dtype=torch.float32, device=device
+            ),
+            "composition_candidate_mask": torch.as_tensor(
+                composition_candidate_mask, dtype=torch.bool, device=device
+            ),
+            "composition_candidate_identities": composition_candidate_identities,
             "identities": identities,
             "hashes": hashes,
             "contract_id": contract_id,
