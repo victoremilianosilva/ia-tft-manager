@@ -7123,7 +7123,8 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         if (!success) {
             if (board_capacity_violation) status_reason = "board_capacity_limit";
             else if (anti_loop_blocked) status_reason = "anti_loop_blocked";
-            else if (type == 0) status_reason = "purchase_not_completed";
+            else if (type == 0) status_reason = purchase_rolled_back
+                ? "purchase_rolled_back" : "purchase_not_completed";
             else if (type == 1) status_reason = "reroll_not_applied";
             else if (type == 2) status_reason = "xp_purchase_not_applied";
             else if (type == 3) status_reason = "deployment_not_applied";
