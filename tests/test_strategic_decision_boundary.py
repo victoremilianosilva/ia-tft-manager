@@ -3,6 +3,7 @@ import torch
 from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
+    STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
     STRATEGY_BOUNDARY_INITIAL,
     STRATEGY_BOUNDARY_NONE,
     STRATEGY_BOUNDARY_PLAN_REVISION,
@@ -181,5 +182,59 @@ def test_shop_offer_changes_do_not_force_a_strategy_boundary_on_every_shop_actio
         torch.tensor([True]), torch.tensor([2]), torch.zeros(1),
         numeric, numeric, changed_shop, champions, traits, traits,
     )
+    assert not boundary.item()
+    assert reason.item() == STRATEGY_BOUNDARY_NONE
+
+
+
+def test_crossing_50_gold_reopens_strategy_once_without_forcing_spend():
+    previous = torch.zeros(2, 8)
+    current = previous.clone()
+    previous[:, 5] = torch.tensor([49.0 / 200.0, 51.0 / 200.0])
+    current[:, 5] = torch.tensor([50.0 / 200.0, 50.0 / 200.0])
+    champions = torch.zeros(2, 3, dtype=torch.long)
+    traits = torch.zeros(2, 3, 2, dtype=torch.long)
+
+    boundary, accumulated, _, reason = _boundary(
+        torch.tensor([True, True]),
+        torch.tensor([1, 2]),
+        torch.zeros(2),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
+    # Both entering and leaving the 50+ reserve zone reopen the policy.
+    assert boundary.tolist() == [True, True]
+    assert reason.tolist() == [
+        STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
+        STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
+    ]
+    assert accumulated.tolist() == [0.0, 0.0]
+
+
+def test_gold_above_50_does_not_reopen_strategy_on_every_action():
+    previous = torch.zeros(1, 8)
+    current = previous.clone()
+    previous[:, 5] = 50.0 / 200.0
+    current[:, 5] = 55.0 / 200.0
+    champions = torch.zeros(1, 3, dtype=torch.long)
+    traits = torch.zeros(1, 3, 2, dtype=torch.long)
+
+    boundary, _, _, reason = _boundary(
+        torch.tensor([True]),
+        torch.tensor([1]),
+        torch.zeros(1),
+        current,
+        previous,
+        champions,
+        champions,
+        traits,
+        traits,
+    )
+
     assert not boundary.item()
     assert reason.item() == STRATEGY_BOUNDARY_NONE
