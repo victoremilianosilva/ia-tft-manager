@@ -453,6 +453,7 @@ class RolloutBuffer:
                 "strategy_context", "strategy_novelty", "strategy_boundary_reason",
                 "strategy_logits", "strategy_probabilities",
                 "composition_logits", "composition_probabilities",
+                "composition_actions", "composition_logprobs", "composition_decision_valid",
             }
             if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
@@ -474,6 +475,8 @@ class RolloutBuffer:
                 raw_value = torch.full(
                     (self.num_envs,), -1, dtype=torch.long, device=self.device
                 )
+            elif raw_value is None and name == "composition_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
             elif raw_value is None and name == "composition_logprobs":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "composition_decision_valid":
@@ -630,6 +633,43 @@ class RolloutBuffer:
                 raise ValueError("Non-decision rows must not carry a strategy log-probability.")
             if strategy_masks[non_decision_rows].any():
                 raise ValueError("Strategy masks are only valid on strategic decision rows.")
+
+        composition_actions = values["composition_actions"].detach().cpu().numpy()
+        composition_logprobs = values["composition_logprobs"].detach().cpu().numpy()
+        composition_decision_valid = values["composition_decision_valid"].detach().cpu().numpy()
+        composition_logits = values["composition_logits"].detach().cpu().numpy()
+        composition_probabilities = values["composition_probabilities"].detach().cpu().numpy()
+        if np.any(composition_decision_valid & ~decision_valid):
+            raise ValueError("Composition decisions must occur at a valid strategic decision boundary.")
+        if not np.isfinite(composition_logprobs).all():
+            raise ValueError("Composition decision log-probabilities must be finite.")
+        if not np.isfinite(composition_logits).all() or not np.isfinite(composition_probabilities).all():
+            raise ValueError("Composition decision diagnostics must be finite.")
+        selected_composition_rows = np.flatnonzero(composition_decision_valid)
+        if selected_composition_rows.size:
+            selected_composition_actions = composition_actions[selected_composition_rows]
+            if np.any((selected_composition_actions < 0) | (selected_composition_actions >= 32)):
+                raise ValueError("Composition action index is outside the candidate sidecar.")
+            legal_candidates = self.composition_candidate_mask[self.ptr][selected_composition_rows].detach().cpu().numpy()
+            if not legal_candidates[np.arange(selected_composition_rows.size), selected_composition_actions].all():
+                raise ValueError("Selected composition candidate is blocked by its stored mask.")
+            selected_probabilities = composition_probabilities[
+                selected_composition_rows, selected_composition_actions
+            ]
+            if np.any(selected_probabilities <= 0.0):
+                raise ValueError("Selected composition candidate must have positive recorded probability.")
+            if not np.allclose(
+                composition_probabilities[selected_composition_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Composition candidate probabilities must be normalized.")
+        non_composition_rows = np.flatnonzero(~composition_decision_valid)
+        if non_composition_rows.size and (
+            np.any(composition_actions[non_composition_rows] != -1)
+            or np.any(composition_logprobs[non_composition_rows] != 0.0)
+            or np.any(composition_probabilities[non_composition_rows] != 0.0)
+        ):
+            raise ValueError("Non-decision rows must not carry composition policy payloads.")
 
         identities = payload.get("composition_plan_identities")
         if (
