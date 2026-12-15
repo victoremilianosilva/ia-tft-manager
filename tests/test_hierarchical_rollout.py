@@ -211,7 +211,8 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert abs(rows[(3, 1)]["strategy_novelty"] - 0.015) < 1e-6
 
 
-def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
+@pytest.mark.parametrize("boundary_reason", [5, 6])
+def test_rollout_accepts_native_strategy_boundary_reason_codes(boundary_reason):
     rollout = RolloutBuffer(
         num_steps=1, num_envs=2, obs_dim=1, action_dim=len(ACTION_DIMS), device="cpu",
         recurrent_hidden_size=16,
@@ -223,7 +224,7 @@ def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
     decision["strategy_probabilities"][0] = 1.0 / len(STRATEGY_CHOICES)
     decision["strategy_masks"][0] = True
     decision["strategy_decision_valid"][0] = True
-    decision["strategy_boundary_reason"][0] = 5
+    decision["strategy_boundary_reason"][0] = boundary_reason
     decision["active_strategies"][0] = 0
     decision["target_level_actions"][0] = 8
     decision["target_level_logprobs"][0] = -0.5
@@ -244,7 +245,7 @@ def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
         hierarchical_decision=decision,
     )
     assert rollout.strategy_decision_valid[0, 0]
-    assert rollout.strategy_boundary_reason[0, 0].item() == 5
+    assert rollout.strategy_boundary_reason[0, 0].item() == boundary_reason
     assert rollout.target_level_decision_valid[0, 0]
     assert rollout.target_level_actions[0, 0].item() == 8
     assert rollout.active_target_levels[0, 0].item() == 8
