@@ -208,7 +208,7 @@ public:
             0.90 + 0.04 * static_cast<double>(stage - 1), 0.90, 1.20);
         const bool supported_action =
             action_type == 0 || action_type == 1 ||
-            action_type == 2 || action_type == 5;
+            action_type == 2 || action_type == 5 || action_type == 6;
         if (!supported_action) return result;
 
         // A reroll with no actionable matching copy before or after is neutral:
@@ -237,6 +237,12 @@ public:
             result.shop_opportunity = 0.02 * std::tanh(
                 (shop_opportunity_after - shop_opportunity_before) *
                 health_pressure * stage_factor);
+        } else if (action_type == 6 && shop_opportunity_before > 0.0) {
+            // PASS is neutral unless the exact pre-action shop contains an
+            // affordable copy-progress opportunity that preserves the reserve
+            // (or the caller has established emergency stabilization pressure).
+            result.shop_opportunity = -0.01 * std::tanh(
+                shop_opportunity_before * health_pressure * stage_factor);
         }
 
         result.total = std::clamp(
