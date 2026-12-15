@@ -720,8 +720,10 @@ def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
         sale_restricted=False, bench_capacity_relieved=False,
         sale_context_multiplier=1.0, reward=0.0,
     )
-    assert reverted["outcome_classification"] == "reverted"
-    assert reverted["outcome_reason"] == "purchase_without_net_copy_progress"
+    # A successful handler with no observed copy delta does not prove a
+    # rollback: it may be stale/incomplete native evidence or a non-copy effect.
+    assert reverted["outcome_classification"] == "inconclusive"
+    assert reverted["outcome_reason"] == "purchase_without_observed_copy_progress"
 
 
 def test_unit_progression_classifies_sales_without_rewarding_harmful_removals():
