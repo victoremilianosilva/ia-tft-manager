@@ -141,9 +141,7 @@ def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
 
 def test_native_ppo_input_rejects_stale_composition_candidate_sidecar():
     projection = _native_projection(1)
-    projection["identities"][3]["strategic_owner_provenance"] = {
-        "strategic_context_sequence": 6,
-    }
+    projection["identities"][3]["strategic_context_sequence"] = 6
     projection["composition_candidates"][0][3] = {
         "schema_version": 1,
         "match_id": 1,
