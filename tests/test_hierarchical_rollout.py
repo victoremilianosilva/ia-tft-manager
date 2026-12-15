@@ -201,6 +201,36 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert abs(rows[(3, 1)]["strategy_novelty"] - 0.015) < 1e-6
 
 
+def test_rollout_accepts_native_plan_revision_as_strategy_boundary_reason():
+    rollout = RolloutBuffer(
+        num_steps=1, num_envs=2, obs_dim=1, action_dim=len(ACTION_DIMS), device="cpu",
+        recurrent_hidden_size=16,
+    )
+    decision = _hierarchical_row(1)
+    decision["strategy_actions"][0] = 0
+    decision["strategy_logprobs"][0] = -0.25
+    decision["strategy_logits"][0].zero_()
+    decision["strategy_probabilities"][0] = 1.0 / len(STRATEGY_CHOICES)
+    decision["strategy_masks"][0] = True
+    decision["strategy_decision_valid"][0] = True
+    decision["strategy_boundary_reason"][0] = 5
+    decision["active_strategies"][0] = 0
+
+    rollout.add(
+        torch.zeros(2, 1),
+        torch.tensor([[6, 0, 0, 0, 0, 0], [6, 0, 0, 0, 0, 0]], dtype=torch.long),
+        torch.zeros(2), torch.zeros(2), torch.zeros(2), torch.zeros(2), _masks(2),
+        semantic_state=semantic_policy_state(2),
+        trajectory_valid=torch.ones(2, dtype=torch.bool),
+        optimization_valid=torch.ones(2, dtype=torch.bool),
+        recurrent_state=torch.zeros(2, 16),
+        episode_start=torch.zeros(2, dtype=torch.bool),
+        hierarchical_decision=decision,
+    )
+    assert rollout.strategy_decision_valid[0, 0]
+    assert rollout.strategy_boundary_reason[0, 0].item() == 5
+
+
 def test_strategy_segment_gae_attributes_rewards_until_next_strategy_decision():
     rollout = _make_rollout()
     rollout.compute_returns_and_advantages(
