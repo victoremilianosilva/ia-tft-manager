@@ -7107,6 +7107,11 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 }
             }
         }
+        const bool acquisition_progress_observed =
+            RewardManager::has_observed_acquisition_progress(unit_progression) &&
+            unit_progression.champion_id == opportunity_selected_champion_id;
+        const bool acquisition_evidence_available =
+            opportunity_selected_candidate_available && acquisition_progress_observed;
         const auto acquisition = RewardManager::calculate_native_acquisition_reward(
             static_cast<std::int32_t>(type),
             opportunity_selected_value,
@@ -7116,7 +7121,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             acquisition_synergy_contribution,
             acquisition_strategic_evidence_available,
             opportunity_selected_candidate_available,
-            opportunity_selected_candidate_available,
+            acquisition_evidence_available,
             success);
         // Acquisition measures absolute copy-progress value. Opportunity cost
         // remains a separate relative comparison against the best forgone offer.
