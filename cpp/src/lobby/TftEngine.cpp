@@ -2523,7 +2523,9 @@ struct TFTEngine::Impl {
 
     // Native actionable shop opportunity: only affordable offers that advance
     // an already-owned copy toward its next star count. No strategic recommendation is consulted.
-    double economic_shop_opportunity_score(std::size_t player_index) const {
+    double economic_shop_opportunity_score(
+        std::size_t player_index, std::int32_t minimum_gold_reserve = 0
+    ) const {
         if (player_index >= player_envs.size() || !catalog) return 0.0;
         const auto& player = player_envs[player_index];
         if (!player.shop) return 0.0;
@@ -2549,7 +2551,8 @@ struct TFTEngine::Impl {
         for (const auto& offer : player.shop->offers()) {
             if (!offer || free_bench_slots <= 0) continue;
             const auto* definition = catalog->find_by_id(offer->champion_internal_id);
-            if (!definition || definition->cost <= 0 || definition->cost > gold) continue;
+            if (!definition || definition->cost <= 0 ||
+                definition->cost > gold - std::max(0, minimum_gold_reserve)) continue;
             const auto id = offer->champion_internal_id;
             const auto high = highest_star[id];
             if (high < 1 || high >= 3) continue;
@@ -6467,18 +6470,26 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             lobby.economy_engine.get_xp_to_next(economy);
         const std::int32_t economic_interest_before =
             lobby.economy_engine.get_interest(old_gold);
+        const double economic_hp_before =
+            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
+        const std::int32_t economic_win_streak_before = economy.win_streak;
+        const std::int32_t economic_loss_streak_before = economy.loss_streak;
+        const double pre_action_board_quality = lobby.board_quality_score(player_id);
+        const bool emergency_spend_pressure =
+            economic_hp_before <= 35.0 || economic_loss_streak_before >= 3 ||
+            (std::isfinite(pre_action_board_quality) && pre_action_board_quality <= -0.35);
         const double economic_shop_opportunity_before =
             (type == 1 || type == 2)
-                ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+                ? lobby.economic_shop_opportunity_score(player_id)
+                : type == 6
+                    ? lobby.economic_shop_opportunity_score(
+                        player_id, emergency_spend_pressure ? 0 : 50)
+                    : 0.0;
         const bool economic_bench_reserve_available = std::any_of(
             this->bench.begin(), this->bench.end(),
             [](const auto& unit) { return unit.has_value(); });
         const double economic_capacity_pressure = type == 2
             ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
-        const double economic_hp_before =
-            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
-        const std::int32_t economic_win_streak_before = economy.win_streak;
-        const std::int32_t economic_loss_streak_before = economy.loss_streak;
         // Stabilization urgency combines HP, weak native board quality and
         // loss-streak pressure. A win streak offsets urgency slightly; neither
         // streak is itself rewarded or treated as an action consequence.
@@ -7017,9 +7028,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double economic_shop_opportunity_after = type == 1
             ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
         const bool economic_action =
-            type == 0 || type == 1 || type == 2 || type == 5;
+            type == 0 || type == 1 || type == 2 || type == 5 || type == 6;
         const bool economic_shop_evidence_available =
-            type != 1 || (lobby.catalog != nullptr && this->shop != nullptr);
+            (type != 1 && type != 6) ||
+            (lobby.catalog != nullptr && this->shop != nullptr);
         const bool economic_reward_evidence_available =
             success && economic_action && economic_shop_evidence_available &&
             std::isfinite(economic_xp_progress_before) &&
