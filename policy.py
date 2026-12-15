@@ -247,21 +247,22 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
     if len(parameter_ids) < len(named_parameters):
         missing_parameters = named_parameters[len(parameter_ids):]
         missing_names = [name for name, _ in missing_parameters]
+        strategy_parameters = ["strategy_head.weight", "strategy_head.bias"]
+        composition_parameters = [
+            "composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias",
+            "composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias",
+            "composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias",
+        ]
+        # New heads may be introduced together or independently, but must form
+        # the exact suffix of the current parameter order. Existing Adam IDs
+        # therefore remain aligned with every legacy parameter.
         approved_suffixes = (
-            ["strategy_head.weight", "strategy_head.bias"],
-            ["composition_candidate_encoder.0.weight", "composition_candidate_encoder.0.bias",
-             "composition_candidate_scorer.0.weight", "composition_candidate_scorer.0.bias",
-             "composition_candidate_scorer.2.weight", "composition_candidate_scorer.2.bias"],
+            strategy_parameters,
+            composition_parameters,
+            strategy_parameters + composition_parameters,
+            composition_parameters + strategy_parameters,
         )
-        if (
-            len(groups) != 1
-            or not any(
-                missing_names == suffix
-                or missing_names == ["strategy_head.weight", "strategy_head.bias"] + suffix
-                for suffix in approved_suffixes[1:]
-            )
-            and missing_names != approved_suffixes[0]
-        ):
+        if len(groups) != 1 or missing_names not in approved_suffixes:
             raise ValueError("optimizer parameter ordering does not match the migrated policy")
         next_identifier = max(parameter_ids, default=-1) + 1
         new_identifiers = list(range(next_identifier, next_identifier + len(missing_parameters)))
