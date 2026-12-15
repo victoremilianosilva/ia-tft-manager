@@ -473,11 +473,6 @@ class TFTPolicy(nn.Module):
             ]
         )
 
-        # Kept last in parameter order so legacy Adam parameter IDs remain
-        # aligned during the explicit action-only -> hierarchical warm start.
-        self.strategy_head = nn.Linear(
-            hidden_size + len(STRATEGY_CHOICES), len(STRATEGY_CHOICES)
-        )
         # Candidate-conditioned composition policy. Candidate evidence is
         # encoded per option, then scored against the same recurrent PPO state.
         self.composition_candidate_encoder = nn.Sequential(
@@ -488,6 +483,12 @@ class TFTPolicy(nn.Module):
             nn.Linear(hidden_size * 2 + len(STRATEGY_CHOICES), hidden_size),
             nn.Tanh(),
             nn.Linear(hidden_size, 1),
+        )
+        # All newly introduced hierarchical parameters stay after the legacy
+        # action-only parameters. Strategy is registered last so the original
+        # Adam parameter IDs remain a strict prefix during warm-start migration.
+        self.strategy_head = nn.Linear(
+            hidden_size + len(STRATEGY_CHOICES), len(STRATEGY_CHOICES)
         )
 
     @staticmethod
