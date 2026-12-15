@@ -116,7 +116,7 @@ def test_native_ppo_input_preserves_fresh_composition_candidate_sidecar():
         "match_id": 1,
         "player_id": 3,
         "round": 1,
-        "source_sequence": 7,
+        "source_sequence": 6,
         "producer": "NativeStrategicCompositionGenerator",
         "valid": True,
         "has_options": True,
@@ -151,7 +151,7 @@ def test_native_ppo_input_rejects_stale_composition_candidate_sidecar():
         "match_id": 1,
         "player_id": 3,
         "round": 0,
-        "source_sequence": 7,
+        "source_sequence": 6,
         "valid": True,
         "options": [],
     }
