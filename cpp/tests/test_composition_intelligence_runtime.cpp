@@ -242,6 +242,8 @@ int main() {
     auto invalid_runtime_checkpoint = runtime_checkpoint;
     invalid_runtime_checkpoint.version = 99;
     assert(!checkpoint_runtime.restore_snapshot(invalid_runtime_checkpoint));
+    checkpoint_runtime.reset();
+    assert(checkpoint_runtime.composition_candidate_set.is_null());
     std::cout << "Composition Intelligence runtime isolation tests passed\n";
     return 0;
 }
