@@ -1315,6 +1315,22 @@ class TFTPolicy(nn.Module):
         candidates[:, :, 10] = numeric[:, 15].unsqueeze(-1) # stage
         candidates[:, :, 11] = numeric[:, 17].unsqueeze(-1) # active composition
         candidates[:, :, 12] = numeric[:, 70].unsqueeze(-1) # planner target available
+        # Preserve the planner's target as a soft reference, not a PPO label.
+        # Each legal level exposes both exact agreement and normalized distance,
+        # allowing the policy to trade the proposal against current economy/HP.
+        planner_target = torch.round(numeric[:, 71] * 10.0).to(dtype=torch.long)
+        planner_available = numeric[:, 70].clamp(0.0, 1.0)
+        planner_valid = (planner_target >= 1) & (planner_target <= 10)
+        planner_match = (
+            (level_values.unsqueeze(0) == planner_target.unsqueeze(-1))
+            & planner_valid.unsqueeze(-1)
+        ).to(numeric.dtype)
+        planner_distance = (
+            (level_values.unsqueeze(0) - planner_target.unsqueeze(-1)).abs().to(numeric.dtype)
+            / 9.0
+        ) * planner_valid.to(numeric.dtype).unsqueeze(-1)
+        candidates[:, :, 13] = planner_match * planner_available.unsqueeze(-1)
+        candidates[:, :, 14] = planner_distance * planner_available.unsqueeze(-1)
         candidates[:, :, 15] = 2.0  # explicit target-level candidate type marker
         if not torch.isfinite(candidates).all():
             raise ValueError("Target-level candidate features contain NaN or infinity.")
