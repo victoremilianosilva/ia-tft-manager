@@ -720,3 +720,29 @@ def test_acquisition_reward_is_gated_by_observed_native_progress_without_disabli
     assert "static bool has_observed_acquisition_progress(" in manager
     assert "progression.progress_delta > 1e-9 || progression.upgrade_completed" in manager
     assert "RewardManager::calculate_native_opportunity_cost_reward(" in engine
+
+
+def test_acquisition_opportunity_and_progression_rewards_reach_the_same_ppo_transition():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    bindings = (root / "cpp" / "bindings" / "tft_engine_bindings.cpp").read_text(encoding="utf-8")
+    trainer = (root / "trainer.py").read_text(encoding="utf-8")
+    rollout = (root / "rollout.py").read_text(encoding="utf-8")
+    ppo = (root / "ppo.py").read_text(encoding="utf-8")
+
+    reward_start = engine.index("action_reward = board_quality_shadow + economic_reward.total +")
+    reward_end = engine.index("std::string status_reason", reward_start)
+    action_reward_path = engine[reward_start:reward_end]
+    assert "opportunity_cost.total" in action_reward_path
+    assert "acquisition.total" in action_reward_path
+    assert "unit_progression.total" in action_reward_path
+    assert "action_rewards[i] = transition.action_reward;" in engine
+    assert "round_rewards[i] += transition.action_reward;" in engine
+    assert "result.rewards = round_rewards;" in engine
+    assert "acquisition_reward" in bindings
+    assert "unit_progression_reward" in bindings
+    assert "rollout.add(" in trainer
+    assert "self.rewards[self.ptr].copy_(rewards)" in rollout
+    assert 'batch["advantages"]' in ppo
