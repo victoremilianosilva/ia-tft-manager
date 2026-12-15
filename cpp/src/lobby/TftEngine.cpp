@@ -9513,7 +9513,8 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
             strategic.composition_candidate_set_json.clear();
         }
         if (semantic_strategic)
-            semantic_strategic->composition_candidate_set_json = candidate_set.dump();
+            semantic_strategic->composition_candidate_set_json =
+                strategic.composition_candidate_set_json;
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
