@@ -996,7 +996,10 @@ class Trainer:
                 current_candidate_features = ppo_input.semantic_state.get(
                     "composition_candidate_features"
                 )
+                transition_valid_rows = transition_valid_tensor.detach().cpu().tolist()
                 for agent_index in range(self.num_agents):
+                    if not transition_valid_rows[agent_index]:
+                        continue
                     active_candidate_identity = active_composition_identity_by_agent[agent_index]
                     candidate_row = (
                         current_candidate_identities[agent_index]
@@ -1019,9 +1022,12 @@ class Trainer:
                     | active_target_level_by_agent.ne(target_levels)
                     | candidate_identity_invalidated
                 )
-                active_plan_identity_by_agent = list(composition_plan_identities)
-                active_plan_version_by_agent.copy_(composition_plan_versions)
-                active_target_level_by_agent.copy_(target_levels)
+                for agent_index, row_valid in enumerate(transition_valid_rows):
+                    if not row_valid:
+                        continue
+                    active_plan_identity_by_agent[agent_index] = composition_plan_identities[agent_index]
+                    active_plan_version_by_agent[agent_index] = composition_plan_versions[agent_index]
+                    active_target_level_by_agent[agent_index] = target_levels[agent_index]
 
 
                 current_numeric = semantic_state["numeric"]
