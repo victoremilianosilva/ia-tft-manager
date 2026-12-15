@@ -98,6 +98,34 @@ def compute_strategy_decision_boundary(
     return boundary, next_accumulator, numeric_delta, reason
 
 
+def include_plan_revision_boundary(
+    decision_valid: torch.Tensor,
+    boundary_reason: torch.Tensor,
+    plan_transition: torch.Tensor,
+):
+    """Reopen strategic arbitration when the native composition plan is revised."""
+    if (
+        not isinstance(decision_valid, torch.Tensor)
+        or decision_valid.dtype != torch.bool
+        or not isinstance(plan_transition, torch.Tensor)
+        or plan_transition.dtype != torch.bool
+        or tuple(plan_transition.shape) != tuple(decision_valid.shape)
+        or plan_transition.device != decision_valid.device
+        or not isinstance(boundary_reason, torch.Tensor)
+        or boundary_reason.dtype != torch.long
+        or tuple(boundary_reason.shape) != tuple(decision_valid.shape)
+        or boundary_reason.device != decision_valid.device
+    ):
+        raise ValueError("Plan revision boundary inputs must be aligned bool/long tensors.")
+    combined_valid = decision_valid | plan_transition
+    combined_reason = torch.where(
+        plan_transition & (boundary_reason == STRATEGY_BOUNDARY_NONE),
+        torch.full_like(boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
+        boundary_reason,
+    )
+    return combined_valid, combined_reason
+
+
 def build_strategy_context(strategy_age: torch.Tensor, outcome_ema: torch.Tensor):
     """Compact context consumed by the strategy head: normalized age and outcome."""
     if (
