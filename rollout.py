@@ -812,29 +812,36 @@ class RolloutBuffer:
         self.semantic_numeric[self.ptr].copy_(semantic_numeric)
         self.semantic_champion_ids[self.ptr].copy_(semantic_champion_ids)
         self.semantic_trait_ids[self.ptr].copy_(semantic_trait_ids)
-        candidate_features = self._to_tensor(
-            semantic_state.get("composition_candidate_features"), dtype=torch.float32
-        )
-        candidate_mask = self._to_tensor(
-            semantic_state.get("composition_candidate_mask"), dtype=torch.bool
-        )
-        if tuple(candidate_features.shape) != (self.num_envs, 32, 16):
-            raise ValueError("composition candidate features have an incompatible shape")
-        if tuple(candidate_mask.shape) != (self.num_envs, 32):
-            raise ValueError("composition candidate mask has an incompatible shape")
-        if not torch.isfinite(candidate_features).all():
-            raise ValueError("composition candidate features contain NaN or infinity")
-        if bool((candidate_features.masked_select(~candidate_mask.unsqueeze(-1))).abs().gt(0).any()):
-            raise ValueError("Unavailable composition candidate slots must remain zero.")
+        raw_candidate_features = semantic_state.get("composition_candidate_features")
+        raw_candidate_mask = semantic_state.get("composition_candidate_mask")
+        if raw_candidate_features is None and raw_candidate_mask is None:
+            candidate_features = torch.zeros(
+                (self.num_envs, 32, 16), dtype=torch.float32, device=self.device
+            )
+            candidate_mask = torch.zeros(
+                (self.num_envs, 32), dtype=torch.bool, device=self.device
+            )
+            candidate_identities = [[None for _ in range(32)] for _ in range(self.num_envs)]
+        else:
+            candidate_features = self._to_tensor(raw_candidate_features, dtype=torch.float32)
+            candidate_mask = self._to_tensor(raw_candidate_mask, dtype=torch.bool)
+            if tuple(candidate_features.shape) != (self.num_envs, 32, 16):
+                raise ValueError("composition candidate features have an incompatible shape")
+            if tuple(candidate_mask.shape) != (self.num_envs, 32):
+                raise ValueError("composition candidate mask has an incompatible shape")
+            if not torch.isfinite(candidate_features).all():
+                raise ValueError("composition candidate features contain NaN or infinity")
+            if bool((candidate_features.masked_select(~candidate_mask.unsqueeze(-1))).abs().gt(0).any()):
+                raise ValueError("Unavailable composition candidate slots must remain zero.")
+            candidate_identities = semantic_state.get("composition_candidate_identities")
+            if (
+                not isinstance(candidate_identities, Sequence)
+                or len(candidate_identities) != self.num_envs
+                or any(not isinstance(row, Sequence) or len(row) != 32 for row in candidate_identities)
+            ):
+                raise ValueError("composition candidate identities are not aligned with rollout agents.")
         self.composition_candidate_features[self.ptr].copy_(candidate_features)
         self.composition_candidate_mask[self.ptr].copy_(candidate_mask)
-        candidate_identities = semantic_state.get("composition_candidate_identities")
-        if (
-            not isinstance(candidate_identities, Sequence)
-            or len(candidate_identities) != self.num_envs
-            or any(not isinstance(row, Sequence) or len(row) != 32 for row in candidate_identities)
-        ):
-            raise ValueError("composition candidate identities are not aligned with rollout agents.")
         self.composition_candidate_identities[self.ptr] = [
             list(row) for row in candidate_identities
         ]
