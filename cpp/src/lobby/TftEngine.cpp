@@ -2750,7 +2750,7 @@ struct TFTEngine::Impl {
                     anchor.transition_cost = generated.transition_cost;
                     anchor.reusable_owned_units = generated.reusable_owned_units;
                     anchor.shop_available = generated.anchor_available_in_shop;
-                    strategic_context.anchor_candidates.push_back(std::move(anchor));
+                    planner_context.anchor_candidates.push_back(std::move(anchor));
                     if (generated.direction == planner_context.current_composition_direction) {
                         planner_context.current_direction_viable = true;
                         planner_context.current_direction_score = generated.score;
@@ -3751,7 +3751,7 @@ struct TFTEngine::Impl {
                     for (const auto& unit : player_envs[opponent].bench)
                         if (unit) count_contested(*unit);
                 }
-                planner_context.anchor_candidates.push_back(std::move(anchor));
+                strategic_context.anchor_candidates.push_back(std::move(anchor));
             }
 
             strategy::StrategicEvidenceContextInput evidence_input;
