@@ -1216,7 +1216,7 @@ int main(int argc, char** argv) {
                         "Sinal economico de PASS deve chegar ao reward efetivo do PPO.");
             };
             run_hold_case(70, true);
-            run_hold_case(52, false);
+            run_hold_case(50, false);
         }
 
         // Replay buy/sell reversal cases under the composite reward contract.
