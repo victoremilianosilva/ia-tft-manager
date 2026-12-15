@@ -840,6 +840,9 @@ class Trainer:
         active_strategy_by_agent = torch.full(
             (self.num_agents,), -1, dtype=torch.long, device=self.device
         )
+        active_composition_features_by_agent = torch.zeros(
+            (self.num_agents, 16), dtype=torch.float32, device=self.device
+        )
         strategy_age_by_agent = torch.zeros(
             self.num_agents, dtype=torch.long, device=self.device
         )
@@ -943,6 +946,7 @@ class Trainer:
                         identity_changed[agent_index] = True
                         recurrent_state[agent_index].zero_()
                         active_strategy_by_agent[agent_index] = -1
+                        active_composition_features_by_agent[agent_index].zero_()
                         strategy_age_by_agent[agent_index] = 0
                         strategy_outcome_ema_by_agent[agent_index] = 0.0
                         strategy_novelty_accumulator[agent_index] = 0.0
@@ -1079,6 +1083,14 @@ class Trainer:
                         composition_logprobs[composition_rows] = composition_sample["logprobs"]
                         composition_logits[composition_rows] = composition_sample["logits"]
                         composition_probabilities[composition_rows] = composition_sample["probabilities"]
+                        active_composition_features_by_agent[composition_rows] = (
+                            composition_candidate_features[composition_rows]
+                            .gather(
+                                1,
+                                composition_sample["actions"].view(-1, 1, 1).expand(-1, 1, 16),
+                            )
+                            .squeeze(1)
+                        )
 
                     active_strategy_by_agent = apply_strategy_decision(
                         active_strategy_by_agent, sampled_strategies, strategy_decision_valid
@@ -1094,6 +1106,7 @@ class Trainer:
                         episode_start=memory_episode_start,
                         previous_strategies=previous_strategies,
                         active_strategies=active_strategy_by_agent,
+                        active_composition_features=active_composition_features_by_agent,
                         recurrent_features=strategy_recurrent_features,
                         semantic_state_finite_validated=True,
                         semantic_entities=semantic_entities,
@@ -1166,6 +1179,7 @@ class Trainer:
                     "composition_logits": composition_logits,
                     "composition_probabilities": composition_probabilities,
                     "composition_decision_valid": composition_decision_valid,
+                    "active_composition_features": active_composition_features_by_agent.clone(),
                     "active_strategies": active_strategy_by_agent.clone(),
                     "previous_strategies": previous_strategies,
                     "composition_plan_identities": composition_plan_identities,
