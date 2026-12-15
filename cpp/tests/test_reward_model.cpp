@@ -481,6 +481,31 @@ int main() {
     require_close(retain_excess_while_losing.total < 0.0 ? 1.0 : 0.0, 1.0,
                   "combat loss remains negative feedback rather than a gold-balance penalty");
 
+    const auto first_copy_progress = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 0, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, true);
+    require_close(RewardManager::has_observed_acquisition_progress(first_copy_progress) ? 1.0 : 0.0,
+                  1.0, "first physical copy is measurable acquisition progress");
+
+    require_close(RewardManager::has_observed_acquisition_progress(unit_pair_formed) ? 1.0 : 0.0,
+                  1.0, "second physical copy qualifies as acquisition progress");
+
+    require_close(unit_two_star_upgrade.progress_delta, 0.0,
+                  "third copy merge preserves equivalent base-copy count");
+    require_close(RewardManager::has_observed_acquisition_progress(unit_two_star_upgrade) ? 1.0 : 0.0,
+                  1.0, "completed two-star merge qualifies despite conserved equivalent copies");
+
+    const auto purchase_without_progress = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, true);
+    require_close(purchase_without_progress.evidence_accepted ? 1.0 : 0.0,
+                  1.0, "native physical snapshot can be valid without a copy delta");
+    require_close(RewardManager::has_observed_acquisition_progress(purchase_without_progress) ? 1.0 : 0.0,
+                  0.0, "purchase with no physical copy or upgrade progress cannot earn acquisition reward");
+
+    const auto missing_progress_evidence = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, false);
+    require_close(RewardManager::has_observed_acquisition_progress(missing_progress_evidence) ? 1.0 : 0.0,
+                  0.0, "missing native progression evidence cannot earn acquisition reward");
+
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;
 }
