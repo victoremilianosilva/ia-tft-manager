@@ -1097,7 +1097,7 @@ def test_acquisition_reward_requires_matching_native_physical_progression():
     no_progress = dict(valid)
     no_progress["copies_before_by_star"] = [0, 1, 0, 0]
     no_progress["copies_after_by_star"] = [0, 1, 0, 0]
-    with pytest.raises(ValueError, match="observed copy progress"):
+    with pytest.raises(ValueError, match="positive physical copy delta"):
         _validate_acquisition_progression_alignment(**no_progress)
 
     completed_merge = dict(valid)
@@ -1105,6 +1105,12 @@ def test_acquisition_reward_requires_matching_native_physical_progression():
     completed_merge["copies_after_by_star"] = [0, 0, 1, 0]
     completed_merge["upgrade_completed"] = True
     _validate_acquisition_progression_alignment(**completed_merge)
+
+    inconsistent_upgrade = dict(completed_merge)
+    inconsistent_upgrade["copies_before_by_star"] = [0, 0, 1, 0]
+    inconsistent_upgrade["copies_after_by_star"] = [0, 0, 1, 0]
+    with pytest.raises(ValueError, match="positive physical copy delta"):
+        _validate_acquisition_progression_alignment(**inconsistent_upgrade)
 
     wrong_identity = dict(valid)
     wrong_identity["progression_champion_id"] = 99
