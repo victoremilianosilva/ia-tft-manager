@@ -704,3 +704,19 @@ def test_native_acquisition_reward_reaches_ppo_gae_and_optimizer_inputs():
     assert 'batch["advantages"]' in ppo
     assert 'batch["returns"]' in ppo
     assert "self.compute_loss(" in ppo
+
+
+def test_acquisition_reward_is_gated_by_observed_native_progress_without_disabling_opportunity_cost():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    engine = (root / "cpp" / "src" / "lobby" / "TftEngine.cpp").read_text(encoding="utf-8")
+    manager = (root / "cpp" / "include" / "reward" / "RewardManager.hpp").read_text(encoding="utf-8")
+
+    assert "RewardManager::has_observed_acquisition_progress(unit_progression)" in engine
+    assert "unit_progression.champion_id == opportunity_selected_champion_id" in engine
+    assert "acquisition_evidence_available" in engine
+    assert "opportunity_cost.total + acquisition.total" in engine
+    assert "static bool has_observed_acquisition_progress(" in manager
+    assert "progression.progress_delta > 1e-9 || progression.upgrade_completed" in manager
+    assert "RewardManager::calculate_native_opportunity_cost_reward(" in engine
