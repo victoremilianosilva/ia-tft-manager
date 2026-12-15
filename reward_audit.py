@@ -148,6 +148,9 @@ def _native_unit_progression_components(
         "sale_context_multiplier": 1.0, "total": 0.0,
         "copies_before_by_star": [0, 0, 0, 0],
         "copies_after_by_star": [0, 0, 0, 0], "champion_id": -1,
+        "equivalent_copy_delta": 0.0,
+        "outcome_classification": "inconclusive",
+        "outcome_reason": "native_unit_progression_evidence_unavailable",
     }
     if not evidence_available:
         if (champion_id != -1 or before != [0, 0, 0, 0] or after != [0, 0, 0, 0]
@@ -204,7 +207,35 @@ def _native_unit_progression_components(
         "bench_capacity_relieved": bench_capacity_relieved,
         "sale_context_multiplier": float(sale_context_multiplier),
         "copies_before_by_star": before, "copies_after_by_star": after,
-        "champion_id": int(champion_id), "total": expected_reward,
+        "champion_id": int(champion_id),
+        "equivalent_copy_delta": (equivalent_after - equivalent_before) / 9.0,
+        "outcome_classification": (
+            "useful" if (
+                (action_type == 0 and (expected_pair_formed or expected_upgrade))
+                or (action_type == 5 and bench_capacity_relieved and not sale_restricted
+                    and equivalent_after < equivalent_before)
+            ) else (
+                "reverted" if action_type == 0 and equivalent_after == equivalent_before
+                else (
+                    "wasted" if action_type == 5 and (
+                        expected_pair_broken or expected_removed or sale_restricted
+                    ) else "neutral"
+                )
+            )
+        ),
+        "outcome_reason": (
+            "pair_formed" if action_type == 0 and expected_pair_formed
+            else "upgrade_completed" if action_type == 0 and expected_upgrade
+            else "purchase_without_net_copy_progress" if action_type == 0 and equivalent_after == equivalent_before
+            else "bench_capacity_relieved_without_strategic_loss" if action_type == 5 and bench_capacity_relieved and not sale_restricted
+            else "pair_broken" if action_type == 5 and expected_pair_broken
+            else "upgraded_unit_removed" if action_type == 5 and expected_removed
+            else "sale_restricted_unit_removed" if action_type == 5 and sale_restricted
+            else "partial_copy_progress" if action_type == 0 and equivalent_after > equivalent_before
+            else "unprotected_copy_sale" if action_type == 5 and equivalent_after < equivalent_before
+            else "no_material_progress"
+        ),
+        "total": expected_reward,
     }
 
 
@@ -830,6 +861,12 @@ class RewardAuditLedger:
                     "evaluator_independent": True, "ppo_reward_applied": True,
                     "evidence_available": action_event["unit_progression_evidence_available"],
                     **progression_components,
+                    "transaction_outcome": {
+                        "classification": progression_components["outcome_classification"],
+                        "reason": progression_components["outcome_reason"],
+                        "equivalent_copy_delta": progression_components["equivalent_copy_delta"],
+                        "evidence_source": "native_physical_star_counts",
+                    },
                     "causal_action_event_id": action_event["event_id"],
                 }
             elif abs(float(action_event.get("unit_progression_reward", 0.0))) > self._tolerance:

@@ -681,6 +681,95 @@ def test_unit_progression_audit_rewards_only_genuine_full_bench_relief():
     assert result["total"] == pytest.approx(0.001)
 
 
+def test_unit_progression_classifies_purchase_outcomes_from_physical_evidence():
+    from reward_audit import _native_unit_progression_components
+
+    first_copy = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=0.0, progress_after=1 / 9,
+        progress_delta=1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert first_copy["outcome_classification"] == "neutral"
+    assert first_copy["outcome_reason"] == "partial_copy_progress"
+
+    pair = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 2, 0, 0],
+        progress_before=1 / 9, progress_after=2 / 9,
+        progress_delta=1 / 9, pair_formed=True, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert pair["outcome_classification"] == "useful"
+    assert pair["outcome_reason"] == "pair_formed"
+
+    reverted = _native_unit_progression_components(
+        action_type=0, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=1 / 9, progress_after=1 / 9,
+        progress_delta=0.0, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=False,
+        sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert reverted["outcome_classification"] == "reverted"
+    assert reverted["outcome_reason"] == "purchase_without_net_copy_progress"
+
+
+def test_unit_progression_classifies_sales_without_rewarding_harmful_removals():
+    from reward_audit import _native_unit_progression_components
+
+    harmful = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 2, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0],
+        progress_before=2 / 9, progress_after=1 / 9,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=True,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=True, bench_capacity_relieved=False,
+        sale_context_multiplier=1.25, reward=-0.00375,
+    )
+    assert harmful["outcome_classification"] == "wasted"
+    assert harmful["outcome_reason"] == "pair_broken"
+
+    capacity = _native_unit_progression_components(
+        action_type=5, evidence_available=True, handler_applied=True,
+        champion_id=42, copies_before_by_star=[0, 1, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=1 / 9, progress_after=0.0,
+        progress_delta=-1 / 9, pair_formed=False, pair_broken=False,
+        upgrade_completed=False, upgraded_unit_removed=False,
+        sale_restricted=False, bench_capacity_relieved=True,
+        sale_context_multiplier=1.0, reward=0.001,
+    )
+    assert capacity["outcome_classification"] == "useful"
+    assert capacity["outcome_reason"] == "bench_capacity_relieved_without_strategic_loss"
+
+
+def test_unit_progression_missing_evidence_is_inconclusive():
+    from reward_audit import _native_unit_progression_components
+
+    result = _native_unit_progression_components(
+        action_type=0, evidence_available=False, handler_applied=False,
+        champion_id=-1, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 0, 0, 0],
+        progress_before=0.0, progress_after=0.0, progress_delta=0.0,
+        pair_formed=False, pair_broken=False, upgrade_completed=False,
+        upgraded_unit_removed=False, sale_restricted=False,
+        bench_capacity_relieved=False, sale_context_multiplier=1.0, reward=0.0,
+    )
+    assert result["outcome_classification"] == "inconclusive"
+    assert result["outcome_reason"] == "native_unit_progression_evidence_unavailable"
+
+
 def test_unit_progression_audit_rejects_tampered_star_counts_or_reward():
     from reward_audit import _native_unit_progression_components
 
