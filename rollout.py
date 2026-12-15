@@ -318,6 +318,9 @@ class RolloutBuffer:
         )
         self.composition_probabilities = torch.zeros_like(self.composition_logits)
         self.composition_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_composition_features = torch.zeros(
+            (self.num_steps, self.num_envs, 16), dtype=torch.float32, device=self.device
+        )
         self.active_strategies = torch.full_like(
             self.strategy_actions, UNKNOWN_STRATEGY
         )
@@ -405,6 +408,7 @@ class RolloutBuffer:
             self.composition_logits[self.ptr].zero_()
             self.composition_probabilities[self.ptr].zero_()
             self.composition_decision_valid[self.ptr].zero_()
+            self.active_composition_features[self.ptr].zero_()
             self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
             self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
@@ -440,6 +444,7 @@ class RolloutBuffer:
             "composition_logits": (self.composition_logits, torch.float32),
             "composition_probabilities": (self.composition_probabilities, torch.float32),
             "composition_decision_valid": (self.composition_decision_valid, torch.bool),
+            "active_composition_features": (self.active_composition_features, torch.float32),
             "active_strategies": (self.active_strategies, torch.long),
             "previous_strategies": (self.previous_strategies, torch.long),
             "composition_plan_versions": (self.composition_plan_versions, torch.long),
@@ -454,6 +459,7 @@ class RolloutBuffer:
                 "strategy_logits", "strategy_probabilities",
                 "composition_logits", "composition_probabilities",
                 "composition_actions", "composition_logprobs", "composition_decision_valid",
+                "active_composition_features",
             }
             if name not in payload and name not in optional_fields:
                 raise ValueError(f"hierarchical_decision is missing {name}.")
@@ -479,6 +485,8 @@ class RolloutBuffer:
                 raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
             elif raw_value is None and name == "composition_logprobs":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "active_composition_features":
+                raw_value = torch.zeros((self.num_envs, 16), dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "strategy_novelty":
                 raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
             elif raw_value is None and name == "strategy_boundary_reason":
@@ -632,6 +640,8 @@ class RolloutBuffer:
             if strategy_masks[non_decision_rows].any():
                 raise ValueError("Strategy masks are only valid on strategic decision rows.")
 
+        if not torch.isfinite(values["active_composition_features"]).all():
+            raise ValueError("Active composition features must be finite.")
         composition_actions = values["composition_actions"].detach().cpu().numpy()
         composition_logprobs = values["composition_logprobs"].detach().cpu().numpy()
         composition_decision_valid = values["composition_decision_valid"].detach().cpu().numpy()
@@ -1770,6 +1780,7 @@ class RolloutBuffer:
                 "composition_logits": self.composition_logits[:steps].reshape(total_transitions, 32)[batch_idx],
                 "composition_probabilities": self.composition_probabilities[:steps].reshape(total_transitions, 32)[batch_idx],
                 "composition_decision_valid": self.composition_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_composition_features": self.active_composition_features[:steps].reshape(total_transitions, 16)[batch_idx],
                 "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
                 "composition_plan_identities": [
@@ -1890,6 +1901,7 @@ class RolloutBuffer:
                     "composition_logits": sequence_tensor(self.composition_logits),
                     "composition_probabilities": sequence_tensor(self.composition_probabilities),
                     "composition_decision_valid": sequence_tensor(self.composition_decision_valid),
+                    "active_composition_features": sequence_tensor(self.active_composition_features),
                     "active_strategies": sequence_tensor(self.active_strategies),
                     "previous_strategies": sequence_tensor(self.previous_strategies),
                     "composition_plan_identities": [
