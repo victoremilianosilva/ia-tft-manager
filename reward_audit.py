@@ -141,8 +141,8 @@ def _validate_acquisition_progression_alignment(
         raise ValueError("Acquisition reward lacks matching native progression identity.")
     equivalent_before = before[1] + 3 * before[2] + 9 * before[3]
     equivalent_after = after[1] + 3 * after[2] + 9 * after[3]
-    if equivalent_after <= equivalent_before and not upgrade_completed:
-        raise ValueError("Acquisition reward requires observed copy progress or a completed upgrade.")
+    if equivalent_after <= equivalent_before:
+        raise ValueError("Acquisition reward requires a positive physical copy delta.")
 
 
 def _native_purchase_context_components(action_event: Mapping[str, Any]) -> dict[str, Any]:
