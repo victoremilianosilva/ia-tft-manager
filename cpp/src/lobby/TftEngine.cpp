@@ -8846,18 +8846,10 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
         strategic.strategic_refresh_failure_reason =
             impl_->strategic_refresh_failure_reasons[i];
         const auto& planner_runtime = impl_->composition_intelligence_players[i];
-        const auto& candidate_set = planner_runtime.composition_candidate_set;
-        if (candidate_set.is_object() &&
-            candidate_set.value("schema_version", 0) == 1 &&
-            candidate_set.value("match_id", std::uint64_t{0}) == impl_->episode_id &&
-            candidate_set.value("player_id", -1) == static_cast<std::int32_t>(i) &&
-            candidate_set.value("round", std::uint32_t{0}) == projection.round &&
-            candidate_set.value("source_sequence", std::uint64_t{0}) ==
-                impl_->strategic_context_sequences[i]) {
-            strategic.composition_candidate_set_json = candidate_set.dump();
-        } else {
-            strategic.composition_candidate_set_json.clear();
-        }
+        strategic.composition_candidate_set_json =
+            planner_runtime.composition_candidate_set_json_for(
+                impl_->episode_id, static_cast<std::int32_t>(i),
+                projection.round, impl_->strategic_context_sequences[i]);
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
         strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
