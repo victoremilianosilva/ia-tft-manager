@@ -365,7 +365,7 @@ class NativePPOInputBatch:
                         )
                     owner_provenance = identity.get("strategic_owner_provenance")
                     expected_source_sequence = (
-                        owner_provenance.get("strategic_context_sequence") + 1
+                        owner_provenance.get("strategic_context_sequence")
                         if isinstance(owner_provenance, Mapping)
                         and isinstance(owner_provenance.get("strategic_context_sequence"), int)
                         else None
