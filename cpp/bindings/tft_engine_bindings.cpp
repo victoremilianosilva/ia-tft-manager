@@ -1952,7 +1952,26 @@ public:
                         expected_progression_reward += 0.001;
                     expected_progression_reward = std::clamp(expected_progression_reward, -0.01, 0.004);
                 }
+                const bool purchase_transaction_valid =
+                    e.acquisition_unit_relation >= -1 && e.acquisition_unit_relation <= 6 &&
+                    e.purchase_attempted_cost >= 0 && e.purchase_refund >= 0 &&
+                    (e.purchase_rolled_back
+                        ? (e.action_type == 0 && !e.handler_applied &&
+                            e.purchase_attempted_cost > 0 &&
+                            e.purchase_refund == e.purchase_attempted_cost &&
+                            e.gold_before == e.gold_after && e.action_cost == 0 &&
+                            e.status_reason == "purchase_rolled_back")
+                        : (e.purchase_refund == 0 &&
+                            (e.action_type == 0
+                                ? (e.handler_applied
+                                    ? (e.purchase_attempted_cost > 0 &&
+                                        e.action_cost == e.purchase_attempted_cost &&
+                                        e.gold_before - e.gold_after == e.action_cost)
+                                    : (e.purchase_attempted_cost == 0 && e.action_cost == 0 &&
+                                        e.gold_before == e.gold_after))
+                                : (e.purchase_attempted_cost == 0)));
                 const bool progression_contract_valid =
+                    purchase_transaction_valid &&
                     e.unit_progression_contract_id == "tft.ppo.unit-progression-native"
                     && e.unit_progression_contract_version == 1
                     && std::isfinite(e.unit_progression_progress_before)
