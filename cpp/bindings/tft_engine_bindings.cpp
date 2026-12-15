@@ -1238,6 +1238,24 @@ py::dict semantic_projection_from_native_carriers(
     result["hashes"] = std::move(hashes);
     result["identities"] = std::make_shared<NativeSemanticIdentityRows>(std::move(identities));
     result["entity_identity"] = std::make_shared<NativeSemanticEntityIdentityRows>(std::move(entity_identity));
+    // Variable-length composition alternatives remain a structured sidecar;
+    // they are intentionally excluded from the fixed-width semantic-v9 vector.
+    py::list composition_candidates;
+    const auto json_loads = py::module_::import("json").attr("loads");
+    for (py::ssize_t lobby_index = 0; lobby_index < lobby_count; ++lobby_index) {
+        py::list lobby_candidates;
+        const auto& snapshot = snapshot_at(static_cast<std::size_t>(lobby_index));
+        for (std::size_t player = 0; player < tft::kPlayersPerLobby; ++player) {
+            const auto& candidate_set =
+                snapshot.players[player].strategic_state.composition_candidate_set;
+            if (candidate_set.is_object())
+                lobby_candidates.append(json_loads(candidate_set.dump()));
+            else
+                lobby_candidates.append(py::none());
+        }
+        composition_candidates.append(std::move(lobby_candidates));
+    }
+    result["composition_candidates"] = std::move(composition_candidates);
     if (item_catalog_hash.empty()) result["item_catalog_sha256"] = py::none();
     else result["item_catalog_sha256"] = item_catalog_hash;
     result["contract_id"] = "tft.ppo.semantic-native-state.v9";
