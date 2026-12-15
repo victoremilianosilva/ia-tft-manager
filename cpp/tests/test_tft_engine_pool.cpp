@@ -1203,6 +1203,11 @@ int main(int argc, char** argv) {
                     require(event.economic_shop_opportunity_reward < 0.0 &&
                                 event.economic_reward < 0.0,
                             "PASS deve penalizar levemente uma melhoria compravel preservando 50+ ouro.");
+                    const auto repeated_pass =
+                        step_with_pending_anvils_on_heap(hold_engine, hold_actions);
+                    require(repeated_pass->action_outcome_events[0].economic_reward_evidence_available &&
+                                repeated_pass->action_outcome_events[0].economic_shop_opportunity_reward == 0.0,
+                            "PASS repetido na mesma rodada nao deve cobrar varias vezes pela mesma oportunidade.");
                 } else {
                     require(event.economic_shop_opportunity_reward == 0.0 &&
                                 event.economic_reward == 0.0,
