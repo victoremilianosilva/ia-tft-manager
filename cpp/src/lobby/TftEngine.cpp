@@ -6481,7 +6481,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         const double economic_shop_opportunity_before =
             (type == 1 || type == 2)
                 ? lobby.economic_shop_opportunity_score(player_id)
-                : type == 6
+                : type == 6 && actions_taken_this_round == 1
                     ? lobby.economic_shop_opportunity_score(
                         player_id, emergency_spend_pressure ? 0 : 50)
                     : 0.0;
