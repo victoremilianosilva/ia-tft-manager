@@ -1372,6 +1372,42 @@ class ViewerSession:
             STRATEGY_BOUNDARY_ENTITY_CHANGE: "entity_or_trait_change",
             STRATEGY_BOUNDARY_URGENT_NUMERIC_CHANGE: "urgent_numeric_change",
             STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY: "accumulated_novelty",
+            STRATEGY_BOUNDARY_PLAN_REVISION: "native_plan_revision",
+        }
+        composition_decision_valid_value = bool(composition_decision_valid[0].item())
+        composition_decision = {
+            "decision_valid": composition_decision_valid_value,
+            "sidecar_status": candidate_sidecar_status,
+            "candidate_count": int(candidate_mask.sum().item()),
+            "candidate_identities": [value for value in candidate_identities if value is not None],
+            "selected_index": int(composition_actions[0].item()) if composition_decision_valid_value else None,
+            "selected_identity": active_composition_identity if composition_decision_valid_value else None,
+            "active_identity": active_composition_identity,
+            "log_probability": float(composition_logprob[0].item()),
+            "entropy": float(composition_entropy[0].item()),
+            "mask": candidate_mask[0].detach().cpu().tolist() if composition_decision_valid_value else None,
+            "logits": composition_logits[0].detach().cpu().tolist() if composition_decision_valid_value else None,
+            "probabilities": composition_probabilities[0].detach().cpu().tolist() if composition_decision_valid_value else None,
+            "conditioning_active": bool(active_composition_features.abs().sum().item() > 0),
+            "source": "fresh_native_composition_candidate_sidecar",
+        }
+        target_level_decision_valid_value = bool(target_level_decision_valid[0].item())
+        target_level_decision = {
+            "decision_valid": target_level_decision_valid_value,
+            "selected_level": int(target_level_actions[0].item()) if target_level_decision_valid_value else None,
+            "active_level": int(active_target_levels[0].item()) if int(active_target_levels[0].item()) >= 1 else None,
+            "native_planner_target_level": composition_plan_context["target_level"].get("selected"),
+            "legal_levels": [
+                index + 1 for index, allowed in enumerate(target_level_candidate_mask[0].detach().cpu().tolist())
+                if allowed
+            ],
+            "log_probability": float(target_level_logprob[0].item()),
+            "entropy": float(target_level_entropy[0].item()),
+            "mask": target_level_masks[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
+            "logits": target_level_logits[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
+            "probabilities": target_level_probabilities[0].detach().cpu().tolist() if target_level_decision_valid_value else None,
+            "conditioned_on_composition": active_composition_identity,
+            "source": "ppo_target_level_candidate_policy",
         }
         strategy_decision = {
             "decision_valid": bool(strategy_decision_valid[0].item()),
@@ -1391,7 +1427,14 @@ class ViewerSession:
             "age_before_decision": max(0, int(self.strategy_age[player_id].item()) - (0 if bool(strategy_transition[0].item()) else 1)),
             "outcome_ema": float(self.strategy_outcome_ema[player_id].item()),
             "novelty": float(strategy_novelty[0].item()),
-            "action_policy_conditioning": active_strategy_id >= 0,
+            "action_policy_conditioning": (
+                active_strategy_id >= 0
+                or bool(active_composition_features.abs().sum().item() > 0)
+                or int(active_target_levels[0].item()) >= 1
+            ),
+            "plan_transition": bool(plan_transition),
+            "composition_decision": composition_decision,
+            "target_level_decision": target_level_decision,
         }
         # Match the Trainer's 10-step diagnostic cadence; do not add a device-to-host
         # synchronization to every Viewer decision.
@@ -1403,13 +1446,14 @@ class ViewerSession:
         else:
             unit_intent_diagnostics = None
             unit_intent_comparison = None
-        native_player_state_for_plan = native_players[player_id]
-        composition_plan_context = _composition_plan_audit_context(
-            native_player_state_for_plan if isinstance(native_player_state_for_plan, Mapping) else {},
-            semantic,
-        )
+        composition_plan_context["ppo_policy_decisions"] = {
+            "composition": composition_decision,
+            "target_level": target_level_decision,
+        }
         diag = {
             "strategy_decision": strategy_decision,
+            "composition_decision": composition_decision,
+            "target_level_decision": target_level_decision,
             "composition_plan_context": composition_plan_context,
             "unit_intent_audit_sampled": intent_audit_sampled,
             "unit_intent_diagnostics": unit_intent_diagnostics,
