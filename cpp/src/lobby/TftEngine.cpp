@@ -4126,7 +4126,8 @@ struct TFTEngine::Impl {
                         {"round", round_id},
                         {"source_sequence", candidate_sequence},
                         {"producer", "NativeStrategicCompositionGenerator"},
-                        {"valid", !planner_context.anchor_candidates.empty()},
+                        {"valid", true},
+                        {"has_options", !planner_context.anchor_candidates.empty()},
                         {"options", nlohmann::json::array()}
                     };
                     for (const auto& candidate : planner_context.anchor_candidates) {
