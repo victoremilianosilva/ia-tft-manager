@@ -147,6 +147,7 @@ def test_target_level_choice_is_replayed_as_a_separate_ppo_decision():
         target_level_actions=torch.tensor([8], dtype=torch.long),
         target_level_decision_valid=torch.tensor([True]),
         target_level_masks=target_level_masks,
+        active_composition_features=torch.ones(1, 16),
     )
     assert torch.isfinite(decision["logprobs"]).all()
     decision["logprobs"].sum().backward()
