@@ -1490,6 +1490,7 @@ class Trainer:
                     recurrent_state=recurrent_state,
                     active_strategies=active_strategy_by_agent,
                     active_composition_features=active_composition_features_by_agent,
+                    active_target_levels=active_target_levels_by_agent,
                 )
 
             # Finalize delayed transfers before GAE. If no exclusive native
