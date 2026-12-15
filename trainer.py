@@ -979,7 +979,7 @@ class Trainer:
                         ], dtype=torch.bool, device=self.device,
                     )
                     plan_transition = (
-                        ~memory_episode_start
+                        transition_valid_tensor & ~memory_episode_start
                     ) & (
                         composition_plan_identity_changed
                         | previous_plan_versions.ne(composition_plan_versions)
