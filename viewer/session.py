@@ -576,6 +576,10 @@ class ViewerSession:
         self.strategy_reference_trait_ids = torch.zeros(
             (8, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS), dtype=torch.long
         )
+        self.active_composition_features = torch.zeros((8, 16), dtype=torch.float32)
+        self.active_composition_candidate_identities: list[str | None] = [None] * 8
+        self.active_target_levels = torch.full((8,), -1, dtype=torch.long)
+        self.active_plan_signatures: list[tuple | None] = [None] * 8
 
     def _record_termination(self, status: str, reason: str, error: Exception | None = None):
         """Persist the last observed session state without inventing match results."""
