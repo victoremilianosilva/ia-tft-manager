@@ -1071,6 +1071,7 @@ class Trainer:
                             strategy_recurrent_features.index_select(0, composition_rows),
                             composition_candidate_features.index_select(0, composition_rows),
                             composition_candidate_mask.index_select(0, composition_rows),
+                            sampled_strategies.index_select(0, composition_rows),
                             deterministic=False,
                             compute_entropy=False,
                         )
