@@ -3153,6 +3153,13 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
 
 def format_integrated_audit_markdown(index: dict) -> str:
     counts = index.get("producer_counts", {})
+    combat_threat_status_counts = Counter(
+        str(assessment.get("status") or "unknown")
+        for record in index.get("records", [])
+        if isinstance(record, dict)
+        for assessment in [record.get("combat_start_threat_assessment")]
+        if isinstance(assessment, dict)
+    )
     lines = [
         "# Índice integrado de auditoria",
         "",
@@ -3234,6 +3241,17 @@ def format_integrated_audit_markdown(index: dict) -> str:
             f"| {label} | {data.get('compared', 0)} | {data.get('matches', 0)} | "
             f"{data.get('divergences', 0)} | {data.get('unavailable', 0)} |"
         )
+    threat_total = sum(combat_threat_status_counts.values())
+    lines += [
+        "",
+        "## Evidência tática de combate — início do combate",
+        "",
+        f"- Avaliações correlacionadas a movimentos PPO: {threat_total}",
+        f"- Ameaçadas: {combat_threat_status_counts.get('threatened', 0)}",
+        f"- Livres na cobertura observada: {combat_threat_status_counts.get('clear', 0)}",
+        f"- Inconclusivas: {combat_threat_status_counts.get('inconclusive', 0)}",
+        "- Escopo: ataques básicos observados no estado inicial do combate; não representa pathing, movimentação posterior, alcance de habilidades ou efeitos não suportados.",
+    ]
     snapshot_temporal = index.get("recommendation_vs_ppo", {}).get("composition_snapshot_temporal", {})
     if snapshot_temporal:
         lines += [
