@@ -232,18 +232,24 @@ def assess_combat_start_threat(
         return result
 
     sources: list[dict[str, Any]] = []
+    reconstructed_threatened_slots: set[int] = set()
     for threat in threats:
         if not isinstance(threat, Mapping):
             result["reason"] = "threat_origin_invalid"
             return result
         origin = threat.get("origin")
         raw_range = threat.get("attack_range")
+        combat_x = origin.get("combat_x") if isinstance(origin, Mapping) else None
+        combat_y = origin.get("combat_y") if isinstance(origin, Mapping) else None
         if (
             not isinstance(origin, Mapping)
             or not isinstance(origin.get("unit_uuid"), str)
             or not origin.get("unit_uuid")
+            or type(origin.get("engine_unit_id")) is not int
             or type(origin.get("source_board_slot")) is not int
             or not 0 <= origin.get("source_board_slot") < BOARD_SLOTS
+            or type(combat_x) is not int or not 0 <= combat_x < BOARD_COLUMNS
+            or type(combat_y) is not int or not 0 <= combat_y < BOARD_ROWS
             or origin.get("side") != 1
             or origin.get("transform_id") != "mirror_columns"
             or isinstance(raw_range, bool)
@@ -254,28 +260,36 @@ def assess_combat_start_threat(
             result["reason"] = "threat_origin_or_range_invalid"
             return result
         selected = threat.get("selected_target")
-        if isinstance(selected, Mapping) and selected.get("source_board_slot") == slot:
-            if selected.get("in_attack_range") is True:
-                distance = selected.get("distance")
-                if type(distance) is not int or distance < 0 or distance > raw_range:
-                    result["reason"] = "threat_distance_invalid"
-                    return result
+        if isinstance(selected, Mapping) and selected.get("in_attack_range") is True:
+            target_slot = selected.get("source_board_slot")
+            distance = selected.get("distance")
+            if (
+                type(target_slot) is not int or not 0 <= target_slot < BOARD_SLOTS
+                or not isinstance(selected.get("unit_uuid"), str)
+                or not selected.get("unit_uuid")
+                or type(distance) is not int or distance < 0 or distance > raw_range
+                or threat.get("can_attack") is not True
+            ):
+                result["reason"] = "threat_distance_or_target_invalid"
+                return result
+            reconstructed_threatened_slots.add(target_slot)
+            if target_slot == slot:
                 sources.append({
                     "attacker_unit_uuid": origin["unit_uuid"],
+                    "attacker_engine_unit_id": origin["engine_unit_id"],
                     "attacker_board_slot": origin["source_board_slot"],
-                    "attacker_combat_position": {
-                        "x": origin.get("combat_x"), "y": origin.get("combat_y")
-                    },
+                    "attacker_combat_position": {"x": combat_x, "y": combat_y},
                     "attacker_transform_id": origin["transform_id"],
                     "attack_range": float(raw_range),
                     "distance": distance,
-                    "target_unit_uuid": selected.get("unit_uuid"),
-                    "target_board_slot": slot,
+                    "target_unit_uuid": selected["unit_uuid"],
+                    "target_board_slot": target_slot,
                 })
+        elif isinstance(selected, Mapping) and selected.get("in_attack_range") is not False:
+            result["reason"] = "selected_target_range_status_invalid"
+            return result
 
-    if set(threatened_slots) != {
-        source["target_board_slot"] for source in sources
-    } and slot in threatened_slots and not sources:
+    if reconstructed_threatened_slots != set(threatened_slots):
         result["reason"] = "threat_map_and_origin_records_disagree"
         return result
     result.update({
