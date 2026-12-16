@@ -47,11 +47,15 @@ preceding row. Missing adjacency is a LOW-severity structural review signal,
 not a tactical error; the evidence includes the exact slots and explicitly
 marks enemy threat and range data unavailable.
 
-The proposal currently scores role fit, row, centrality, and frontline
-presence. It does not yet consume opponent threat maps, attack range/target
-access, item-specific risk, or a phase-aware tactical threat model. Thus a
-match means PPO selected the same movement as the native proposal, not that
-the placement is proven tactically optimal.
+The native proposal currently scores role fit, row, centrality, and frontline
+presence. The offline audit now consumes a versioned `positioning_context`
+only when it contains phase, unit attack range, a complete threatened-slot
+map, and an explicit evidence source. A covered slot is marked threatened or
+clear; missing, partial, malformed, or range-incomplete evidence remains
+inconclusive. The current Engine snapshot does not yet publish this tactical
+context, so live audit results remain inconclusive for threat-dependent
+conclusions. A match means PPO selected the same movement as the native
+proposal, not that the placement is proven tactically optimal.
 
 The audit is diagnostic-only. It does not alter PPO observations, actions,
 rewards, Evaluator recommendations, or training labels.
