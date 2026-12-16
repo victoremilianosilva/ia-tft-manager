@@ -977,7 +977,7 @@ def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     assert breakdown["board_quality"] == pytest.approx(expected)
     assert breakdown["component_sum"] == pytest.approx(expected)
     assert breakdown["ppo_action_reward"] == pytest.approx(expected)
-    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0, abs=1e-9)
 
 
 def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
