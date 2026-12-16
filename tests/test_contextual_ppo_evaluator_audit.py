@@ -257,3 +257,15 @@ def test_positioning_comparison_is_inconclusive_when_action_is_not_exactly_match
     }
     audit = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert audit["positioning_comparison_counts"] == {"inconclusive": 1}
+
+
+
+def test_non_movement_evaluator_recommendation_is_not_applicable_not_inconclusive():
+    record = _record()
+    record["positioning_policy_comparison"] = {
+        "comparison_available": False,
+        "status": "inconclusive",
+        "reason": "no_selected_deploy_or_move_recommendation",
+    }
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["positioning_comparison_counts"] == {"not_applicable": 1}
