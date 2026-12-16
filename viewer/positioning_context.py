@@ -132,3 +132,163 @@ def assess_positioning_context(
         "evidence_source": str(context.get("evidence_source") or "native_positioning_context"),
     })
     return result
+
+
+def assess_combat_start_threat(
+    slot: int, combat_snapshot: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Resolve a board slot against native combat-start basic-attack evidence.
+
+    The result is deliberately limited to the simulator's initial state. It
+    validates matchup identity/orientation and retains every attacking unit's
+    UUID, transformed origin, range, selected target, and Manhattan distance.
+    """
+    result: dict[str, Any] = {
+        "status": "inconclusive",
+        "reason": "combat_threat_snapshot_unavailable",
+        "phase": None,
+        "slot": slot if type(slot) is int and 0 <= slot < BOARD_SLOTS else None,
+        "combat_sequence": None,
+        "threatened": None,
+        "threat_sources": [],
+        "evidence_source": "unavailable",
+    }
+    if not isinstance(combat_snapshot, Mapping):
+        result["reason"] = "invalid_combat_snapshot"
+        return result
+    if type(slot) is not int or not 0 <= slot < BOARD_SLOTS:
+        result["reason"] = "board_slot_invalid"
+        return result
+    if combat_snapshot.get("contract_id") != "tft.combat-snapshot.v2":
+        result["reason"] = "unsupported_combat_snapshot_contract"
+        return result
+    if combat_snapshot.get("phase") != "combat":
+        result["reason"] = "combat_phase_unavailable"
+        return result
+
+    matchup = combat_snapshot.get("matchup")
+    if not isinstance(matchup, Mapping):
+        result["reason"] = "matchup_identity_unavailable"
+        return result
+    if (
+        matchup.get("contract_id") != "tft.matchup-board-orientation"
+        or type(matchup.get("contract_version")) is not int
+        or matchup.get("contract_version") != 1
+        or not isinstance(matchup.get("matchup_id"), str)
+        or not matchup.get("matchup_id")
+        or matchup.get("player_side") != 0
+        or matchup.get("opponent_side") != 1
+        or matchup.get("player_transform_id") != "identity"
+        or matchup.get("opponent_transform_id") != "mirror_columns"
+    ):
+        result["reason"] = "matchup_orientation_invalid"
+        return result
+
+    sequence = combat_snapshot.get("combat_sequence")
+    round_number = combat_snapshot.get("round")
+    if (
+        type(sequence) is not int or sequence <= 0
+        or type(round_number) is not int or round_number <= 0
+        or type(combat_snapshot.get("decision_sequence")) is not int
+        or combat_snapshot.get("decision_sequence") <= 0
+    ):
+        result["reason"] = "combat_phase_sequence_incomplete"
+        return result
+    if matchup.get("threat_coverage_contract_id") != "tft.basic-attack-threat-coverage":
+        result["reason"] = "unsupported_threat_coverage_contract"
+        return result
+    if type(matchup.get("threat_coverage_contract_version")) is not int or matchup.get(
+        "threat_coverage_contract_version"
+    ) != 1:
+        result["reason"] = "unsupported_threat_coverage_version"
+        return result
+    if (
+        matchup.get("threat_coverage_scope") != "combat_start_basic_attacks_only"
+        or matchup.get("distance_metric") != "manhattan"
+        or matchup.get("threat_coverage_complete") is not True
+    ):
+        result["reason"] = "threat_coverage_incomplete"
+        return result
+
+    coverage = matchup.get("player_threat_coverage")
+    if not isinstance(coverage, Mapping) or coverage.get("complete") is not True:
+        result["reason"] = "player_threat_coverage_incomplete"
+        return result
+    if (
+        coverage.get("attacker_side") != 1
+        or coverage.get("attacker_transform_id") != "mirror_columns"
+        or coverage.get("distance_metric") != "manhattan"
+        or coverage.get("range_comparison") != "distance <= attack_range"
+    ):
+        result["reason"] = "player_threat_coverage_orientation_invalid"
+        return result
+    threats = coverage.get("threats")
+    threatened_slots = coverage.get("threatened_target_slots")
+    if not isinstance(threats, list) or not isinstance(threatened_slots, list):
+        result["reason"] = "threat_coverage_payload_missing"
+        return result
+    if any(type(value) is not int or not 0 <= value < BOARD_SLOTS for value in threatened_slots):
+        result["reason"] = "threatened_slots_invalid"
+        return result
+
+    sources: list[dict[str, Any]] = []
+    for threat in threats:
+        if not isinstance(threat, Mapping):
+            result["reason"] = "threat_origin_invalid"
+            return result
+        origin = threat.get("origin")
+        raw_range = threat.get("attack_range")
+        if (
+            not isinstance(origin, Mapping)
+            or not isinstance(origin.get("unit_uuid"), str)
+            or not origin.get("unit_uuid")
+            or type(origin.get("source_board_slot")) is not int
+            or not 0 <= origin.get("source_board_slot") < BOARD_SLOTS
+            or origin.get("side") != 1
+            or origin.get("transform_id") != "mirror_columns"
+            or isinstance(raw_range, bool)
+            or not isinstance(raw_range, (int, float))
+            or not isfinite(float(raw_range))
+            or raw_range < 0
+        ):
+            result["reason"] = "threat_origin_or_range_invalid"
+            return result
+        selected = threat.get("selected_target")
+        if isinstance(selected, Mapping) and selected.get("source_board_slot") == slot:
+            if selected.get("in_attack_range") is True:
+                distance = selected.get("distance")
+                if type(distance) is not int or distance < 0 or distance > raw_range:
+                    result["reason"] = "threat_distance_invalid"
+                    return result
+                sources.append({
+                    "attacker_unit_uuid": origin["unit_uuid"],
+                    "attacker_board_slot": origin["source_board_slot"],
+                    "attacker_combat_position": {
+                        "x": origin.get("combat_x"), "y": origin.get("combat_y")
+                    },
+                    "attacker_transform_id": origin["transform_id"],
+                    "attack_range": float(raw_range),
+                    "distance": distance,
+                    "target_unit_uuid": selected.get("unit_uuid"),
+                    "target_board_slot": slot,
+                })
+
+    if set(threatened_slots) != {
+        source["target_board_slot"] for source in sources
+    } and slot in threatened_slots and not sources:
+        result["reason"] = "threat_map_and_origin_records_disagree"
+        return result
+    result.update({
+        "status": "threatened" if slot in set(threatened_slots) else "clear",
+        "reason": "slot_in_complete_combat_start_threat_map"
+            if slot in set(threatened_slots)
+            else "slot_absent_from_complete_combat_start_threat_map",
+        "phase": "combat",
+        "assessment_scope": "observed_combat_start_basic_attacks_only",
+        "combat_sequence": sequence,
+        "round": round_number,
+        "threatened": slot in set(threatened_slots),
+        "threat_sources": sources,
+        "evidence_source": "native_combat_snapshot",
+    })
+    return result
