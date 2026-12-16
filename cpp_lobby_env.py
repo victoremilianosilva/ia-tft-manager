@@ -1430,8 +1430,20 @@ class CppTFTLobbyWrapper:
             or action_context.get("temporal_events") is not temporal_events
         ):
             raise RuntimeError("Native ActionContext diverge do StepResult ou possui identidade incompatível.")
+        combat_snapshots = []
+        for raw_event in result.get("events", []):
+            if not isinstance(raw_event, str) or not raw_event.startswith("COMBAT_SNAPSHOT_V2:"):
+                continue
+            try:
+                combat_snapshot = json.loads(raw_event[len("COMBAT_SNAPSHOT_V2:"):])
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise RuntimeError("Combat snapshot nativo malformado no StepResult.") from exc
+            if not isinstance(combat_snapshot, Mapping):
+                raise RuntimeError("Combat snapshot nativo não é um objeto.")
+            combat_snapshots.append(dict(combat_snapshot))
         info = {
             "players": player_info,
+            "combat_snapshots": combat_snapshots,
             "action_context": action_context,
             "rollout_action_context": result.get("rollout_action_context"),
             "action_traces": action_traces,
