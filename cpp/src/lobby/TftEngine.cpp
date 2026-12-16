@@ -5529,6 +5529,9 @@ struct TFTEngine::Impl {
 
         for (const auto& [a, b] : matchups) {
             current_simulation_artifact_id.clear();
+            const auto matchup_combat_sequence = combat_sequence + 1;
+            player_envs[a].info.matchup_sequence = matchup_combat_sequence;
+            player_envs[b].info.matchup_sequence = matchup_combat_sequence;
             if (!player_envs[a].info.alive || !player_envs[b].info.alive) continue;
             CombatInput input{};
             std::string combat_coverage_status{"unavailable_not_measured"};
@@ -5735,6 +5738,10 @@ struct TFTEngine::Impl {
                                 {"star", unit.star},
                                 {"role", static_cast<int>(unit.role)},
                                 {"source_board_position", unit.source_board_position},
+                                {"source_board_row", unit.source_board_position >= 0 ? unit.source_board_position / 7 : -1},
+                                {"source_board_column", unit.source_board_position >= 0 ? unit.source_board_position % 7 : -1},
+                                {"combat_x", unit.position.x},
+                                {"combat_y", unit.position.y},
                                 {"position", {{"x", unit.position.x}, {"y", unit.position.y}}},
                                 {"stats", {
                                     {"hp", unit.hp}, {"max_hp", unit.max_hp},
@@ -5825,7 +5832,23 @@ struct TFTEngine::Impl {
                         {"player_id", snapshot.player_id},
                         {"opponent_id", snapshot.opponent_id},
                         {"round", snapshot.round},
+                        {"phase", "combat"},
+                        {"phase_source", "TFTEngine::resolve_combats"},
                         {"decision_sequence", snapshot.engine_decision_sequence},
+                        {"combat_sequence", matchup_combat_sequence},
+                        {"matchup", {
+                            {"contract_id", "tft.matchup-board-orientation"},
+                            {"contract_version", 1},
+                            {"matchup_id", player_envs[a].info.matchup_id},
+                            {"player_side", player_envs[a].info.matchup_side},
+                            {"opponent_side", player_envs[b].info.matchup_side},
+                            {"player_transform_id", player_envs[a].info.board_transform_id},
+                            {"opponent_transform_id", player_envs[b].info.board_transform_id},
+                            {"orientation_source", "native_random_matchmaking_and_append_combat_team"},
+                            {"transform_formula", "x=6-x; y=y for mirrored opponent"},
+                            {"threat_coverage_status", "unavailable_not_projected"},
+                            {"threat_coverage_complete", false}
+                        }},
                         {"player_decision_sequence", player_decision_sequences[a]},
                         {"strategic_context_sequence", snapshot.sequence},
                         {"opponent_decision_sequence", player_decision_sequences[b]},
