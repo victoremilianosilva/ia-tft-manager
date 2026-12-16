@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
 from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
+from viewer.board_geometry import frontline_rows_from_state, slot_to_coordinates
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
 from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
@@ -395,8 +396,7 @@ class PlayerCard(QFrame):
         strategy_row.addWidget(self.composition_button, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addLayout(strategy_row)
         self.board_legend = QLabel(
-            "FRONT · linhas 1–2    |    BACKLINE · linhas 3–4    |    "
-            "anel vermelho = papel provavelmente mal posicionado"
+            "Grade 4×7 em ordem row-major · avisos de papel exigem orientação nativa validada"
         )
         self.board_legend.setObjectName("muted")
         self.board_legend.setWordWrap(True)
@@ -482,10 +482,11 @@ class PlayerCard(QFrame):
         self.composition_button.setVisible(has_plan)
         self.composition_button.setEnabled(has_plan)
         board = audit.get("board", [])
+        frontline_rows = frontline_rows_from_state(audit)
         for i, cell in enumerate(self.cells):
             unit = board[i] if i < len(board) else None
             occupied = unit and unit.get("occupied", False)
-            row = i // 7
+            row, column = slot_to_coordinates(i)
             profile = icon_loader.profile_for(
                 (unit or {}).get("champion_id") or (unit or {}).get("apiName") or (unit or {}).get("api_name") or ""
             ) if occupied else {}
@@ -493,19 +494,31 @@ class PlayerCard(QFrame):
                 "role_name": profile.get("role_name", ""),
                 "combat_profile": profile,
             }
-            misplaced = bool(occupied and is_position_misplaced(role_unit, row))
+            misplaced = bool(
+                occupied and frontline_rows is not None
+                and is_position_misplaced(role_unit, row, frontline_rows)
+            )
             cell.set_unit(unit if occupied else None, icon_loader, position_warning=misplaced)
             if occupied:
-                location = "FRONT" if row <= 1 else "BACK"
-                warning = " · ⚠ POSIÇÃO INADEQUADA" if misplaced else ""
+                location = (
+                    "FRONT" if frontline_rows is not None and row in frontline_rows
+                    else "BACK" if frontline_rows is not None else "ORIENTAÇÃO NÃO VALIDADA"
+                )
+                warning = " · ⚠ REVISAR POSIÇÃO" if misplaced else ""
                 cell.setToolTip(
-                    f"Posição {i} · {location}: {unit.get('champion_id')} | "
+                    f"Posição {i} · linha {row + 1}, coluna {column + 1} · {location}: {unit.get('champion_id')} | "
                     f"papel {profile.get('role_name') or 'desconhecido'} | "
                     f"⭐ {unit.get('star')} | UUID {unit.get('uuid')} | "
                     f"Itens: {', '.join(str(item) for item in (unit.get('items') or [])) or 'nenhum'}{warning}"
                 )
             else:
-                cell.setToolTip(f"Posição {i} vazia · {'FRONT' if row <= 1 else 'BACK'}")
+                location = (
+                    "FRONT" if frontline_rows is not None and row in frontline_rows
+                    else "BACK" if frontline_rows is not None else "ORIENTAÇÃO NÃO VALIDADA"
+                )
+                cell.setToolTip(
+                    f"Posição {i} · linha {row + 1}, coluna {column + 1} · {location} · vazia"
+                )
         if action:
             name = ACTION_NAMES.get(action[0], "UNKNOWN")
             self.last_action.setText(f"Última ação: {name} {action[1:]}")
