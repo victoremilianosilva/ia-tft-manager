@@ -5876,7 +5876,7 @@ struct TFTEngine::Impl {
                                     target.position.x >= 0 && target.position.x < 7 &&
                                     target.position.y >= 0 && target.position.y < 4;
                                 if (!target_position_valid) result["complete"] = false;
-                                if (attacker.can_attack && range_valid && target_position_valid &&
+                                if (attacker_alive && attacker.can_attack && range_valid && target_position_valid &&
                                     static_cast<float>(distance) <= attacker.attack_range) {
                                     in_range_targets.push_back({
                                         {"engine_unit_id", target.id},
