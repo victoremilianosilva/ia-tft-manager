@@ -56,9 +56,18 @@ the context repeats the validated 4×7 geometry contract and exact native
 identity (match, player, round, strategic-context sequence, composition ID,
 and version). It must also provide a supported phase (`planning` or
 `combat`), complete threat-slot coverage, a non-empty evidence source, and a
-finite unit attack range. Planning results are labeled predicted; combat
+finite unit attack range. Planning results are labeled predicted; generic positioning-context combat
 results are labeled observed. Missing, partial, stale, malformed, or
 mismatched evidence remains inconclusive.
+
+Native combat-start evidence is consumed separately by
+`assess_combat_start_threat`. It requires the `tft.combat-snapshot.v2`
+phase/source and exact decision/combat sequence, the versioned matchup and
+threat-coverage contracts, and the reciprocal side transforms. It verifies
+that every opposing roster UUID has exactly one threat-origin record and that
+each selected target resolves to the player's roster UUID/slot. The consumer
+reconstructs threatened slots from the per-attacker selected-target evidence
+and rejects any mismatch with the producer's summary.
 
 The combat-snapshot consumer also validates phase, combat sequence,
 matchup orientation, coverage contract, and each threat origin/range trace
