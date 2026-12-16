@@ -1,4 +1,4 @@
-from scripts.audit_viewer_match import audit_positioning_and_composition, markdown_report
+from scripts.audit_viewer_match import _audit_role, audit_positioning_and_composition, markdown_report
 from viewer.positioning_context import assess_positioning_context
 
 
@@ -235,3 +235,8 @@ def test_threat_evidence_with_ambiguous_geometry_is_inconclusive():
     result = assess_positioning_context({"attack_range": 4}, 24, state)
     assert result["status"] == "inconclusive"
     assert result["reason"] == "positioning_context_geometry_mismatch"
+
+
+
+def test_assassin_is_not_misclassified_as_a_carry():
+    assert _audit_role({"role": "assassin"}) == "assassin"
