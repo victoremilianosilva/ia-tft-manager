@@ -207,23 +207,27 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         positioning_reason = "positioning_comparison_missing"
         if isinstance(positioning, dict):
             positioning_identity = positioning.get("identity")
-            diagnostic_identity = record.get("diagnostic_identity")
+            evaluator_identity = record.get("evaluator_identity")
+            # The proposal's sequence is strategic_context_sequence. Do not
+            # compare it with the composition-diagnostic stream sequence or
+            # PPO player_decision_sequence; the producer helper already checked
+            # it against the exact native snapshot used for this sampled action.
             positioning_identity_aligned = (
                 isinstance(positioning_identity, dict)
-                and isinstance(diagnostic_identity, dict)
+                and isinstance(evaluator_identity, dict)
                 and all(
-                    positioning_identity.get(left) == diagnostic_identity.get(right)
-                    for left, right in (
-                        ("match_id", "engine_match_id"),
-                        ("player_id", "player_id"),
-                        ("round", "round"),
-                        ("sequence", "sequence"),
-                        ("composition_id", "composition_id"),
-                        ("composition_version", "composition_version"),
+                    positioning_identity.get(key) == evaluator_identity.get(key)
+                    for key in (
+                        "match_id", "player_id", "round", "sequence",
+                        "composition_id", "composition_version",
                     )
                 )
             )
-            if not aligned or record.get("action_match_status") != "matched":
+            exact_policy_action = (
+                record.get("action_match_status") == "matched"
+                and record.get("action_source") in {"policy", "ppo"}
+            )
+            if not exact_policy_action or record.get("evaluator_status") != "available":
                 positioning_reason = "ppo_action_or_evaluator_not_exactly_correlated"
             elif not positioning_identity_aligned:
                 positioning_reason = "positioning_identity_not_aligned_with_evaluator"
