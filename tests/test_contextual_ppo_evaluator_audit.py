@@ -266,6 +266,10 @@ def test_non_movement_evaluator_recommendation_is_not_applicable_not_inconclusiv
         "comparison_available": False,
         "status": "inconclusive",
         "reason": "no_selected_deploy_or_move_recommendation",
+        "identity": {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
     }
     audit = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert audit["positioning_comparison_counts"] == {"not_applicable": 1}
