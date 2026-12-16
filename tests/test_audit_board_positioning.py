@@ -23,6 +23,45 @@ def _state_with_units(units, *, include_geometry=True):
     return state
 
 
+def _threat_state(*, phase="combat", threatened_slots=(24,), complete=True):
+    identity = {
+        "match_id": 91,
+        "player_id": 2,
+        "round": 7,
+        "sequence": 144,
+        "composition_id": "comp-threat",
+        "composition_version": 5,
+    }
+    geometry = {
+        "board_geometry_id": "tft.board-grid.rectangular-4x7",
+        "board_geometry_version": 1,
+        "board_rows": 4,
+        "board_columns": 7,
+        "board_position_formula": "row=slot/7;column=slot%7",
+    }
+    context = {
+        "schema_version": 1,
+        "phase": phase,
+        "threat_coverage_complete": complete,
+        "threatened_board_slots": list(threatened_slots),
+        "evidence_source": "native-combat-threat-fixture",
+        **geometry,
+        "identity": identity,
+    }
+    return {
+        **geometry,
+        "engine_match_id": identity["match_id"],
+        "player_id": identity["player_id"],
+        "round": identity["round"],
+        "strategic_state": {
+            "strategic_context_sequence": identity["sequence"],
+            "active_composition_id": identity["composition_id"],
+            "active_composition_version": identity["composition_version"],
+        },
+        "positioning_context": context,
+    }
+
+
 def _audit(units, *, include_geometry=True):
     report = {"issues": []}
     entry = {
@@ -98,15 +137,7 @@ def test_explicit_same_snapshot_threat_map_is_preserved_in_positioning_evidence(
 
 
 def test_complete_phase_aware_threat_map_marks_exact_target_slot():
-    state = {
-        "positioning_context": {
-            "schema_version": 1,
-            "phase": "combat",
-            "threat_coverage_complete": True,
-            "threatened_board_slots": [24],
-            "evidence_source": "native-combat-threat-fixture",
-        }
-    }
+    state = _threat_state(phase="combat", threatened_slots=(24,))
     unit = {"attack_range": 4}
     result = assess_positioning_context(unit, 24, state)
     assert result["status"] == "threatened"
@@ -116,37 +147,16 @@ def test_complete_phase_aware_threat_map_marks_exact_target_slot():
 
 
 def test_complete_threat_map_marks_unlisted_slot_clear():
-    state = {
-        "positioning_context": {
-            "schema_version": 1,
-            "phase": "planning",
-            "threat_coverage_complete": True,
-            "threatened_board_slots": [24],
-        }
-    }
+    state = _threat_state(phase="planning", threatened_slots=(24,))
     result = assess_positioning_context({"attack_range": 3}, 25, state)
     assert result["status"] == "clear"
     assert result["threatened"] is False
 
 
 def test_partial_threat_coverage_and_missing_range_remain_inconclusive():
-    partial = {
-        "positioning_context": {
-            "schema_version": 1,
-            "phase": "combat",
-            "threat_coverage_complete": False,
-            "threatened_board_slots": [24],
-        }
-    }
+    partial = _threat_state(phase="combat", threatened_slots=(24,), complete=False)
     assert assess_positioning_context({"attack_range": 4}, 24, partial)["status"] == "inconclusive"
-    complete_without_range = {
-        "positioning_context": {
-            "schema_version": 1,
-            "phase": "combat",
-            "threat_coverage_complete": True,
-            "threatened_board_slots": [24],
-        }
-    }
+    complete_without_range = _threat_state(phase="combat", threatened_slots=(24,))
     assert assess_positioning_context({}, 24, complete_without_range)["status"] == "inconclusive"
 
 
@@ -155,13 +165,17 @@ def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
         [(0, "remote-tank", "tank"), (24, "ranged-carry", "marksman")]
     )
     state["board"][24]["attack_range"] = 4
-    state["positioning_context"] = {
-        "schema_version": 1,
-        "phase": "combat",
-        "threat_coverage_complete": True,
-        "threatened_board_slots": [24],
-        "evidence_source": "native-combat-threat-fixture",
-    }
+    state.update({
+        "engine_match_id": 91,
+        "player_id": 2,
+        "round": 7,
+        "strategic_state": {
+            "strategic_context_sequence": 144,
+            "active_composition_id": "comp-threat",
+            "active_composition_version": 5,
+        },
+    })
+    state["positioning_context"] = _threat_state()["positioning_context"]
     report = {"issues": []}
     entry = {
         "event_type": "action",
