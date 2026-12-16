@@ -165,6 +165,8 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
                     "selected_target": {
                         "unit_uuid": "ally-uuid",
                         "source_board_slot": 17,
+                        "combat_x": 3,
+                        "combat_y": 2,
                         "distance": 2,
                         "in_attack_range": True,
                     },
@@ -191,6 +193,26 @@ def test_combat_start_threat_is_traced_to_enemy_uuid_origin_and_range():
         "target_unit_uuid": "ally-uuid",
         "target_board_slot": 17,
     }]
+
+
+@pytest.mark.parametrize(
+    "mutate,reason",
+    [
+        (lambda s: s["matchup"]["player_threat_coverage"]["threats"][0]["selected_target"].update(distance=1),
+         "threat_manhattan_distance_mismatch"),
+        (lambda s: s["matchup"]["player_threat_coverage"]["threats"][0]["selected_target"].update(combat_x=2),
+         "threat_target_identity_or_position_invalid"),
+    ],
+)
+def test_combat_start_threat_rejects_forged_target_geometry(mutate, reason):
+    from copy import deepcopy
+    from viewer.positioning_context import assess_combat_start_threat
+
+    snapshot = deepcopy(_combat_snapshot())
+    mutate(snapshot)
+    result = assess_combat_start_threat(17, snapshot)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == reason
 
 
 def test_combat_start_complete_map_confirms_unthreatened_slot():
