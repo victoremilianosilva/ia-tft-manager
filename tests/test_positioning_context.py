@@ -226,7 +226,6 @@ def test_combat_start_threat_supports_reciprocal_matchup_side():
     snapshot = deepcopy(_combat_snapshot())
     snapshot["player_id"], snapshot["opponent_id"] = snapshot["opponent_id"], snapshot["player_id"]
     snapshot["player_units"], snapshot["opponent_units"] = snapshot["opponent_units"], snapshot["player_units"]
-    snapshot["player_unit_uuids"], snapshot["opponent_unit_uuids"] = snapshot["opponent_unit_uuids"], snapshot["player_unit_uuids"]
     matchup = snapshot["matchup"]
     matchup["player_id"], matchup["opponent_id"] = matchup["opponent_id"], matchup["player_id"]
     matchup["player_side"], matchup["opponent_side"] = 1, 0
