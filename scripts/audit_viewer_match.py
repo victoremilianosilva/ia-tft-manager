@@ -1693,11 +1693,15 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                 if key not in emitted_positions:
                     add_issue(report, "LOW", "CARRY_IN_FRONTLINE_REVIEW", player, get_round(entry), entry.get("step"),
                               f"Carry '{unit_name(unit)}' ocupa uma linha frontal; revisar ameaças e proteção antes de concluir que há erro tático.",
-                              {"classification": "structural_review_only", "unit": unit_name(unit),
-                               "row": row, "slot": slot, "role": role,
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
                                "frontline_rows": list(frontline_rows),
                                "tactical_assessment": tactical_by_slot.get(slot),
-                               "threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot")})
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
             elif row not in frontline_rows and role in ("tank", "tank_trait"):
@@ -1705,11 +1709,15 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                 if key not in emitted_positions:
                     add_issue(report, "LOW", "TANK_IN_BACKLINE_REVIEW", player, get_round(entry), entry.get("step"),
                               f"Tanque '{unit_name(unit)}' ocupa uma linha não frontal; revisar alcance e ameaças antes de concluir que há erro tático.",
-                              {"classification": "structural_review_only", "unit": unit_name(unit),
-                               "row": row, "slot": slot, "role": role,
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
                                "frontline_rows": list(frontline_rows),
-                               "threat_evidence": "unavailable_in_snapshot",
-                               "tactical_assessments": [tactical_by_slot.get(slot) for slot, _, _, _ in board_rows]})
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         if frontline_rows is not None:
@@ -1739,7 +1747,7 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                     f"Carry '{unit_name(unit)}' não tem tank/fighter adjacente em uma linha à frente; revisar alcance e ameaças antes de concluir que está exposto.",
                     {
                         "classification": "structural_review_only",
-                        "tactical_conclusion": "inconclusive",
+                        "placement_verdict": "inconclusive",
                         "unit": unit_name(unit), "row": row, "column": column,
                         "slot": slot, "role": role,
                         "adjacent_frontline_protectors": adjacent_protectors,
