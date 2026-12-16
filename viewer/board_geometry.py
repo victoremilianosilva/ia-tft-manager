@@ -43,25 +43,15 @@ def validate_geometry_contract(snapshot: Mapping) -> bool:
 
 
 def frontline_rows_from_state(state: Mapping) -> tuple[int, ...] | None:
-    """Return frontline rows only when a versioned native contract proves them."""
+    """Resolve native front rows from validated geometry and engine semantics.
+
+    Native PositioningEngine scores tanks/fighters toward lower row indices;
+    BoardEvaluation treats rows 0-1 as the frontline region. The geometry
+    contract must be validated before applying that native convention.
+    """
     if not isinstance(state, Mapping):
         return None
-    contract = state.get("board_orientation_contract")
-    if not isinstance(contract, Mapping):
+    snapshot = state.get("native_state_snapshot", state)
+    if not isinstance(snapshot, Mapping) or not validate_geometry_contract(snapshot):
         return None
-    rows = contract.get("frontline_rows")
-    if (contract.get("contract_id") != BOARD_ORIENTATION_CONTRACT_ID
-            or type(contract.get("contract_version")) is not int
-            or contract.get("contract_version") != BOARD_ORIENTATION_CONTRACT_VERSION
-            or contract.get("source") != "native_engine"
-            or not isinstance(rows, Sequence) or isinstance(rows, (str, bytes))
-            or len(rows) != 2):
-        return None
-    normalized = []
-    for row in rows:
-        if isinstance(row, bool) or not isinstance(row, int) or not 0 <= row < BOARD_ROWS:
-            return None
-        if row in normalized:
-            return None
-        normalized.append(row)
-    return tuple(sorted(normalized))
+    return (0, 1)
