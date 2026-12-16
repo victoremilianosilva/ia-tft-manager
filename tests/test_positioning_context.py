@@ -300,3 +300,81 @@ def test_combat_start_threat_fails_closed_for_invalid_phase_identity_or_coverage
     result = assess_combat_start_threat(17, snapshot)
     assert result["status"] == "inconclusive"
     assert result["reason"] == reason
+
+
+def test_combat_snapshot_selection_requires_exact_decision_identity():
+    from copy import deepcopy
+    from viewer.positioning_context import find_combat_snapshot_for_decision
+
+    snapshot = _combat_snapshot()
+    selected, reason = find_combat_snapshot_for_decision(
+        [snapshot],
+        match_id=91,
+        player_id=2,
+        round_number=8,
+        decision_sequence=31,
+        player_decision_sequence=31,
+    )
+    assert selected is snapshot
+    assert reason == "exact_native_decision_match"
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("match_id", 92),
+        ("player_id", 3),
+        ("round", 9),
+        ("decision_sequence", 30),
+        ("player_decision_sequence", 30),
+    ],
+)
+def test_combat_snapshot_selection_rejects_stale_or_foreign_decision(field, value):
+    from copy import deepcopy
+    from viewer.positioning_context import find_combat_snapshot_for_decision
+
+    stale = deepcopy(_combat_snapshot())
+    stale[field] = value
+    selected, reason = find_combat_snapshot_for_decision(
+        [stale],
+        match_id=91,
+        player_id=2,
+        round_number=8,
+        decision_sequence=31,
+        player_decision_sequence=31,
+    )
+    assert selected is None
+    assert reason == "combat_snapshot_decision_identity_mismatch"
+
+
+def test_combat_snapshot_selection_rejects_ambiguous_duplicate_evidence():
+    from copy import deepcopy
+    from viewer.positioning_context import find_combat_snapshot_for_decision
+
+    snapshot = _combat_snapshot()
+    duplicate = deepcopy(snapshot)
+    selected, reason = find_combat_snapshot_for_decision(
+        [snapshot, duplicate],
+        match_id=91,
+        player_id=2,
+        round_number=8,
+        decision_sequence=31,
+        player_decision_sequence=31,
+    )
+    assert selected is None
+    assert reason == "ambiguous_combat_snapshots_for_decision"
+
+
+def test_combat_snapshot_selection_fails_closed_without_decision_identity():
+    from viewer.positioning_context import find_combat_snapshot_for_decision
+
+    selected, reason = find_combat_snapshot_for_decision(
+        [_combat_snapshot()],
+        match_id=91,
+        player_id=2,
+        round_number=8,
+        decision_sequence=None,
+        player_decision_sequence=31,
+    )
+    assert selected is None
+    assert reason == "combat_decision_identity_unavailable"
