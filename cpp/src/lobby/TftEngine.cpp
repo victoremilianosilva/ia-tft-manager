@@ -5844,7 +5844,7 @@ struct TFTEngine::Impl {
                             {"threatened_target_slots", nlohmann::json::array()},
                             {"complete", true}
                         };
-                        std::unordered_set<std::int32_t> threatened_slots;
+                        std::set<std::int32_t> threatened_slots;
                         for (const auto& attacker : attackers.units) {
                             const bool origin_valid =
                                 attacker.source_board_position >= 0 &&
@@ -5930,8 +5930,6 @@ struct TFTEngine::Impl {
                         result["threatened_target_slots"] = nlohmann::json::array();
                         for (const auto slot : threatened_slots)
                             result["threatened_target_slots"].push_back(slot);
-                        std::sort(result["threatened_target_slots"].begin(),
-                                  result["threatened_target_slots"].end());
                         if (attackers.units.empty() || defenders.units.empty())
                             result["complete"] = false;
                         return result;
