@@ -134,6 +134,50 @@ def assess_positioning_context(
     return result
 
 
+
+def find_combat_snapshot_for_decision(
+    combat_snapshots: Any,
+    *,
+    match_id: Any,
+    player_id: Any,
+    round_number: Any,
+    decision_sequence: Any,
+    player_decision_sequence: Any,
+) -> tuple[Mapping[str, Any] | None, str]:
+    """Select only the combat evidence emitted for this exact native decision.
+
+    Combat events are delivered in the StepResult that advances the Viewer to
+    the next observation. Match/player identity alone is insufficient: stale
+    events from an earlier round or decision must never be attached to a new
+    PPO movement action.
+    """
+    expected = {
+        "match_id": match_id,
+        "player_id": player_id,
+        "round": round_number,
+        "decision_sequence": decision_sequence,
+        "player_decision_sequence": player_decision_sequence,
+    }
+    if (
+        not isinstance(combat_snapshots, list)
+        or any(type(value) is not int or value < 0 for value in expected.values())
+        or expected["decision_sequence"] <= 0
+        or expected["player_decision_sequence"] <= 0
+        or expected["round"] <= 0
+    ):
+        return None, "combat_decision_identity_unavailable"
+
+    matching = [
+        item for item in combat_snapshots
+        if isinstance(item, Mapping)
+        and all(item.get(key) == value for key, value in expected.items())
+    ]
+    if len(matching) == 1:
+        return matching[0], "exact_native_decision_match"
+    if not matching:
+        return None, "combat_snapshot_decision_identity_mismatch"
+    return None, "ambiguous_combat_snapshots_for_decision"
+
 def assess_combat_start_threat(
     slot: int, combat_snapshot: Mapping[str, Any]
 ) -> dict[str, Any]:
