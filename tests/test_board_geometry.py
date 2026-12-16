@@ -7,6 +7,11 @@ from viewer.board_geometry import (
     frontline_rows_from_state,
     slot_to_coordinates,
     validate_geometry_contract,
+    IDENTITY_TRANSFORM,
+    MIRROR_COLUMNS_TRANSFORM,
+    transform_coordinates,
+    transform_slot,
+    validate_matchup_orientation,
 )
 from viewer.composition_plan import is_position_misplaced
 
@@ -109,3 +114,32 @@ def test_role_row_review_uses_explicit_frontline_rows_not_hard_coded_top_rows():
 def test_unknown_roles_are_not_flagged_even_with_valid_orientation():
     unknown = {"role_name": "unknown", "combat_profile": {}}
     assert not is_position_misplaced(unknown, 0, (0, 1))
+
+
+
+def test_matchup_coordinate_transforms_preserve_rows_and_mirror_columns():
+    for slot in range(28):
+        row, column = slot_to_coordinates(slot)
+        assert transform_slot(slot, IDENTITY_TRANSFORM) == slot
+        mirrored = transform_slot(slot, MIRROR_COLUMNS_TRANSFORM)
+        assert slot_to_coordinates(mirrored) == (row, 6 - column)
+        assert transform_slot(mirrored, MIRROR_COLUMNS_TRANSFORM) == slot
+
+
+def test_matchup_orientation_requires_reciprocal_identity_and_sequence():
+    player = {
+        "player_id": 2, "opponent_id": 5, "matchup_id": "m:4:12:2:5",
+        "matchup_side": 0, "board_transform_id": IDENTITY_TRANSFORM,
+        "matchup_round": 4, "matchup_sequence": 19,
+    }
+    opponent = {
+        "player_id": 5, "opponent_id": 2, "matchup_id": "m:4:12:2:5",
+        "matchup_side": 1, "board_transform_id": MIRROR_COLUMNS_TRANSFORM,
+        "matchup_round": 4, "matchup_sequence": 19,
+    }
+    assert validate_matchup_orientation(player, opponent)
+    opponent["matchup_sequence"] = 18
+    assert not validate_matchup_orientation(player, opponent)
+    opponent["matchup_sequence"] = 19
+    opponent["board_transform_id"] = IDENTITY_TRANSFORM
+    assert not validate_matchup_orientation(player, opponent)
