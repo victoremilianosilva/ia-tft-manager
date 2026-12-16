@@ -137,6 +137,25 @@ def _craft_conversion_verified(before: dict[str, Any], after: dict[str, Any],
     return bool(new_items - old_items)
 
 
+
+def _equip_conversion_verified(before: dict[str, Any], after: dict[str, Any],
+                              item_id: str, target_uuid: str | None) -> bool:
+    before_inventory = _component_counts(before.get("item_inventory", before.get("item_inventory_after")))
+    after_inventory = _component_counts(after.get("item_inventory", after.get("item_inventory_after")))
+    if before_inventory[item_id] - after_inventory[item_id] < 1 or not target_uuid:
+        return False
+    old_items, new_items = set(), set()
+    for unit in _flatten_slots(before.get("board")) + _flatten_slots(before.get("bench")):
+        unit = _mapping(unit)
+        if unit.get("uuid", unit.get("unit_uuid")) == target_uuid:
+            old_items.update(_unit_items(unit))
+    for unit in _flatten_slots(after.get("board")) + _flatten_slots(after.get("bench")):
+        unit = _mapping(unit)
+        if unit.get("uuid", unit.get("unit_uuid")) == target_uuid:
+            new_items.update(_unit_items(unit))
+    return item_id in (new_items - old_items)
+
+
 def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, Any],
                               fit_threshold: float = 0.05) -> dict[str, Any]:
     """Classify opportunities proven by the active catalog and native fit evidence."""
@@ -178,6 +197,12 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
         selected_target = decision.get("target_uuid", decision.get("target"))
         if isinstance(selected_target, dict):
             selected_target = selected_target.get("uuid")
+        target_by_slot = {slot: uuid for slot, uuid, _ in targets}
+        if not selected_target and isinstance(selected_action, list):
+            target_index = selected_action[3] if craft_selected and len(selected_action) > 3 else (
+                selected_action[2] if action_kind == 7 and len(selected_action) > 2 else None)
+            if isinstance(target_index, int):
+                selected_target = target_by_slot.get(target_index)
         if craft_selected and (not selected_first or not selected_second) and isinstance(selected_action, list):
             first_index = selected_action[1] if len(selected_action) > 1 else -1
             second_index = selected_action[2] if len(selected_action) > 2 else -1
@@ -190,6 +215,51 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
             verified = _craft_conversion_verified(before, after, str(selected_first or ""),
                                                   str(selected_second or ""), selected_target)
             metrics["successful_crafts" if verified else "craft_actions_without_verified_conversion"] += 1
+
+        inventory = before.get("item_inventory", before.get("item_inventory_after"))
+        inventory_fit = _matrix(before, "item_inventory_target_fit", "inventory_target_fit")
+        equip_selected = action_kind == 7 or decision.get("operation") in ("equip_from_inventory", "equip_inventory_item")
+        if equip_selected:
+            metrics["equip_actions"] += 1
+        equip_observations = []
+        if isinstance(inventory, list):
+            for inventory_slot, raw_item in enumerate(inventory[:9]):
+                item_id = _item_id(raw_item)
+                if not item_id:
+                    continue
+                if not targets:
+                    metrics["no_legal_equip_target_observations"] += 1
+                    equip_observations.append({"item_id": item_id, "status": "no_legal_target"})
+                    continue
+                best_fit, best_uuid = _finite_fit(inventory_fit, inventory_slot, targets)
+                if best_fit is None:
+                    metrics["inconclusive_inventory_fit_observations"] += 1
+                    equip_observations.append({"item_id": item_id, "status": "inconclusive"})
+                    continue
+                if best_fit > fit_threshold:
+                    metrics["useful_inventory_equip_opportunities"] += 1
+                    selected_slot = selected_action[1] if isinstance(selected_action, list) and len(selected_action) > 1 else -1
+                    if not (equip_selected and selected_slot == inventory_slot
+                            and (not selected_target or selected_target == best_uuid)):
+                        metrics["useful_inventory_equip_not_selected"] += 1
+                    equip_observations.append({
+                        "item_id": item_id, "status": "useful_available",
+                        "best_target_uuid": best_uuid, "best_target_fit": best_fit,
+                    })
+                else:
+                    metrics["neutral_inventory_equip_opportunities"] += 1
+                    equip_observations.append({
+                        "item_id": item_id, "status": "neutral_available",
+                        "best_target_uuid": best_uuid, "best_target_fit": best_fit,
+                    })
+        if equip_selected:
+            item_id = decision.get("item_id")
+            if not isinstance(item_id, str) and isinstance(selected_action, list):
+                slot = selected_action[1] if len(selected_action) > 1 else -1
+                item_id = _item_id(inventory[slot]) if isinstance(inventory, list) and isinstance(slot, int) and 0 <= slot < len(inventory) else None
+            verified = _equip_conversion_verified(before, after, item_id or "", selected_target)
+            metrics["successful_equips" if verified else "equip_actions_without_verified_conversion"] += 1
+
         row_observations = []
         if component_evidence:
             for recipe in recipes:
@@ -227,11 +297,11 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
                     status = "neutral_available"
                 row_observations.append({**recipe, "status": status,
                                          "best_target_uuid": best_uuid, "best_target_fit": best_fit})
-        if row_observations:
+        if row_observations or equip_observations:
             observations.append({
                 "row_index": row_index, "player_id": row.get("player_id", payload.get("player_id")),
                 "round": row.get("round", payload.get("round")), "action_kind": action_kind,
-                "recipes": row_observations,
+                "recipes": row_observations, "inventory_equip": equip_observations,
             })
     return {
         "schema_version": 1, "catalog_set_id": catalog.get("set_id"),
@@ -261,6 +331,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- Craft actions: {metrics.get('craft_actions', 0)}",
         f"- Verified crafts: {metrics.get('successful_crafts', 0)}",
         f"- Crafts without verified conversion: {metrics.get('craft_actions_without_verified_conversion', 0)}",
+        f"- Useful inventory equip opportunities: {metrics.get('useful_inventory_equip_opportunities', 0)}",
+        f"- Useful equips not selected (review only): {metrics.get('useful_inventory_equip_not_selected', 0)}",
+        f"- Equip actions / verified: {metrics.get('equip_actions', 0)} / {metrics.get('successful_equips', 0)}",
         "", "## Interpretation", "",
         "- An available recipe is not automatically a useful item.",
         "- A useful recipe is not automatically mandatory: alternatives are recorded, not policy labels.",
