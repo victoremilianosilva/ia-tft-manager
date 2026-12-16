@@ -94,6 +94,22 @@ def _finite_fit(matrix: list[Any] | None, row: int,
     return max(values, key=lambda item: item[0]) if values else (None, None)
 
 
+
+def _target_context(targets: list[tuple[int, str, dict[str, Any]]], uuid: str | None) -> dict[str, Any] | None:
+    for slot, candidate_uuid, unit in targets:
+        if candidate_uuid == uuid:
+            return {
+                "uuid": candidate_uuid,
+                "slot": slot,
+                "location": "board" if slot < 28 else "bench",
+                "champion_id": unit.get("champion_id", unit.get("api_name")),
+                "star": unit.get("star"),
+                "role": unit.get("role", unit.get("role_name")),
+                "traits": unit.get("trait_names", unit.get("traits", [])),
+            }
+    return None
+
+
 def _component_counts(values: Any) -> Counter[str]:
     return Counter(value for raw in _list(values) if (value := _item_id(raw)))
 
@@ -245,12 +261,14 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
                     equip_observations.append({
                         "item_id": item_id, "status": "useful_available",
                         "best_target_uuid": best_uuid, "best_target_fit": best_fit,
+                        "best_target_context": _target_context(targets, best_uuid),
                     })
                 else:
                     metrics["neutral_inventory_equip_opportunities"] += 1
                     equip_observations.append({
                         "item_id": item_id, "status": "neutral_available",
                         "best_target_uuid": best_uuid, "best_target_fit": best_fit,
+                        "best_target_context": _target_context(targets, best_uuid),
                     })
         if equip_selected:
             item_id = decision.get("item_id")
@@ -296,11 +314,15 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
                     metrics["neutral_recipe_opportunities"] += 1
                     status = "neutral_available"
                 row_observations.append({**recipe, "status": status,
-                                         "best_target_uuid": best_uuid, "best_target_fit": best_fit})
+                                         "best_target_uuid": best_uuid, "best_target_fit": best_fit,
+                                         "best_target_context": _target_context(targets, best_uuid)})
         if row_observations or equip_observations:
             observations.append({
                 "row_index": row_index, "player_id": row.get("player_id", payload.get("player_id")),
-                "round": row.get("round", payload.get("round")), "action_kind": action_kind,
+                "round": row.get("round", payload.get("round")),
+                "stage": before.get("stage", row.get("stage", payload.get("stage"))),
+                "composition_direction": _mapping(before.get("strategy")).get("composition_direction"),
+                "action_kind": action_kind,
                 "recipes": row_observations, "inventory_equip": equip_observations,
             })
     return {
