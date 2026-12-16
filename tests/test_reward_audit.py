@@ -1157,6 +1157,75 @@ def test_reward_audit_rejects_ppo_total_that_does_not_match_reward_owners():
         _build(ledger, values)
 
 
+def test_reward_audit_routes_acquisition_pair_progress_and_opportunity_cost_once_to_ppo():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    buy_action = [0, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = buy_action
+    values["action_traces"][0]["effective_action"] = buy_action
+    event.update({
+        "action_type": 0,
+        "requested_action": buy_action,
+        "normalized_action": buy_action,
+        "effective_action": buy_action,
+        "acquisition_reward_evidence_available": True,
+        "acquisition_reward_champion_id": 42,
+        "acquisition_reward_shop_slot": 2,
+        "acquisition_reward_selected_copy_value": 1.0 / 3.0,
+        "acquisition_reward_composition_fit": 0.0,
+        "acquisition_reward_intent_fit": 0.0,
+        "acquisition_reward_board_contribution": 0.0,
+        "acquisition_reward_synergy_contribution": 0.5,
+        "acquisition_reward_effective_value": (1.0 / 3.0) * (0.35 + 0.65 * 0.1),
+        "acquisition_reward": 0.01 * np.tanh(2.0 * (1.0 / 3.0) * (0.35 + 0.65 * 0.1)),
+        "unit_progression_evidence_available": True,
+        "unit_progression_champion_id": 42,
+        "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+        "unit_progression_copies_after_by_star": [0, 1, 0, 0],
+        "unit_progression_progress_before": 0.0,
+        "unit_progression_progress_after": 1.0 / 9.0,
+        "unit_progression_progress_delta": 1.0 / 9.0,
+        "unit_progression_pair_formed": False,
+        "unit_progression_pair_broken": False,
+        "unit_progression_upgrade_completed": False,
+        "unit_progression_upgraded_unit_removed": False,
+        "unit_progression_sale_restricted": False,
+        "unit_progression_bench_capacity_relieved": False,
+        "unit_progression_sale_context_multiplier": 1.0,
+        "unit_progression_reward": 0.0,
+        "opportunity_cost_evidence_available": True,
+        "opportunity_cost_selected_champion_id": 42,
+        "opportunity_cost_selected_shop_slot": 2,
+        "opportunity_cost_forgone_champion_id": 99,
+        "opportunity_cost_forgone_shop_slot": 3,
+        "opportunity_cost_alternatives_considered": 4,
+        "opportunity_cost_selected_value": 0.8,
+        "opportunity_cost_forgone_value": 0.3,
+        "opportunity_cost_margin": 0.5,
+        "opportunity_cost_reward": 0.01 * np.tanh(1.0),
+    })
+    expected_action_reward = event["acquisition_reward"] + event["opportunity_cost_reward"]
+    values["action_rewards"][0] = expected_action_reward
+    values["rewards"][0] = expected_action_reward
+
+    record = _build(ledger, values)
+    player = record["player_rewards"][0]
+    breakdown = player["action_component_breakdown"]
+
+    assert player["acquisition_reward"]["total"] == pytest.approx(event["acquisition_reward"])
+    assert player["opportunity_cost_reward"]["total"] == pytest.approx(event["opportunity_cost_reward"])
+    assert player["unit_progression_reward"]["total"] == pytest.approx(0.0)
+    assert player["unit_progression_reward"]["pair_formed"] is False
+    assert player["action_decision"]["reward"] == pytest.approx(expected_action_reward)
+    assert breakdown["component_sum"] == pytest.approx(expected_action_reward)
+    assert breakdown["ppo_action_reward"] == pytest.approx(expected_action_reward)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0, abs=1e-9)
+    assert breakdown["causal_action_event_id"] == event["event_id"]
+    assert player["components"]["total"] == pytest.approx(expected_action_reward)
+
+
 def test_reward_audit_exposes_complete_action_component_reconciliation():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
