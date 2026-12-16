@@ -233,30 +233,30 @@ def test_combat_start_threat_supports_reciprocal_matchup_side():
         "distance_metric": "manhattan",
         "range_comparison": "distance <= attack_range",
         "complete": True,
-        "threatened_target_slots": [17],
+        "threatened_target_slots": [3],
         "threats": [{
             "origin": {
-                "engine_unit_id": 41,
-                "unit_uuid": "enemy-uuid",
-                "source_board_slot": 3,
+                "engine_unit_id": 42,
+                "unit_uuid": "ally-uuid",
+                "source_board_slot": 17,
                 "combat_x": 3,
-                "combat_y": 0,
+                "combat_y": 2,
                 "side": 0,
                 "transform_id": "identity",
             },
             "attack_range": 2.0,
             "can_attack": True,
             "selected_target": {
-                "unit_uuid": "ally-uuid",
-                "source_board_slot": 17,
+                "unit_uuid": "enemy-uuid",
+                "source_board_slot": 3,
                 "combat_x": 3,
-                "combat_y": 2,
+                "combat_y": 0,
                 "distance": 2,
                 "in_attack_range": True,
             },
         }],
     }
-    result = assess_combat_start_threat(17, snapshot)
+    result = assess_combat_start_threat(3, snapshot)
     assert result["status"] == "threatened"
     assert result["evidence_source"] == "native_combat_snapshot"
 
