@@ -200,6 +200,7 @@ def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
     assert issue["severity"] == "LOW"
     assert issue["evidence"]["tactical_assessment"]["status"] == "threatened"
     assert issue["evidence"]["tactical_assessment"]["phase"] == "combat"
+    assert issue["evidence"]["range_evidence"] == "available"
 
 
 
