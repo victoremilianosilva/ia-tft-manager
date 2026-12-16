@@ -3614,6 +3614,12 @@ PYBIND11_MODULE(tft_engine, module) {
                 values.front().data(), py::cast(context));
             result.attr("setflags")(false); return result;
         })
+        .def("attack_range_buffer", [](std::shared_ptr<tft::NativeSpatialContext> context) {
+            const auto& values = context->attack_range_buffer();
+            py::array_t<double> result({28},
+                {static_cast<py::ssize_t>(sizeof(double))}, values.data(), py::cast(context));
+            result.attr("setflags")(false); return result;
+        })
         .def_property_readonly("unit_uuids", [](const tft::NativeSpatialContext& context) {
             py::list result; for (const auto& unit : context.metrics().board) result.append(unit.uuid);
             return result;
