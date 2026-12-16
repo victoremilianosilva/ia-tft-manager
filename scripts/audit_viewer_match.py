@@ -2595,6 +2595,27 @@ def markdown_report(report: dict) -> str:
             "Os achados TEXT_POSITION_WARNING consideram o trecho ativo delimitado pelas ações registradas no SQLite. Avisos posteriores continuam contabilizados como evidência textual, mas não são tratados como decisões da política.",
             "",
         ]
+    positioning_by_player = report.get("positioning_audit_metrics") or {}
+    if positioning_by_player:
+        lines += [
+            "### Geometria e proteção de posicionamento",
+            "",
+            "| Jogador | Snapshots com tabuleiro | Orientação validada | Inconclusivos | Revisões estruturais | Revisões de proteção de carry |",
+            "|---|---:|---:|---:|---:|---:|",
+        ]
+        for player, metrics in sorted(positioning_by_player.items()):
+            lines.append(
+                f"| {player} | {metrics.get('snapshots_with_board', 0)} | "
+                f"{metrics.get('orientation_verified_snapshots', 0)} | "
+                f"{metrics.get('orientation_inconclusive_snapshots', 0)} | "
+                f"{metrics.get('structural_review_alerts', 0)} | "
+                f"{metrics.get('carry_protection_review_alerts', 0)} |"
+            )
+        lines += [
+            "",
+            "As revisões de carry usam apenas vizinhança local de unidades aliadas. Sem alcance e ameaças inimigas no snapshot, a conclusão tática permanece inconclusiva.",
+            "",
+        ]
     metadata = report.get("session_metadata") or {}
     if metadata:
         lines += [
