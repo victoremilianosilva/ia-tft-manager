@@ -7,6 +7,7 @@ BOARD_COLUMNS = 7
 BOARD_SLOTS = 28
 BOARD_GEOMETRY_ID = "tft.board-grid.rectangular-4x7"
 BOARD_GEOMETRY_VERSION = 1
+BOARD_POSITION_FORMULA = "row=slot/7;column=slot%7"
 BOARD_ORIENTATION_CONTRACT_ID = "tft.board-orientation"
 BOARD_ORIENTATION_CONTRACT_VERSION = 1
 
@@ -38,7 +39,7 @@ def validate_geometry_contract(snapshot: Mapping) -> bool:
         and snapshot.get("board_rows") == BOARD_ROWS
         and type(snapshot.get("board_columns")) is int
         and snapshot.get("board_columns") == BOARD_COLUMNS
-        and snapshot.get("board_position_formula") == "row=slot/7;column=slot%7"
+        and snapshot.get("board_position_formula") == BOARD_POSITION_FORMULA
     )
 
 
