@@ -273,6 +273,7 @@ py::dict audit_player_snapshot_to_dict(
         d["role"] = unit.role;
         d["attack_damage"] = unit.attack_damage;
         d["attack_speed"] = unit.attack_speed;
+        d["attack_range"] = unit.attack_range;
         d["max_health"] = unit.max_health;
         d["armor"] = unit.armor;
         d["magic_resist"] = unit.magic_resist;
