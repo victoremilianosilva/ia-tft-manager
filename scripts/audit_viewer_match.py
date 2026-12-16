@@ -1753,7 +1753,10 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                         "unit": unit_name(unit), "row": row, "column": column,
                         "slot": slot, "role": role,
                         "adjacent_frontline_protectors": adjacent_protectors,
-                        "range_evidence": "unavailable_in_snapshot",
+                        "range_evidence": (
+                            "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                            else "unavailable_in_snapshot"
+                        ),
                         "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
                         "tactical_assessment": tactical_by_slot.get(slot),
                     },
