@@ -8,6 +8,21 @@ from viewer.integrated_audit import (
 )
 
 
+def test_integrated_audit_markdown_reports_combat_threat_assessments():
+    report = format_integrated_audit_markdown({
+        "producer_counts": {},
+        "records": [
+            {"combat_start_threat_assessment": {"status": "threatened"}},
+            {"combat_start_threat_assessment": {"status": "clear"}},
+            {"combat_start_threat_assessment": {"status": "inconclusive"}},
+        ],
+    })
+    assert "Evidência tática de combate" in report
+    assert "Ameaçadas: 1" in report
+    assert "Livres na cobertura observada: 1" in report
+    assert "Inconclusivas: 1" in report
+
+
 def _decision(action="BUY", player="Jogador 1", round_number=3, timestamp="2026-11-11T12:00:00+00:00"):
     return {
         "player": player, "round": round_number, "step": 20, "sequence_id": 7,
