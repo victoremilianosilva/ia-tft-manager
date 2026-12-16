@@ -233,6 +233,8 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 positioning_reason = "positioning_identity_not_aligned_with_evaluator"
             elif positioning.get("comparison_available") is not True:
                 positioning_reason = str(positioning.get("reason") or "positioning_evidence_inconclusive")
+                if positioning_reason == "no_selected_deploy_or_move_recommendation":
+                    positioning_status = "not_applicable"
             else:
                 candidate_status = positioning.get("status")
                 if candidate_status in {"match", "divergence"}:
