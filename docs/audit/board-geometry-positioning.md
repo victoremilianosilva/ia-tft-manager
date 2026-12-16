@@ -36,11 +36,14 @@ retains its source board slot/row/column, transformed combat coordinates, and
 catalog-backed attack range. This makes the origin and coordinate frame
 traceable without confusing the local board with the mirrored combat board.
 
-The current producer deliberately marks threat coverage as unavailable and
-incomplete. Attack range plus position is not enough to claim that a target is
-reachable: target selection, pathing, and combat-specific range semantics must
-also be represented. The consumer therefore remains inconclusive rather than
-inventing threatened slots.
+The native combat snapshot publishes versioned combat-start basic-attack
+coverage in the shared combat coordinate frame. For each opposing attacker it
+records UUID, source board slot, transformed combat coordinates, attack range,
+nearest alive target (distance ties use the engine-unit ID), and all in-range
+candidates. The selected-target threat map follows the simulator's Manhattan
+distance and `distance <= attack_range` rule. It does not claim future movement,
+pathing, line-of-sight, ability, item, or trait threat. Coverage is complete
+only when the same-snapshot matchup, roster, origins, and ranges validate.
 
 ## Structural and tactical evidence
 
@@ -57,10 +60,12 @@ finite unit attack range. Planning results are labeled predicted; combat
 results are labeled observed. Missing, partial, stale, malformed, or
 mismatched evidence remains inconclusive.
 
-The current native snapshot does not yet publish this threat context. Therefore
-live enemy-threat, attack-range, and phase-dependent tactical conclusions
-remain inconclusive until a native producer supplies it. The audit must not
-infer threats or attack reach from role names or row numbers.
+The combat-snapshot consumer also validates phase, combat sequence,
+matchup orientation, coverage contract, and each threat origin/range trace
+before classifying a slot. The result is explicitly scoped to observed
+combat-start basic attacks; unsupported or incomplete evidence remains
+inconclusive. The audit must not infer threats or attack reach from role names
+or row numbers.
 
 ## Same-snapshot PPO comparison
 
