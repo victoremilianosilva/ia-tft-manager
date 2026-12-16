@@ -222,6 +222,8 @@ struct AuditUnitSnapshot {
     std::int32_t role{3};
     double attack_damage{0.0};
     double attack_speed{0.0};
+    // Catalog-backed attack range retained for same-snapshot positioning audits.
+    double attack_range{0.0};
     double max_health{0.0};
     double armor{0.0};
     double magic_resist{0.0};
