@@ -170,7 +170,10 @@ def find_combat_snapshot_for_decision(
     matching = [
         item for item in combat_snapshots
         if isinstance(item, Mapping)
-        and all(item.get(key) == value for key, value in expected.items())
+        and all(
+            type(item.get(key)) is int and item.get(key) == value
+            for key, value in expected.items()
+        )
     ]
     if len(matching) == 1:
         return matching[0], "exact_native_decision_match"
