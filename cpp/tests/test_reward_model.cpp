@@ -472,6 +472,23 @@ int main() {
     require_close(wasteful_investment_total < 0.0 ? 1.0 : 0.0, 1.0,
                   "weak purchase with better forgone alternative and board regression is negative");
 
+    const auto preferred_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.9, 0.2, 3, true, true, true);
+    const auto inferior_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.2, 0.9, 3, true, true, true);
+    const auto no_competing_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.9, 0.2, 0, true, true, true);
+    require_close(preferred_offer.total > 0.0 ? 1.0 : 0.0, 1.0,
+                  "selected buy beats all competing native offers and receives positive relative value");
+    require_close(inferior_offer.total < 0.0 ? 1.0 : 0.0, 1.0,
+                  "selected buy loses to the best forgone native offer and receives negative relative value");
+    require_close(preferred_offer.margin, 0.7,
+                  "opportunity margin is selected value minus best competing offer");
+    require_close(no_competing_offer.evidence_accepted ? 1.0 : 0.0, 0.0,
+                  "missing competing offers cannot manufacture opportunity-cost evidence");
+    require_close(no_competing_offer.total, 0.0,
+                  "opportunity cost remains neutral when the native alternatives are unavailable");
+
     const auto retain_excess_without_opportunity = RewardManager::calculate_economic_reward(
         6, 5, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
     require_close(retain_excess_without_opportunity.total, 0.0,
@@ -480,6 +497,39 @@ int main() {
         false, 0.0, 4.0, 2, 0, true);
     require_close(retain_excess_while_losing.total < 0.0 ? 1.0 : 0.0, 1.0,
                   "combat loss remains negative feedback rather than a gold-balance penalty");
+
+    const auto first_copy_progress = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 0, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, true);
+    require_close(RewardManager::has_observed_acquisition_progress(first_copy_progress) ? 1.0 : 0.0,
+                  1.0, "first physical copy is measurable acquisition progress");
+
+    require_close(RewardManager::has_observed_acquisition_progress(unit_pair_formed) ? 1.0 : 0.0,
+                  1.0, "second physical copy qualifies as acquisition progress");
+
+    require_close(unit_two_star_upgrade.progress_delta, 1.0 / 9.0,
+                  "third purchased copy remains visible in equivalent physical-copy delta");
+    require_close(RewardManager::has_observed_acquisition_progress(unit_two_star_upgrade) ? 1.0 : 0.0,
+                  1.0, "completed two-star merge qualifies through its positive physical-copy delta");
+
+    const auto purchase_without_progress = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, true);
+    require_close(purchase_without_progress.evidence_accepted ? 1.0 : 0.0,
+                  1.0, "native physical snapshot can be valid without a copy delta");
+    require_close(RewardManager::has_observed_acquisition_progress(purchase_without_progress) ? 1.0 : 0.0,
+                  0.0, "purchase with no physical copy or upgrade progress cannot earn acquisition reward");
+
+    const auto no_progress_acquisition = RewardManager::calculate_native_acquisition_reward(
+        0, 1.0 / 3.0, 0.0, 0.0, 0.0, 0.0,
+        false, true, RewardManager::has_observed_acquisition_progress(purchase_without_progress), true);
+    require_close(no_progress_acquisition.evidence_accepted ? 1.0 : 0.0,
+                  0.0, "successful BUY candidate without physical progress is not acquisition evidence");
+    require_close(no_progress_acquisition.total, 0.0,
+                  "successful purchase without observed progression receives no acquisition reward");
+
+    const auto missing_progress_evidence = RewardManager::calculate_native_unit_progression_reward(
+        0, 42, {0, 1, 0, 0}, {0, 1, 0, 0}, 1.0, false, false, false);
+    require_close(RewardManager::has_observed_acquisition_progress(missing_progress_evidence) ? 1.0 : 0.0,
+                  0.0, "missing native progression evidence cannot earn acquisition reward");
 
     std::cout << "[OK] Native reward helpers\n";
     return EXIT_SUCCESS;

@@ -973,6 +973,11 @@ def test_reward_audit_records_board_quality_reward_applied_to_ppo():
     assert shadow["shadow_reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["action_decision"]["reward"] == pytest.approx(expected)
     assert record["player_rewards"][0]["components"]["total"] == pytest.approx(expected)
+    breakdown = record["player_rewards"][0]["action_component_breakdown"]
+    assert breakdown["board_quality"] == pytest.approx(expected)
+    assert breakdown["component_sum"] == pytest.approx(expected)
+    assert breakdown["ppo_action_reward"] == pytest.approx(expected)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0, abs=1e-9)
 
 
 def test_reward_audit_routes_native_strategic_coherence_into_action_reward():
@@ -1075,6 +1080,168 @@ def test_reward_audit_rejects_tampered_board_quality_shadow():
     })
     with pytest.raises(RuntimeError, match="fórmula versionada"):
         _build(ledger, values)
+
+
+
+def test_acquisition_reward_requires_matching_native_physical_progression():
+    from reward_audit import _validate_acquisition_progression_alignment
+
+    valid = dict(
+        action_type=0, acquisition_evidence_available=True,
+        acquisition_champion_id=42, progression_evidence_available=True,
+        progression_champion_id=42, copies_before_by_star=[0, 0, 0, 0],
+        copies_after_by_star=[0, 1, 0, 0], upgrade_completed=False,
+    )
+    _validate_acquisition_progression_alignment(**valid)
+
+    no_progress = dict(valid)
+    no_progress["copies_before_by_star"] = [0, 1, 0, 0]
+    no_progress["copies_after_by_star"] = [0, 1, 0, 0]
+    with pytest.raises(ValueError, match="positive physical copy delta"):
+        _validate_acquisition_progression_alignment(**no_progress)
+
+    completed_merge = dict(valid)
+    completed_merge["copies_before_by_star"] = [0, 2, 0, 0]
+    completed_merge["copies_after_by_star"] = [0, 0, 1, 0]
+    completed_merge["upgrade_completed"] = True
+    _validate_acquisition_progression_alignment(**completed_merge)
+
+    inconsistent_upgrade = dict(completed_merge)
+    inconsistent_upgrade["copies_before_by_star"] = [0, 0, 1, 0]
+    inconsistent_upgrade["copies_after_by_star"] = [0, 0, 1, 0]
+    with pytest.raises(ValueError, match="positive physical copy delta"):
+        _validate_acquisition_progression_alignment(**inconsistent_upgrade)
+
+    wrong_identity = dict(valid)
+    wrong_identity["progression_champion_id"] = 99
+    with pytest.raises(ValueError, match="matching native progression identity"):
+        _validate_acquisition_progression_alignment(**wrong_identity)
+
+    missing_progression = dict(valid)
+    missing_progression["progression_evidence_available"] = False
+    with pytest.raises(ValueError, match="matching native progression identity"):
+        _validate_acquisition_progression_alignment(**missing_progression)
+
+
+def test_reward_audit_reconciles_action_combat_placement_with_ppo_total():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs(
+        combat=[0.25, 0, 0, 0, 0, 0, 0, 0],
+        placement=[0.5, 0, 0, 0, 0, 0, 0, 0],
+        placements=[1, None, None, None, None, None, None, None],
+    )
+    record = _build(ledger, values)
+    player = record["player_rewards"][0]
+    breakdown = player["total_component_breakdown"]
+
+    assert breakdown["action"] == pytest.approx(0.0)
+    assert breakdown["combat"] == pytest.approx(0.25)
+    assert breakdown["placement"] == pytest.approx(0.5)
+    assert breakdown["component_sum"] == pytest.approx(0.75)
+    assert breakdown["ppo_total_reward"] == pytest.approx(0.75)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
+    assert player["components"]["total"] == pytest.approx(0.75)
+
+
+def test_reward_audit_rejects_ppo_total_that_does_not_match_reward_owners():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs(
+        combat=[0.25, 0, 0, 0, 0, 0, 0, 0],
+        placement=[0.5, 0, 0, 0, 0, 0, 0, 0],
+        placements=[1, None, None, None, None, None, None, None],
+    )
+    values["rewards"][0] += 0.01
+    with pytest.raises(ValueError, match="Reward total diverge da soma action \\+ combat \\+ placement"):
+        _build(ledger, values)
+
+
+def test_reward_audit_routes_acquisition_pair_progress_and_opportunity_cost_once_to_ppo():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs()
+    event = values["action_outcome_events"][0]
+    buy_action = [0, 0, 0, 0, 0, 0]
+    values["action_traces"][0]["requested_action"] = buy_action
+    values["action_traces"][0]["effective_action"] = buy_action
+    event.update({
+        "action_type": 0,
+        "requested_action": buy_action,
+        "normalized_action": buy_action,
+        "effective_action": buy_action,
+        "acquisition_reward_evidence_available": True,
+        "acquisition_reward_champion_id": 42,
+        "acquisition_reward_shop_slot": 2,
+        "acquisition_reward_selected_copy_value": 1.0 / 3.0,
+        "acquisition_reward_composition_fit": 0.0,
+        "acquisition_reward_intent_fit": 0.0,
+        "acquisition_reward_board_contribution": 0.0,
+        "acquisition_reward_synergy_contribution": 0.5,
+        "acquisition_reward_effective_value": (1.0 / 3.0) * (0.35 + 0.65 * 0.1),
+        "acquisition_reward": 0.01 * np.tanh(2.0 * (1.0 / 3.0) * (0.35 + 0.65 * 0.1)),
+        "unit_progression_evidence_available": True,
+        "unit_progression_champion_id": 42,
+        "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+        "unit_progression_copies_after_by_star": [0, 1, 0, 0],
+        "unit_progression_progress_before": 0.0,
+        "unit_progression_progress_after": 1.0 / 9.0,
+        "unit_progression_progress_delta": 1.0 / 9.0,
+        "unit_progression_pair_formed": False,
+        "unit_progression_pair_broken": False,
+        "unit_progression_upgrade_completed": False,
+        "unit_progression_upgraded_unit_removed": False,
+        "unit_progression_sale_restricted": False,
+        "unit_progression_bench_capacity_relieved": False,
+        "unit_progression_sale_context_multiplier": 1.0,
+        "unit_progression_reward": 0.0,
+        "opportunity_cost_evidence_available": True,
+        "opportunity_cost_selected_champion_id": 42,
+        "opportunity_cost_selected_shop_slot": 2,
+        "opportunity_cost_forgone_champion_id": 99,
+        "opportunity_cost_forgone_shop_slot": 3,
+        "opportunity_cost_alternatives_considered": 4,
+        "opportunity_cost_selected_value": 0.8,
+        "opportunity_cost_forgone_value": 0.3,
+        "opportunity_cost_margin": 0.5,
+        "opportunity_cost_reward": 0.01 * np.tanh(1.0),
+    })
+    expected_action_reward = event["acquisition_reward"] + event["opportunity_cost_reward"]
+    values["action_rewards"][0] = expected_action_reward
+    values["rewards"][0] = expected_action_reward
+
+    record = _build(ledger, values)
+    player = record["player_rewards"][0]
+    breakdown = player["action_component_breakdown"]
+
+    assert player["acquisition_reward"]["total"] == pytest.approx(event["acquisition_reward"])
+    assert player["opportunity_cost_reward"]["total"] == pytest.approx(event["opportunity_cost_reward"])
+    assert player["unit_progression_reward"]["total"] == pytest.approx(0.0)
+    assert player["unit_progression_reward"]["pair_formed"] is False
+    assert player["action_decision"]["reward"] == pytest.approx(expected_action_reward)
+    assert breakdown["component_sum"] == pytest.approx(expected_action_reward)
+    assert breakdown["ppo_action_reward"] == pytest.approx(expected_action_reward)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0, abs=1e-9)
+    assert breakdown["causal_action_event_id"] == event["event_id"]
+    assert player["components"]["total"] == pytest.approx(expected_action_reward)
+
+
+def test_reward_audit_exposes_complete_action_component_reconciliation():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    record = _build(ledger, _inputs())
+    player = record["player_rewards"][0]
+    breakdown = player["action_component_breakdown"]
+
+    assert breakdown["component_sum"] == pytest.approx(breakdown["ppo_action_reward"])
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
+    assert breakdown["causal_action_event_id"] == player["action_decision"]["event"]["event_id"]
+    for component in (
+        "board_quality", "economic", "strategic_coherence", "opportunity_cost",
+        "acquisition", "unit_progression", "item_assignment", "action_efficiency",
+    ):
+        assert component in breakdown
+        assert player["components"][component] == pytest.approx(breakdown[component])
 
 
 def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():

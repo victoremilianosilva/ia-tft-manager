@@ -571,11 +571,16 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert info["reward_audit"]["decision_sequence"] == 2
         assert info["reward_audit"]["player_rewards"][0]["components"] == {
             "action": 0.0,
-            "combat": 0.0,
+            "board_quality": 0.0,
+            "economic": 0.0,
+            "strategic_coherence": 0.0,
             "opportunity_cost": 0.0,
             "acquisition": 0.0,
             "unit_progression": 0.0,
+            "item_assignment": 0.0,
+            "action_efficiency": 0.0,
             "placement": 0.0,
+            "combat": 0.0,
             "total": 0.0,
         }
         assert info["reward_audit"]["player_rewards"][0]["action_decision"]["trace"] == {
