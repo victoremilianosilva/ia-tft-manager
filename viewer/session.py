@@ -24,7 +24,10 @@ from viewer.diagnostics_config import (
     restore_viewer_shadow_diagnostics as _restore_viewer_shadow_diagnostics,
 )
 from viewer.positioning_comparison import compare_ppo_positioning_action
-from viewer.positioning_context import assess_combat_start_threat
+from viewer.positioning_context import (
+    assess_combat_start_threat,
+    find_combat_snapshot_for_decision,
+)
 from viewer.shadow_diagnostics import (
     shadow_evaluator_context_for_decision as _shadow_evaluator_context_for_decision,
     shadow_auxiliary_supervision_for_decision as _shadow_auxiliary_supervision_for_decision,
@@ -1522,31 +1525,35 @@ class ViewerSession:
         )
         if not isinstance(native_strategic_state, Mapping):
             native_strategic_state = {}
-        combat_snapshots = self.last_info.get("combat_snapshots", []) if isinstance(self.last_info, Mapping) else []
-        if isinstance(combat_snapshots, list):
-            target_slot = None
-            if len(action) >= 6 and int(action[0]) == 3:
-                target_slot = int(action[3])
-            elif len(action) >= 6 and int(action[0]) == 4:
-                target_slot = int(action[5])
-            if target_slot is not None:
-                matching_combat = next((
-                    item for item in reversed(combat_snapshots)
-                    if isinstance(item, Mapping)
-                    and item.get("match_id") == snapshot.get("episode_id")
-                    and item.get("player_id") == player_id
-                ), None)
-                diag["combat_start_threat_assessment"] = (
-                    assess_combat_start_threat(target_slot, matching_combat)
-                    if matching_combat is not None else {
-                        "status": "inconclusive",
-                        "reason": "combat_snapshot_not_available_for_player",
-                        "phase": None,
-                        "slot": target_slot,
-                        "threatened": None,
-                        "evidence_source": "unavailable",
-                    }
-                )
+        combat_snapshots = (
+            self.last_info.get("combat_snapshots", [])
+            if isinstance(self.last_info, Mapping) else []
+        )
+        target_slot = None
+        if len(action) >= 6 and int(action[0]) == 3:
+            target_slot = int(action[3])
+        elif len(action) >= 6 and int(action[0]) == 4:
+            target_slot = int(action[5])
+        if target_slot is not None:
+            matching_combat, combat_match_reason = find_combat_snapshot_for_decision(
+                combat_snapshots,
+                match_id=snapshot.get("episode_id"),
+                player_id=player_id,
+                round_number=snapshot.get("round"),
+                decision_sequence=snapshot.get("decision_sequence"),
+                player_decision_sequence=player_sequences[player_id],
+            )
+            diag["combat_start_threat_assessment"] = (
+                assess_combat_start_threat(target_slot, matching_combat)
+                if matching_combat is not None else {
+                    "status": "inconclusive",
+                    "reason": combat_match_reason,
+                    "phase": None,
+                    "slot": target_slot,
+                    "threatened": None,
+                    "evidence_source": "unavailable",
+                }
+            )
         diag["positioning_policy_comparison"] = compare_ppo_positioning_action(
             action,
             {
