@@ -1649,7 +1649,8 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
     missing_counts: Counter = Counter()
     positioning_metrics = report.setdefault("positioning_audit_metrics", {}).setdefault(
         player, {"snapshots_with_board": 0, "orientation_verified_snapshots": 0,
-                 "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0}
+                 "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0,
+                 "carry_protection_review_alerts": 0}
     )
     missing_reported = set()
     for entry in _ordered_entries(entries):
@@ -1698,6 +1699,44 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                                "threat_evidence": "unavailable_in_snapshot"})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
+        if frontline_rows is not None:
+            for slot, unit, row, role in board_rows:
+                if role != "carry" or row in frontline_rows:
+                    continue
+                column = slot % 7
+                adjacent_protectors = [
+                    {"unit": unit_name(other), "slot": other_slot,
+                     "row": other_row, "column": other_slot % 7, "role": other_role}
+                    for other_slot, other, other_row, other_role in board_rows
+                    if other_slot != slot
+                    and other_role in ("tank", "tank_trait", "fighter")
+                    and other_row < row
+                    and row - other_row <= 1
+                    and abs((other_slot % 7) - column) <= 1
+                ]
+                if adjacent_protectors:
+                    continue
+                ident = str(unit.get("uuid") or unit_name(unit))
+                key = (ident, "carry_without_adjacent_frontline")
+                if key in emitted_positions:
+                    continue
+                add_issue(
+                    report, "LOW", "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW",
+                    player, get_round(entry), entry.get("step"),
+                    f"Carry '{unit_name(unit)}' não tem tank/fighter adjacente em uma linha à frente; revisar alcance e ameaças antes de concluir que está exposto.",
+                    {
+                        "classification": "structural_review_only",
+                        "tactical_conclusion": "inconclusive",
+                        "unit": unit_name(unit), "row": row, "column": column,
+                        "slot": slot, "role": role,
+                        "adjacent_frontline_protectors": adjacent_protectors,
+                        "range_evidence": "unavailable_in_snapshot",
+                        "enemy_threat_evidence": "unavailable_in_snapshot",
+                    },
+                )
+                positioning_metrics["structural_review_alerts"] += 1
+                positioning_metrics["carry_protection_review_alerts"] += 1
+                emitted_positions.add(key)
         if frontline_rows is not None and board_rows and any(role == "carry" for _, _, _, role in board_rows):
             if not any(row in frontline_rows and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
                 key = (get_round(entry), "no_frontline")
