@@ -1626,20 +1626,31 @@ def _audit_role(unit: dict) -> str:
 
 
 def _audit_row(slot: int, unit: dict, state: dict) -> int | None:
+    from viewer.board_geometry import slot_to_coordinates
+
     for key in ("row", "board_row", "y", "_audit_row"):
         value = unit.get(key)
-        if isinstance(value, int):
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 4:
             return value
     board = state.get("board")
-    if isinstance(board, list) and len(board) >= 28 and all(not isinstance(x, list) for x in board):
-        return slot // 7
+    if isinstance(board, list) and len(board) == 28 and all(not isinstance(x, list) for x in board):
+        try:
+            return slot_to_coordinates(slot)[0]
+        except ValueError:
+            return None
     return None
 
 
 def audit_positioning_and_composition(entries: list[dict], player: str, report: dict) -> None:
     """Flag role/row mismatches and core units absent across consecutive snapshots."""
+    from viewer.board_geometry import frontline_rows_from_state
+
     emitted_positions = set()
     missing_counts: Counter = Counter()
+    positioning_metrics = report.setdefault("positioning_audit_metrics", {}).setdefault(
+        player, {"snapshots_with_board": 0, "orientation_verified_snapshots": 0,
+                 "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0}
+    )
     missing_reported = set()
     for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished", "match_started"):
@@ -1654,30 +1665,51 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
             row = _audit_row(slot, unit, state)
             if row is not None:
                 board_rows.append((slot, unit, row, _audit_role(unit)))
+        frontline_rows = frontline_rows_from_state(state)
+        if board_rows:
+            positioning_metrics["snapshots_with_board"] += 1
+            if frontline_rows is None:
+                positioning_metrics["orientation_inconclusive_snapshots"] += 1
+            else:
+                positioning_metrics["orientation_verified_snapshots"] += 1
         for slot, unit, row, role in board_rows:
+            if frontline_rows is None:
+                continue
             ident = str(unit.get("uuid") or unit_name(unit))
-            if row <= 1 and role == "carry":
+            if row in frontline_rows and role == "carry":
                 key = (ident, "carry_front")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "CARRY_IN_FRONTLINE", player, get_round(entry), entry.get("step"),
-                              f"Carry '{unit_name(unit)}' está nas fileiras 0-1; verificar se está exposto sem necessidade.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "CARRY_IN_FRONTLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Carry '{unit_name(unit)}' ocupa uma linha frontal; revisar ameaças e proteção antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "unit": unit_name(unit),
+                               "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "threat_evidence": "unavailable_in_snapshot"})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-            elif row >= 2 and role in ("tank", "tank_trait"):
+            elif row not in frontline_rows and role in ("tank", "tank_trait"):
                 key = (ident, "tank_back")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "TANK_IN_BACKLINE", player, get_round(entry), entry.get("step"),
-                              f"Tanque '{unit_name(unit)}' está nas fileiras 2+; verificar posicionamento.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "TANK_IN_BACKLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Tanque '{unit_name(unit)}' ocupa uma linha não frontal; revisar alcance e ameaças antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "unit": unit_name(unit),
+                               "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "threat_evidence": "unavailable_in_snapshot"})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-        if board_rows and any(role == "carry" for _, _, _, role in board_rows):
-            if not any(row <= 1 and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
+        if frontline_rows is not None and board_rows and any(role == "carry" for _, _, _, role in board_rows):
+            if not any(row in frontline_rows and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
                 key = (get_round(entry), "no_frontline")
                 if key not in emitted_positions:
-                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION", player, get_round(entry), entry.get("step"),
-                              "Há carry(s) no tabuleiro, mas não foi identificado tank/fighter nas fileiras da frontline.",
-                              {"board_roles": [{"unit": unit_name(u), "row": row, "role": role}
-                                               for _, u, row, role in board_rows]})
+                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION_REVIEW", player, get_round(entry), entry.get("step"),
+                              "Não foi identificado tank/fighter na frontline validada; revisar ameaças, alcance e composição antes de concluir que falta proteção.",
+                              {"classification": "structural_review_only",
+                               "frontline_rows": list(frontline_rows),
+                               "board_roles": [{"unit": unit_name(u), "row": row, "slot": slot, "role": role}
+                                               for slot, u, row, role in board_rows],
+                               "threat_evidence": "unavailable_in_snapshot"})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         core = state.get("core_units") or state.get("comp_units") or state.get("core_champions") or []
         if isinstance(core, list):
@@ -2942,7 +2974,8 @@ def markdown_report(report: dict) -> str:
               "- Os registros estruturados são a fonte primária para estado de decisão, máscaras, política e recompensas; registros textuais legados são usados apenas quando faltam dados estruturados.",
               "- A auditoria não pode decidir se uma compra era ótima sem comparar loja, ouro, limite do banco, máscaras e avaliação de composição no mesmo estado.",
               "- Uma fusão só pode ser confirmada com segurança se o log registrar cópias elegíveis antes/depois e o evento de merge; contar cópias é apenas um indício.",
-              "- Alertas de posicionamento dependem de role/row nos dados; em tabuleiro achatado assume-se grade 4x7 com rows 0-1 na frontline, convenção a validar no Viewer.",
+              "- O contrato nativo valida a grade 4x7 row-major, mas não declara por si só quais linhas são frontline; sem contrato de orientação nativo versionado, os alertas role/linha ficam inconclusivos.",
+              "- Alertas role/linha com orientação comprovada são revisões estruturais de baixa severidade, não erros táticos: alcance, ameaças e proteção contextual ainda precisam de evidência.",
               "- Alertas de unidade core ausente exigem três snapshots consecutivos; podem indicar estratégia em transição, então revise o contexto antes de concluir que é bug.", ""]
     return "\n".join(lines)
 
