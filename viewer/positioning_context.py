@@ -193,11 +193,18 @@ def assess_combat_start_threat(
         return result
     sequence = combat_snapshot.get("combat_sequence")
     round_number = combat_snapshot.get("round")
+    sequence_fields = (
+        "decision_sequence", "player_decision_sequence",
+        "opponent_decision_sequence", "strategic_context_sequence",
+        "opponent_strategic_context_sequence",
+    )
     if (
         type(sequence) is not int or sequence <= 0
         or type(round_number) is not int or round_number <= 0
-        or type(combat_snapshot.get("decision_sequence")) is not int
-        or combat_snapshot.get("decision_sequence") <= 0
+        or any(
+            type(combat_snapshot.get(key)) is not int or combat_snapshot.get(key) <= 0
+            for key in sequence_fields
+        )
     ):
         result["reason"] = "combat_phase_sequence_incomplete"
         return result
@@ -384,6 +391,11 @@ def assess_combat_start_threat(
         "phase": "combat",
         "assessment_scope": "observed_combat_start_basic_attacks_only",
         "combat_sequence": sequence,
+        "decision_sequence": combat_snapshot["decision_sequence"],
+        "player_decision_sequence": combat_snapshot["player_decision_sequence"],
+        "opponent_decision_sequence": combat_snapshot["opponent_decision_sequence"],
+        "strategic_context_sequence": combat_snapshot["strategic_context_sequence"],
+        "opponent_strategic_context_sequence": combat_snapshot["opponent_strategic_context_sequence"],
         "round": round_number,
         "threatened": slot in set(threatened_slots),
         "threat_sources": sources,
