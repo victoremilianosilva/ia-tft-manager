@@ -5846,7 +5846,9 @@ struct TFTEngine::Impl {
                         };
                         std::set<std::int32_t> threatened_slots;
                         for (const auto& attacker : attackers.units) {
+                            const bool attacker_alive = attacker.alive && attacker.hp > 0.0f;
                             const bool origin_valid =
+                                !attacker.source_unit_uuid.empty() &&
                                 attacker.source_board_position >= 0 &&
                                 attacker.source_board_position < static_cast<std::int32_t>(kBoardSlots) &&
                                 attacker.position.x >= 0 && attacker.position.x < 7 &&
@@ -5889,7 +5891,7 @@ struct TFTEngine::Impl {
                             }
 
                             const bool selected_target_in_range =
-                                attacker.can_attack && selected_target != nullptr &&
+                                attacker_alive && attacker.can_attack && selected_target != nullptr &&
                                 range_valid &&
                                 static_cast<float>(selected_distance) <= attacker.attack_range;
                             if (selected_target_in_range) {
@@ -5922,9 +5924,10 @@ struct TFTEngine::Impl {
                                 {"selected_target", std::move(selected)},
                                 {"in_range_targets", std::move(in_range_targets)},
                                 {"status", !origin_valid || !range_valid ? "incomplete_origin_or_range" :
+                                    (!attacker_alive ? "attacker_not_alive" :
                                     (!attacker.can_attack ? "cannot_basic_attack" :
                                     (selected_target_in_range ? "selected_target_in_range" :
-                                    (selected_target == nullptr ? "no_alive_target" : "selected_target_out_of_range")))}
+                                    (selected_target == nullptr ? "no_alive_target" : "selected_target_out_of_range"))))}
                             });
                         }
                         result["threatened_target_slots"] = nlohmann::json::array();
