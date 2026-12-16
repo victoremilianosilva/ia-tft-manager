@@ -183,6 +183,16 @@ def assess_combat_start_threat(
     ):
         result["reason"] = "matchup_orientation_invalid"
         return result
+    sequence = combat_snapshot.get("combat_sequence")
+    round_number = combat_snapshot.get("round")
+    if (
+        type(sequence) is not int or sequence <= 0
+        or type(round_number) is not int or round_number <= 0
+        or type(combat_snapshot.get("decision_sequence")) is not int
+        or combat_snapshot.get("decision_sequence") <= 0
+    ):
+        result["reason"] = "combat_phase_sequence_incomplete"
+        return result
     identity_fields = ("match_id", "player_id", "opponent_id", "round",
                        "decision_sequence", "combat_sequence")
     if any(
@@ -194,17 +204,6 @@ def assess_combat_start_threat(
         return result
     if combat_snapshot.get("phase_source") != "TFTEngine::resolve_combats":
         result["reason"] = "combat_phase_source_unverified"
-        return result
-
-    sequence = combat_snapshot.get("combat_sequence")
-    round_number = combat_snapshot.get("round")
-    if (
-        type(sequence) is not int or sequence <= 0
-        or type(round_number) is not int or round_number <= 0
-        or type(combat_snapshot.get("decision_sequence")) is not int
-        or combat_snapshot.get("decision_sequence") <= 0
-    ):
-        result["reason"] = "combat_phase_sequence_incomplete"
         return result
     if matchup.get("threat_coverage_contract_id") != "tft.basic-attack-threat-coverage":
         result["reason"] = "unsupported_threat_coverage_contract"
