@@ -44,8 +44,16 @@ the integrated Markdown audit as match, divergence, or inconclusive.
 
 The audit also records whether a carry has an adjacent tank/fighter in a
 preceding row. Missing adjacency is a LOW-severity structural review signal,
-not a tactical error; the evidence includes the exact slots and explicitly
-marks enemy threat and range data unavailable.
+not a tactical error.
+
+Threat evidence is accepted only from `positioning_context` schema v1 when
+the context repeats the validated 4×7 geometry contract and exact native
+identity (match, player, round, strategic-context sequence, composition ID,
+and version). It must also provide a phase, complete threat-slot coverage,
+and a finite unit attack range. Missing, partial, stale, or mismatched
+evidence stays inconclusive. The current native snapshot does not yet publish
+this threat context, so the production audit will remain inconclusive for
+enemy-threat conclusions until a producer supplies it.
 
 The native proposal currently scores role fit, row, centrality, and frontline
 presence. The offline audit now consumes a versioned `positioning_context`
