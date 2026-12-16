@@ -63,6 +63,7 @@ public:
     const std::array<std::int32_t, kBoardSlots>& catalog_id_buffer() const noexcept { return catalog_id_buffer_; }
     const std::array<std::int32_t, kBoardSlots>& role_buffer() const noexcept { return role_buffer_; }
     const std::array<std::array<float, 5>, kBoardSlots>& stats_buffer() const noexcept { return stats_buffer_; }
+    const std::array<double, kBoardSlots>& attack_range_buffer() const noexcept { return attack_range_buffer_; }
     const std::vector<NativeSpatialRelation>& relations() const noexcept { return relations_; }
     const std::int32_t* empty_relations_data() const noexcept {
         return &empty_relations_sentinel_;
@@ -92,6 +93,7 @@ private:
             occupancy_buffer_[slot] = unit.occupied ? 1 : 0;
             catalog_id_buffer_[slot] = unit.champion_internal_id;
             role_buffer_[slot] = unit.occupied ? unit.role : -1;
+            attack_range_buffer_[slot] = unit.attack_range;
             stats_buffer_[slot] = {
                 static_cast<float>(unit.attack_damage),
                 static_cast<float>(unit.attack_speed),
@@ -165,6 +167,7 @@ private:
     std::array<std::int32_t, kBoardSlots> role_buffer_{};
     std::array<std::uint8_t, kBoardSlots> occupancy_buffer_{};
     std::array<std::array<float, 5>, kBoardSlots> stats_buffer_{};
+    std::array<double, kBoardSlots> attack_range_buffer_{};
     std::vector<NativeSpatialRelation> relations_;
     // Non-null, context-owned storage lets empty NumPy views retain this owner.
     std::int32_t empty_relations_sentinel_{0};

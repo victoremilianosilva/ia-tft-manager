@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.board_geometry import validate_geometry_contract
 
 
 
@@ -47,6 +48,21 @@ def _jsonable(value: Any):
         return value
     return str(value)
 
+
+
+def _attach_native_board_geometry(state: dict, audit_snapshot: dict) -> None:
+    """Preserve the root native board contract in per-player timeline snapshots."""
+    if not isinstance(state, dict) or not isinstance(audit_snapshot, dict):
+        return
+    geometry = {
+        key: audit_snapshot.get(key)
+        for key in (
+            "board_geometry_id", "board_geometry_version", "board_rows",
+            "board_columns", "board_position_formula",
+        )
+    }
+    if validate_geometry_contract(geometry):
+        state["native_state_snapshot"] = geometry
 
 
 def _reward_audit_for_player(payload: Any, player_id: int) -> dict | None:
@@ -1411,6 +1427,10 @@ class PlayerJsonLogWriter:
             is_round_end = round_resolved or finished
             before_state = self._player_snapshot(before_audit, before_public)
             after_state = self._player_snapshot(after_audit, after_public)
+            # The 4×7 geometry contract belongs to the root AuditSnapshot,
+            # not to an individual player row. Preserve it for offline audits.
+            _attach_native_board_geometry(before_state, audit_snapshot)
+            _attach_native_board_geometry(after_state, audit_snapshot)
             item_before = self._item_state(before_audit)
             item_after = self._item_state(after_audit)
             item_audit = {

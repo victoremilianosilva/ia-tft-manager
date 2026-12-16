@@ -222,6 +222,8 @@ struct AuditUnitSnapshot {
     std::int32_t role{3};
     double attack_damage{0.0};
     double attack_speed{0.0};
+    // Catalog-backed attack range retained for same-snapshot positioning audits.
+    double attack_range{0.0};
     double max_health{0.0};
     double armor{0.0};
     double magic_resist{0.0};
@@ -471,6 +473,12 @@ struct AuditPlayerSnapshot {
     std::int32_t losses{0};
     std::optional<std::int32_t> placement;
     std::optional<std::int32_t> opponent_id;
+    // Exact randomized matchup orientation captured at pairing time.
+    std::string matchup_id;
+    std::int32_t matchup_side{-1};
+    std::string board_transform_id{"unavailable"};
+    std::uint32_t matchup_round{0};
+    std::uint64_t matchup_sequence{0};
     std::int32_t gold{0};
     std::int32_t level{0};
     std::int32_t xp{0};
@@ -812,6 +820,12 @@ struct PlayerInfo {
 
     std::optional<std::int32_t> placement;
     std::optional<std::int32_t> opponent_id;
+    // Side 0 uses native columns; side 1 mirrors columns as CombatEngine does.
+    std::string matchup_id;
+    std::int32_t matchup_side{-1};
+    std::string board_transform_id{"unavailable"};
+    std::uint32_t matchup_round{0};
+    std::uint64_t matchup_sequence{0};
 
     float damage_taken{0.0f};
 

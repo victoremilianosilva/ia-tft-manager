@@ -227,6 +227,11 @@ py::dict player_info_to_dict(const tft::PlayerInfo& player) {
     result["opponent_id"] = player.opponent_id.has_value()
         ? py::cast(*player.opponent_id)
         : py::none();
+    result["matchup_id"] = player.matchup_id;
+    result["matchup_side"] = player.matchup_side;
+    result["board_transform_id"] = player.board_transform_id;
+    result["matchup_round"] = player.matchup_round;
+    result["matchup_sequence"] = player.matchup_sequence;
 
     result["damage_taken"] = player.damage_taken;
     result["board_quality_score"] = player.board_quality_score;
@@ -273,6 +278,7 @@ py::dict audit_player_snapshot_to_dict(
         d["role"] = unit.role;
         d["attack_damage"] = unit.attack_damage;
         d["attack_speed"] = unit.attack_speed;
+        d["attack_range"] = unit.attack_range;
         d["max_health"] = unit.max_health;
         d["armor"] = unit.armor;
         d["magic_resist"] = unit.magic_resist;
@@ -397,6 +403,11 @@ py::dict audit_player_snapshot_to_dict(
         else p["placement"] = py::none();
         if (player.opponent_id.has_value()) p["opponent_id"] = *player.opponent_id;
         else p["opponent_id"] = py::none();
+        p["matchup_id"] = player.matchup_id;
+        p["matchup_side"] = player.matchup_side;
+        p["board_transform_id"] = player.board_transform_id;
+        p["matchup_round"] = player.matchup_round;
+        p["matchup_sequence"] = player.matchup_sequence;
         p["gold"] = player.gold;
         p["level"] = player.level;
         p["xp"] = player.xp;
@@ -3611,6 +3622,12 @@ PYBIND11_MODULE(tft_engine, module) {
             py::array_t<float> result({28, 5},
                 {static_cast<py::ssize_t>(5 * sizeof(float)), static_cast<py::ssize_t>(sizeof(float))},
                 values.front().data(), py::cast(context));
+            result.attr("setflags")(false); return result;
+        })
+        .def("attack_range_buffer", [](std::shared_ptr<tft::NativeSpatialContext> context) {
+            const auto& values = context->attack_range_buffer();
+            py::array_t<double> result({28},
+                {static_cast<py::ssize_t>(sizeof(double))}, values.data(), py::cast(context));
             result.attr("setflags")(false); return result;
         })
         .def_property_readonly("unit_uuids", [](const tft::NativeSpatialContext& context) {

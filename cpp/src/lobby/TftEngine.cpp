@@ -5403,12 +5403,18 @@ struct TFTEngine::Impl {
     void resolve_combats(
         std::vector<std::string>& events,
         std::array<float, kPlayersPerLobby>& rewards,
-        std::array<float, kPlayersPerLobby>& combat_rewards
+        std::array<float, kPlayersPerLobby>& combat_rewards,
+        bool capture_combat_snapshot_evidence
     ) {
         std::vector<std::size_t> alive;
         alive.reserve(kPlayersPerLobby);
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
             player_envs[i].info.opponent_id.reset();
+            player_envs[i].info.matchup_id.clear();
+            player_envs[i].info.matchup_side = -1;
+            player_envs[i].info.board_transform_id = "unavailable";
+            player_envs[i].info.matchup_round = 0;
+            player_envs[i].info.matchup_sequence = 0;
             if (player_envs[i].info.alive) alive.push_back(i);
         }
         if (alive.size() < 2) {
@@ -5433,6 +5439,21 @@ struct TFTEngine::Impl {
             matchups.emplace_back(a, b);
             player_envs[a].info.opponent_id = static_cast<std::int32_t>(b);
             player_envs[b].info.opponent_id = static_cast<std::int32_t>(a);
+            const auto matchup_id = std::to_string(episode_id) + ":" +
+                std::to_string(round + 1) + ":" + std::to_string(decision_sequence) + ":" +
+                std::to_string(std::min(a, b)) + ":" + std::to_string(std::max(a, b));
+            auto& side_a = player_envs[a].info;
+            auto& side_b = player_envs[b].info;
+            side_a.matchup_id = matchup_id;
+            side_a.matchup_side = 0;
+            side_a.board_transform_id = "identity";
+            side_a.matchup_round = round + 1;
+            side_a.matchup_sequence = decision_sequence;
+            side_b.matchup_id = matchup_id;
+            side_b.matchup_side = 1;
+            side_b.board_transform_id = "mirror_columns";
+            side_b.matchup_round = round + 1;
+            side_b.matchup_sequence = decision_sequence;
             previous_matchups.insert(matchup_key(a, b));
         }
 
@@ -5509,6 +5530,9 @@ struct TFTEngine::Impl {
 
         for (const auto& [a, b] : matchups) {
             current_simulation_artifact_id.clear();
+            const auto matchup_combat_sequence = combat_sequence + 1;
+            player_envs[a].info.matchup_sequence = matchup_combat_sequence;
+            player_envs[b].info.matchup_sequence = matchup_combat_sequence;
             if (!player_envs[a].info.alive || !player_envs[b].info.alive) continue;
             CombatInput input{};
             std::string combat_coverage_status{"unavailable_not_measured"};
@@ -5715,6 +5739,10 @@ struct TFTEngine::Impl {
                                 {"star", unit.star},
                                 {"role", static_cast<int>(unit.role)},
                                 {"source_board_position", unit.source_board_position},
+                                {"source_board_row", unit.source_board_position >= 0 ? unit.source_board_position / 7 : -1},
+                                {"source_board_column", unit.source_board_position >= 0 ? unit.source_board_position % 7 : -1},
+                                {"combat_x", unit.position.x},
+                                {"combat_y", unit.position.y},
                                 {"position", {{"x", unit.position.x}, {"y", unit.position.y}}},
                                 {"stats", {
                                     {"hp", unit.hp}, {"max_hp", unit.max_hp},
@@ -5798,14 +5826,161 @@ struct TFTEngine::Impl {
                     const auto coverage_result =
                         combat_evidence::CombatCoverageValidator{}.validate(coverage);
                     combat_coverage_status = coverage_result.status;
-                    if (combat_replay_enabled) {
+
+                    // Publish exact start-of-combat basic-attack threat coverage
+                    // using the same Manhattan metric, nearest-target selection,
+                    // and attack-range comparison as CombatEngine::simulate.
+                    const auto build_basic_attack_threats = [](
+                        const CombatTeam& attackers,
+                        const CombatTeam& defenders,
+                        std::int32_t attacker_side,
+                        const std::string& attacker_transform) {
+                        nlohmann::json result = {
+                            {"attacker_side", attacker_side},
+                            {"attacker_transform_id", attacker_transform},
+                            {"distance_metric", "manhattan"},
+                            {"range_comparison", "distance <= attack_range"},
+                            {"target_selection", "nearest_alive_enemy_then_lowest_engine_unit_id"},
+                            {"threats", nlohmann::json::array()},
+                            {"threatened_target_slots", nlohmann::json::array()},
+                            {"complete", true}
+                        };
+                        std::set<std::int32_t> threatened_slots;
+                        for (const auto& attacker : attackers.units) {
+                            const bool attacker_alive = attacker.alive && attacker.hp > 0.0f;
+                            const bool origin_valid =
+                                !attacker.source_unit_uuid.empty() &&
+                                attacker.source_board_position >= 0 &&
+                                attacker.source_board_position < static_cast<std::int32_t>(kBoardSlots) &&
+                                attacker.position.x >= 0 && attacker.position.x < 7 &&
+                                attacker.position.y >= 0 && attacker.position.y < 4;
+                            const bool range_valid = std::isfinite(attacker.attack_range) &&
+                                attacker.attack_range >= 0.0f;
+                            if (!origin_valid || !range_valid) result["complete"] = false;
+
+                            const CombatUnit* selected_target = nullptr;
+                            int selected_distance = std::numeric_limits<int>::max();
+                            nlohmann::json in_range_targets = nlohmann::json::array();
+                            for (const auto& target : defenders.units) {
+                                if (!target.alive || target.hp <= 0.0f) continue;
+                                const int distance =
+                                    std::abs(attacker.position.x - target.position.x) +
+                                    std::abs(attacker.position.y - target.position.y);
+                                if (selected_target == nullptr || distance < selected_distance ||
+                                    (distance == selected_distance && target.id < selected_target->id)) {
+                                    selected_target = &target;
+                                    selected_distance = distance;
+                                }
+                                const bool target_position_valid =
+                                    target.source_board_position >= 0 &&
+                                    target.source_board_position < static_cast<std::int32_t>(kBoardSlots) &&
+                                    target.position.x >= 0 && target.position.x < 7 &&
+                                    target.position.y >= 0 && target.position.y < 4;
+                                if (!target_position_valid) result["complete"] = false;
+                                if (attacker_alive && attacker.can_attack && range_valid && target_position_valid &&
+                                    static_cast<float>(distance) <= attacker.attack_range) {
+                                    in_range_targets.push_back({
+                                        {"engine_unit_id", target.id},
+                                        {"unit_uuid", target.source_unit_uuid},
+                                        {"source_board_slot", target.source_board_position},
+                                        {"combat_x", target.position.x},
+                                        {"combat_y", target.position.y},
+                                        {"distance", distance},
+                                        {"attack_range", attacker.attack_range}
+                                    });
+                                }
+                            }
+
+                            const bool selected_target_in_range =
+                                attacker_alive && attacker.can_attack && selected_target != nullptr &&
+                                range_valid &&
+                                static_cast<float>(selected_distance) <= attacker.attack_range;
+                            if (selected_target_in_range) {
+                                threatened_slots.insert(selected_target->source_board_position);
+                            }
+                            nlohmann::json selected = nullptr;
+                            if (selected_target != nullptr) {
+                                selected = {
+                                    {"engine_unit_id", selected_target->id},
+                                    {"unit_uuid", selected_target->source_unit_uuid},
+                                    {"source_board_slot", selected_target->source_board_position},
+                                    {"combat_x", selected_target->position.x},
+                                    {"combat_y", selected_target->position.y},
+                                    {"distance", selected_distance},
+                                    {"in_attack_range", selected_target_in_range}
+                                };
+                            }
+                            result["threats"].push_back({
+                                {"origin", {
+                                    {"engine_unit_id", attacker.id},
+                                    {"unit_uuid", attacker.source_unit_uuid},
+                                    {"source_board_slot", attacker.source_board_position},
+                                    {"combat_x", attacker.position.x},
+                                    {"combat_y", attacker.position.y},
+                                    {"side", attacker_side},
+                                    {"transform_id", attacker_transform}
+                                }},
+                                {"attack_range", range_valid ? nlohmann::json(attacker.attack_range) : nlohmann::json(nullptr)},
+                                {"can_attack", attacker.can_attack},
+                                {"selected_target", std::move(selected)},
+                                {"in_range_targets", std::move(in_range_targets)},
+                                {"status", !origin_valid || !range_valid ? "incomplete_origin_or_range" :
+                                    (!attacker_alive ? "attacker_not_alive" :
+                                    (!attacker.can_attack ? "cannot_basic_attack" :
+                                    (selected_target_in_range ? "selected_target_in_range" :
+                                    (selected_target == nullptr ? "no_alive_target" : "selected_target_out_of_range"))))}
+                            });
+                        }
+                        result["threatened_target_slots"] = nlohmann::json::array();
+                        for (const auto slot : threatened_slots)
+                            result["threatened_target_slots"].push_back(slot);
+                        if (attackers.units.empty() || defenders.units.empty())
+                            result["complete"] = false;
+                        return result;
+                    };
+                    const auto player_threat_coverage = build_basic_attack_threats(
+                        input.player_b, input.player_a, 1, "mirror_columns");
+                    const auto opponent_threat_coverage = build_basic_attack_threats(
+                        input.player_a, input.player_b, 0, "identity");
+                    const bool threat_coverage_complete =
+                        snapshot_valid && player_threat_coverage["complete"].get<bool>() &&
+                        opponent_threat_coverage["complete"].get<bool>();
+                    if (capture_combat_snapshot_evidence) {
                     const nlohmann::json combat_snapshot_event{
                         {"contract_id", "tft.combat-snapshot.v2"},
                         {"match_id", snapshot.match_id},
                         {"player_id", snapshot.player_id},
                         {"opponent_id", snapshot.opponent_id},
                         {"round", snapshot.round},
+                        {"phase", "combat"},
+                        {"phase_source", "TFTEngine::resolve_combats"},
                         {"decision_sequence", snapshot.engine_decision_sequence},
+                        {"combat_sequence", matchup_combat_sequence},
+                        {"matchup", {
+                            {"contract_id", "tft.matchup-board-orientation"},
+                            {"contract_version", 1},
+                            {"matchup_id", player_envs[a].info.matchup_id},
+                            {"match_id", snapshot.match_id},
+                            {"player_id", snapshot.player_id},
+                            {"opponent_id", snapshot.opponent_id},
+                            {"round", snapshot.round},
+                            {"decision_sequence", snapshot.engine_decision_sequence},
+                            {"combat_sequence", matchup_combat_sequence},
+                            {"player_side", player_envs[a].info.matchup_side},
+                            {"opponent_side", player_envs[b].info.matchup_side},
+                            {"player_transform_id", player_envs[a].info.board_transform_id},
+                            {"opponent_transform_id", player_envs[b].info.board_transform_id},
+                            {"orientation_source", "native_random_matchmaking_and_append_combat_team"},
+                            {"transform_formula", "x=6-x; y=y for mirrored opponent"},
+                            {"threat_coverage_status", threat_coverage_complete ? "complete_basic_attack_start_state" : "incomplete"},
+                            {"threat_coverage_complete", threat_coverage_complete},
+                            {"threat_coverage_contract_id", "tft.basic-attack-threat-coverage"},
+                            {"threat_coverage_contract_version", 1},
+                            {"threat_coverage_scope", "combat_start_basic_attacks_only"},
+                            {"distance_metric", "manhattan"},
+                            {"player_threat_coverage", player_threat_coverage},
+                            {"opponent_threat_coverage", opponent_threat_coverage}
+                        }},
                         {"player_decision_sequence", player_decision_sequences[a]},
                         {"strategic_context_sequence", snapshot.sequence},
                         {"opponent_decision_sequence", player_decision_sequences[b]},
@@ -5872,6 +6047,29 @@ struct TFTEngine::Impl {
                     };
                     events.emplace_back(
                         "COMBAT_SNAPSHOT_V2:" + combat_snapshot_event.dump());
+                    auto reverse_combat_snapshot_event = combat_snapshot_event;
+                    std::swap(reverse_combat_snapshot_event["player_id"],
+                              reverse_combat_snapshot_event["opponent_id"]);
+                    std::swap(reverse_combat_snapshot_event["player_units"],
+                              reverse_combat_snapshot_event["opponent_units"]);
+                    std::swap(reverse_combat_snapshot_event["player_unit_uuids"],
+                              reverse_combat_snapshot_event["opponent_unit_uuids"]);
+                    std::swap(reverse_combat_snapshot_event["player_roster_complete"],
+                              reverse_combat_snapshot_event["opponent_roster_complete"]);
+                    std::swap(reverse_combat_snapshot_event["player_decision_sequence"],
+                              reverse_combat_snapshot_event["opponent_decision_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["strategic_context_sequence"],
+                              reverse_combat_snapshot_event["opponent_strategic_context_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["player_hp_before"],
+                              reverse_combat_snapshot_event["opponent_hp_before"]);
+                    auto& reverse_matchup = reverse_combat_snapshot_event["matchup"];
+                    std::swap(reverse_matchup["player_id"], reverse_matchup["opponent_id"]);
+                    std::swap(reverse_matchup["player_side"], reverse_matchup["opponent_side"]);
+                    std::swap(reverse_matchup["player_transform_id"], reverse_matchup["opponent_transform_id"]);
+                    std::swap(reverse_matchup["player_threat_coverage"],
+                              reverse_matchup["opponent_threat_coverage"]);
+                    events.emplace_back(
+                        "COMBAT_SNAPSHOT_V2:" + reverse_combat_snapshot_event.dump());
                     }
                 }
                 const auto combat = combat_engine.simulate(input);
@@ -8231,7 +8429,8 @@ StepResult TFTEngine::step(
         const auto rewards_before_combat = round_rewards;
         const auto current_round_number = step_round_number;
         if (is_pvp_round(current_round_number)) {
-            impl_->resolve_combats(round_events, round_rewards, combat_rewards);
+            impl_->resolve_combats(
+            round_events, round_rewards, combat_rewards, capture_audit_snapshot);
         } else {
             for (auto& player_env : impl_->player_envs) {
                 player_env.info.opponent_id.reset();
@@ -8825,6 +9024,8 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
                 ? combat.attack_damage : stats.attack_damage;
             result.attack_speed = combat.attack_speed > 0.0
                 ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
             result.max_health = combat.max_hp > 0.0
                 ? combat.max_hp : stats.max_hp;
             result.armor = stats.armor;
@@ -9357,6 +9558,8 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
                 ? combat.attack_damage : stats.attack_damage;
             result.attack_speed = combat.attack_speed > 0.0
                 ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
             result.max_health = combat.max_hp > 0.0
                 ? combat.max_hp : stats.max_hp;
             result.armor = stats.armor;
@@ -9391,6 +9594,11 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
         target.placement = source.info.placement;
         if (semantic_target) semantic_target->placement = source.info.placement;
         target.opponent_id = source.info.opponent_id;
+        target.matchup_id = source.info.matchup_id;
+        target.matchup_side = source.info.matchup_side;
+        target.board_transform_id = source.info.board_transform_id;
+        target.matchup_round = source.info.matchup_round;
+        target.matchup_sequence = source.info.matchup_sequence;
         if (semantic_target) semantic_target->opponent_id = source.info.opponent_id;
         target.gold = source.economy.gold;
         if (semantic_target) semantic_target->gold = source.economy.gold;

@@ -8,6 +8,21 @@ from viewer.integrated_audit import (
 )
 
 
+def test_action_evaluator_report_includes_combat_threat_assessments():
+    report = format_action_evaluator_decision_audit({
+        "records": [
+            {"combat_start_threat_assessment": {"status": "threatened", "reason": "slot_in_complete_combat_start_threat_map"}},
+            {"combat_start_threat_assessment": {"status": "clear", "reason": "slot_absent_from_complete_combat_start_threat_map"}},
+            {"combat_start_threat_assessment": {"status": "inconclusive", "reason": "combat_snapshot_not_available_for_player"}},
+        ],
+    })
+    assert "Evidência tática de combate" in report
+    assert "Ameaçadas: 1" in report
+    assert "Livres na cobertura observada: 1" in report
+    assert "Inconclusivas: 1" in report
+    assert "Ameaça no destino" in report
+
+
 def _decision(action="BUY", player="Jogador 1", round_number=3, timestamp="2026-11-11T12:00:00+00:00"):
     return {
         "player": player, "round": round_number, "step": 20, "sequence_id": 7,

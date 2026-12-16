@@ -1613,7 +1613,9 @@ def _audit_role(unit: dict) -> str:
         normalized = re.sub(r"[^a-z0-9]+", "", str(value).casefold())
         if any(token in normalized for token in ("tank", "tanker", "frontline", "guardian")):
             return "tank"
-        if any(token in normalized for token in ("carry", "marksman", "mage", "assassin", "backline", "damage")):
+        if "assassin" in normalized:
+            return "assassin"
+        if any(token in normalized for token in ("carry", "marksman", "mage", "backline", "damage")):
             return "carry"
         if any(token in normalized for token in ("fighter", "bruiser", "warrior", "melee")):
             return "fighter"
@@ -1626,20 +1628,35 @@ def _audit_role(unit: dict) -> str:
 
 
 def _audit_row(slot: int, unit: dict, state: dict) -> int | None:
+    from viewer.board_geometry import slot_to_coordinates
+
     for key in ("row", "board_row", "y", "_audit_row"):
         value = unit.get(key)
-        if isinstance(value, int):
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 4:
             return value
     board = state.get("board")
-    if isinstance(board, list) and len(board) >= 28 and all(not isinstance(x, list) for x in board):
-        return slot // 7
+    if isinstance(board, list) and len(board) == 28 and all(not isinstance(x, list) for x in board):
+        try:
+            return slot_to_coordinates(slot)[0]
+        except ValueError:
+            return None
     return None
 
 
 def audit_positioning_and_composition(entries: list[dict], player: str, report: dict) -> None:
     """Flag role/row mismatches and core units absent across consecutive snapshots."""
+    from viewer.board_geometry import frontline_rows_from_state
+    from viewer.positioning_context import assess_positioning_context
+
     emitted_positions = set()
     missing_counts: Counter = Counter()
+    positioning_metrics = report.setdefault("positioning_audit_metrics", {}).setdefault(
+        player, {"snapshots_with_board": 0, "orientation_verified_snapshots": 0,
+                 "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0,
+                 "carry_protection_review_alerts": 0,
+                 "tactical_threatened_units": 0, "tactical_clear_units": 0,
+                 "tactical_inconclusive_units": 0}
+    )
     missing_reported = set()
     for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished", "match_started"):
@@ -1654,30 +1671,113 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
             row = _audit_row(slot, unit, state)
             if row is not None:
                 board_rows.append((slot, unit, row, _audit_role(unit)))
+        frontline_rows = frontline_rows_from_state(state)
+        if board_rows:
+            positioning_metrics["snapshots_with_board"] += 1
+            if frontline_rows is None:
+                positioning_metrics["orientation_inconclusive_snapshots"] += 1
+            else:
+                positioning_metrics["orientation_verified_snapshots"] += 1
+        tactical_by_slot = {}
         for slot, unit, row, role in board_rows:
+            tactical = assess_positioning_context(unit, slot, state)
+            tactical_by_slot[slot] = tactical
+            metric_key = {
+                "threatened": "tactical_threatened_units",
+                "clear": "tactical_clear_units",
+            }.get(tactical.get("status"), "tactical_inconclusive_units")
+            positioning_metrics[metric_key] += 1
+            if frontline_rows is None:
+                continue
             ident = str(unit.get("uuid") or unit_name(unit))
-            if row <= 1 and role == "carry":
+            if row in frontline_rows and role == "carry":
                 key = (ident, "carry_front")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "CARRY_IN_FRONTLINE", player, get_round(entry), entry.get("step"),
-                              f"Carry '{unit_name(unit)}' está nas fileiras 0-1; verificar se está exposto sem necessidade.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "CARRY_IN_FRONTLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Carry '{unit_name(unit)}' ocupa uma linha frontal; revisar ameaças e proteção antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-            elif row >= 2 and role in ("tank", "tank_trait"):
+            elif row not in frontline_rows and role in ("tank", "tank_trait"):
                 key = (ident, "tank_back")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "TANK_IN_BACKLINE", player, get_round(entry), entry.get("step"),
-                              f"Tanque '{unit_name(unit)}' está nas fileiras 2+; verificar posicionamento.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "TANK_IN_BACKLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Tanque '{unit_name(unit)}' ocupa uma linha não frontal; revisar alcance e ameaças antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-        if board_rows and any(role == "carry" for _, _, _, role in board_rows):
-            if not any(row <= 1 and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
+        if frontline_rows is not None:
+            for slot, unit, row, role in board_rows:
+                if role != "carry" or row in frontline_rows:
+                    continue
+                column = slot % 7
+                adjacent_protectors = [
+                    {"unit": unit_name(other), "slot": other_slot,
+                     "row": other_row, "column": other_slot % 7, "role": other_role}
+                    for other_slot, other, other_row, other_role in board_rows
+                    if other_slot != slot
+                    and other_role in ("tank", "tank_trait", "fighter")
+                    and other_row < row
+                    and row - other_row <= 1
+                    and abs((other_slot % 7) - column) <= 1
+                ]
+                if adjacent_protectors:
+                    continue
+                ident = str(unit.get("uuid") or unit_name(unit))
+                key = (ident, "carry_without_adjacent_frontline")
+                if key in emitted_positions:
+                    continue
+                add_issue(
+                    report, "LOW", "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW",
+                    player, get_round(entry), entry.get("step"),
+                    f"Carry '{unit_name(unit)}' não tem tank/fighter adjacente em uma linha à frente; revisar alcance e ameaças antes de concluir que está exposto.",
+                    {
+                        "classification": "structural_review_only",
+                        "placement_verdict": "inconclusive",
+                        "unit": unit_name(unit), "row": row, "column": column,
+                        "slot": slot, "role": role,
+                        "adjacent_frontline_protectors": adjacent_protectors,
+                        "range_evidence": (
+                            "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                            else "unavailable_in_snapshot"
+                        ),
+                        "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                        "tactical_assessment": tactical_by_slot.get(slot),
+                    },
+                )
+                positioning_metrics["structural_review_alerts"] += 1
+                positioning_metrics["carry_protection_review_alerts"] += 1
+                emitted_positions.add(key)
+        if frontline_rows is not None and board_rows and any(role == "carry" for _, _, _, role in board_rows):
+            if not any(row in frontline_rows and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
                 key = (get_round(entry), "no_frontline")
                 if key not in emitted_positions:
-                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION", player, get_round(entry), entry.get("step"),
-                              "Há carry(s) no tabuleiro, mas não foi identificado tank/fighter nas fileiras da frontline.",
-                              {"board_roles": [{"unit": unit_name(u), "row": row, "role": role}
-                                               for _, u, row, role in board_rows]})
+                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION_REVIEW", player, get_round(entry), entry.get("step"),
+                              "Não foi identificado tank/fighter na frontline validada; revisar ameaças, alcance e composição antes de concluir que falta proteção.",
+                              {"classification": "structural_review_only",
+                               "frontline_rows": list(frontline_rows),
+                               "board_roles": [{"unit": unit_name(u), "row": row, "slot": slot, "role": role}
+                                               for slot, u, row, role in board_rows],
+                               "tactical_conclusion": "inconclusive",
+                               "range_evidence": "unavailable_in_snapshot",
+                               "enemy_threat_evidence": "unavailable_in_snapshot"})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         core = state.get("core_units") or state.get("comp_units") or state.get("core_champions") or []
         if isinstance(core, list):
@@ -2510,6 +2610,30 @@ def markdown_report(report: dict) -> str:
             "Os achados TEXT_POSITION_WARNING consideram o trecho ativo delimitado pelas ações registradas no SQLite. Avisos posteriores continuam contabilizados como evidência textual, mas não são tratados como decisões da política.",
             "",
         ]
+    positioning_by_player = report.get("positioning_audit_metrics") or {}
+    if positioning_by_player:
+        lines += [
+            "### Geometria e proteção de posicionamento",
+            "",
+            "| Jogador | Snapshots | Orientação validada | Orientação inconclusiva | Revisões estruturais | Proteção de carry | Ameaçados | Sem ameaça no mapa | Ameaça inconclusiva |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for player, metrics in sorted(positioning_by_player.items()):
+            lines.append(
+                f"| {player} | {metrics.get('snapshots_with_board', 0)} | "
+                f"{metrics.get('orientation_verified_snapshots', 0)} | "
+                f"{metrics.get('orientation_inconclusive_snapshots', 0)} | "
+                f"{metrics.get('structural_review_alerts', 0)} | "
+                f"{metrics.get('carry_protection_review_alerts', 0)} | "
+                f"{metrics.get('tactical_threatened_units', 0)} | "
+                f"{metrics.get('tactical_clear_units', 0)} | "
+                f"{metrics.get('tactical_inconclusive_units', 0)} |"
+            )
+        lines += [
+            "",
+            "As revisões de carry usam apenas vizinhança local de unidades aliadas. Sem alcance e ameaças inimigas no snapshot, a conclusão tática permanece inconclusiva.",
+            "",
+        ]
     metadata = report.get("session_metadata") or {}
     if metadata:
         lines += [
@@ -2942,7 +3066,8 @@ def markdown_report(report: dict) -> str:
               "- Os registros estruturados são a fonte primária para estado de decisão, máscaras, política e recompensas; registros textuais legados são usados apenas quando faltam dados estruturados.",
               "- A auditoria não pode decidir se uma compra era ótima sem comparar loja, ouro, limite do banco, máscaras e avaliação de composição no mesmo estado.",
               "- Uma fusão só pode ser confirmada com segurança se o log registrar cópias elegíveis antes/depois e o evento de merge; contar cópias é apenas um indício.",
-              "- Alertas de posicionamento dependem de role/row nos dados; em tabuleiro achatado assume-se grade 4x7 com rows 0-1 na frontline, convenção a validar no Viewer.",
+              "- A geometria nativa 4x7 row-major, combinada às regras de PositioningEngine, BoardEvaluation e NativeSpatialContext, estabelece as linhas 0-1 como frontline; o Viewer só aplica essa convenção após validar o contrato geométrico do snapshot.",
+              "- Alertas role/linha com orientação comprovada são revisões estruturais de baixa severidade, não erros táticos: alcance, ameaças e proteção contextual ainda precisam de evidência.",
               "- Alertas de unidade core ausente exigem três snapshots consecutivos; podem indicar estratégia em transição, então revise o contexto antes de concluir que é bug.", ""]
     return "\n".join(lines)
 
@@ -3546,6 +3671,24 @@ def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | 
     return metrics, "\n".join(lines)
 
 
+def _accumulate_positioning_comparison(policy_output: dict, statuses: Counter, reasons: Counter) -> None:
+    """Summarize the Viewer-only PPO versus native positioning proposal comparison."""
+    if not isinstance(policy_output, dict):
+        statuses["invalid_policy_output"] += 1
+        return
+    comparison = policy_output.get("positioning_policy_comparison")
+    if not isinstance(comparison, dict):
+        statuses["not_recorded"] += 1
+        return
+    status = comparison.get("status")
+    statuses[
+        status if isinstance(status, str) and status in {"match", "divergence", "inconclusive"}
+        else "unknown"
+    ] += 1
+    reason = comparison.get("reason")
+    reasons[reason if isinstance(reason, str) and reason else "reason_unavailable"] += 1
+
+
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
     sqlite_path = session_root / "viewer_session.sqlite3"
@@ -3582,6 +3725,8 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     policy_logit_heads = Counter()
     viewer_only_context_count = 0
     missing_input_fields = Counter()
+    positioning_comparison_statuses = Counter()
+    positioning_comparison_reasons = Counter()
     total = 0
     for record in records:
         total += 1
@@ -3618,6 +3763,9 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             record.get("viewer_only_context_not_passed_to_policy") is not None
         )
         policy_output = record.get("policy_output") or {}
+        _accumulate_positioning_comparison(
+            policy_output, positioning_comparison_statuses, positioning_comparison_reasons
+        )
         for distribution in policy_output.get("distributions", []) if isinstance(policy_output.get("distributions"), list) else []:
             if isinstance(distribution, dict) and distribution.get("logits") is not None:
                 policy_logit_heads[str(distribution.get("head") or "unknown")] += 1
@@ -3648,6 +3796,8 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         "future_projection_status_counts": dict(future_projection_status),
         "viewer_only_context_record_count": viewer_only_context_count,
         "policy_logit_head_counts": dict(policy_logit_heads),
+        "positioning_comparison_status_counts": dict(positioning_comparison_statuses),
+        "positioning_comparison_reason_counts": dict(positioning_comparison_reasons),
         "missing_policy_input_fields": dict(missing_input_fields),
         "player_sequence_gap_count": gap_count,
         "player_sequence_duplicate_count": sum(
@@ -3676,6 +3826,29 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
+        "",
+        "### PPO × proposta nativa de posicionamento",
+        "",
+        (
+            "- Comparações: "
+            + ", ".join(
+                f"{status}={count}"
+                for status, count in sorted(positioning_comparison_statuses.items())
+            )
+            + "."
+            if positioning_comparison_statuses else
+            "- Nenhuma comparação de posicionamento foi registrada."
+        ),
+        (
+            "- Motivos: "
+            + ", ".join(
+                f"{reason}={count}"
+                for reason, count in sorted(positioning_comparison_reasons.items())
+            )
+            + "."
+            if positioning_comparison_reasons else
+            "- Motivos indisponíveis."
+        ),
         "",
         "| Jogador | Decisões | Lacunas | Duplicadas | Fora de ordem | Dimensões da observação | Hashes semânticos |",
         "|---|---:|---:|---:|---:|---|---:|",
