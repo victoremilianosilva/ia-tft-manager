@@ -90,6 +90,14 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
         "phase": "combat",
         "phase_source": "TFTEngine::resolve_combats",
         "decision_sequence": 31,
+        "player_units": [{
+            "unit_uuid": "ally-uuid", "source_board_position": 17,
+            "combat_x": 3, "combat_y": 2,
+        }],
+        "opponent_units": [{
+            "unit_uuid": "enemy-uuid", "source_board_position": 3,
+            "combat_x": 3, "combat_y": 0,
+        }],
         "combat_sequence": 12,
         "matchup": {
             "contract_id": "tft.matchup-board-orientation",
