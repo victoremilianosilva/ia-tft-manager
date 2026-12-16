@@ -5,7 +5,10 @@ from collections.abc import Mapping
 from math import isfinite
 from typing import Any
 
-from viewer.board_geometry import BOARD_SLOTS
+from viewer.board_geometry import (
+    BOARD_COLUMNS, BOARD_GEOMETRY_ID, BOARD_GEOMETRY_VERSION,
+    BOARD_POSITION_FORMULA, BOARD_ROWS, BOARD_SLOTS, validate_geometry_contract,
+)
 
 
 def assess_positioning_context(
@@ -30,12 +33,52 @@ def assess_positioning_context(
         result["reason"] = "invalid_unit_or_state"
         return result
 
+    native_snapshot = state.get("native_state_snapshot")
+    native_snapshot = native_snapshot if isinstance(native_snapshot, Mapping) else state
+    if not validate_geometry_contract(native_snapshot):
+        result["reason"] = "native_board_geometry_unverified"
+        return result
+
     context = state.get("positioning_context")
     if not isinstance(context, Mapping):
         return result
     if type(context.get("schema_version")) is not int or context.get("schema_version") != 1:
         result["reason"] = "unsupported_positioning_context_schema"
         return result
+    context_geometry = (
+        context.get("board_geometry_id") == BOARD_GEOMETRY_ID
+        and type(context.get("board_geometry_version")) is int
+        and context.get("board_geometry_version") == BOARD_GEOMETRY_VERSION
+        and type(context.get("board_rows")) is int
+        and context.get("board_rows") == BOARD_ROWS
+        and type(context.get("board_columns")) is int
+        and context.get("board_columns") == BOARD_COLUMNS
+        and context.get("board_position_formula") == BOARD_POSITION_FORMULA
+    )
+    if not context_geometry:
+        result["reason"] = "positioning_context_geometry_mismatch"
+        return result
+
+    native_strategic = state.get("strategic_state")
+    identity = context.get("identity")
+    if not isinstance(native_strategic, Mapping) or not isinstance(identity, Mapping):
+        result["reason"] = "positioning_snapshot_identity_incomplete"
+        return result
+    expected_identity = {
+        "match_id": state.get("engine_match_id", state.get("episode_id")),
+        "player_id": state.get("player_id"),
+        "round": state.get("round"),
+        "sequence": native_strategic.get("strategic_context_sequence"),
+        "composition_id": native_strategic.get("active_composition_id"),
+        "composition_version": native_strategic.get("active_composition_version"),
+    }
+    if any(value is None for value in expected_identity.values()):
+        result["reason"] = "positioning_snapshot_identity_incomplete"
+        return result
+    if any(identity.get(key) != value for key, value in expected_identity.items()):
+        result["reason"] = "positioning_snapshot_identity_mismatch"
+        return result
+
     phase = context.get("phase")
     if not isinstance(phase, str) or not phase.strip():
         result["reason"] = "positioning_phase_unavailable"
