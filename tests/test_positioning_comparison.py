@@ -35,6 +35,12 @@ def _shadow(**identity_overrides):
                 "unit": {"champion_id": 42},
                 "source": {"zone": "bench", "slot": 2, "unit_uuid": "unit-42"},
                 "target": {"zone": "board", "slot": 10},
+                "positioning_evidence": {
+                    "classification": "structural_positioning_only",
+                    "enemy_threat_map": "unavailable",
+                    "attack_range": "unavailable",
+                    "phase_context": "unavailable",
+                },
             }
         }
     }
@@ -46,6 +52,7 @@ def test_same_snapshot_bench_move_matches_proposal():
     assert result["status"] == "match"
     assert result["policy_action_is_not_ground_truth"] is True
     assert result["recommendation_passed_to_policy"] is False
+    assert result["evaluator_proposal"]["positioning_evidence"]["enemy_threat_map"] == "unavailable"
 
 
 def test_same_snapshot_board_move_compares_source_and_target_slots():
