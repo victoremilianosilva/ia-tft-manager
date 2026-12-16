@@ -5409,6 +5409,11 @@ struct TFTEngine::Impl {
         alive.reserve(kPlayersPerLobby);
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
             player_envs[i].info.opponent_id.reset();
+            player_envs[i].info.matchup_id.clear();
+            player_envs[i].info.matchup_side = -1;
+            player_envs[i].info.board_transform_id = "unavailable";
+            player_envs[i].info.matchup_round = 0;
+            player_envs[i].info.matchup_sequence = 0;
             if (player_envs[i].info.alive) alive.push_back(i);
         }
         if (alive.size() < 2) {
@@ -5433,6 +5438,21 @@ struct TFTEngine::Impl {
             matchups.emplace_back(a, b);
             player_envs[a].info.opponent_id = static_cast<std::int32_t>(b);
             player_envs[b].info.opponent_id = static_cast<std::int32_t>(a);
+            const auto matchup_id = std::to_string(episode_id) + ":" +
+                std::to_string(round + 1) + ":" + std::to_string(decision_sequence) + ":" +
+                std::to_string(std::min(a, b)) + ":" + std::to_string(std::max(a, b));
+            auto& side_a = player_envs[a].info;
+            auto& side_b = player_envs[b].info;
+            side_a.matchup_id = matchup_id;
+            side_a.matchup_side = 0;
+            side_a.board_transform_id = "identity";
+            side_a.matchup_round = round + 1;
+            side_a.matchup_sequence = decision_sequence;
+            side_b.matchup_id = matchup_id;
+            side_b.matchup_side = 1;
+            side_b.board_transform_id = "mirror_columns";
+            side_b.matchup_round = round + 1;
+            side_b.matchup_sequence = decision_sequence;
             previous_matchups.insert(matchup_key(a, b));
         }
 
@@ -9395,6 +9415,11 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
         target.placement = source.info.placement;
         if (semantic_target) semantic_target->placement = source.info.placement;
         target.opponent_id = source.info.opponent_id;
+        target.matchup_id = source.info.matchup_id;
+        target.matchup_side = source.info.matchup_side;
+        target.board_transform_id = source.info.board_transform_id;
+        target.matchup_round = source.info.matchup_round;
+        target.matchup_sequence = source.info.matchup_sequence;
         if (semantic_target) semantic_target->opponent_id = source.info.opponent_id;
         target.gold = source.economy.gold;
         if (semantic_target) semantic_target->gold = source.economy.gold;
