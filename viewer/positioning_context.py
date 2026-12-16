@@ -33,7 +33,7 @@ def assess_positioning_context(
     context = state.get("positioning_context")
     if not isinstance(context, Mapping):
         return result
-    if context.get("schema_version") != 1:
+    if type(context.get("schema_version")) is not int or context.get("schema_version") != 1:
         result["reason"] = "unsupported_positioning_context_schema"
         return result
     phase = context.get("phase")
