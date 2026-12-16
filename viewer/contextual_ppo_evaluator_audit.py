@@ -160,6 +160,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     by_strategy: dict[str, Counter] = defaultdict(Counter)
     by_phase: dict[str, Counter] = defaultdict(Counter)
     legal_set_relations: Counter[str] = Counter()
+    positioning_comparison_counts: Counter[str] = Counter()
     examples = []
     for record in evaluator_audit.get("records", ()) or ():
         if not isinstance(record, dict):
@@ -201,6 +202,41 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
             _legal_action_set_relation(record) if aligned else "state_not_aligned"
         )
         legal_set_relations[legal_set_relation] += 1
+        positioning = record.get("positioning_policy_comparison")
+        positioning_status = "inconclusive"
+        positioning_reason = "positioning_comparison_missing"
+        if isinstance(positioning, dict):
+            positioning_identity = positioning.get("identity")
+            diagnostic_identity = record.get("diagnostic_identity")
+            positioning_identity_aligned = (
+                isinstance(positioning_identity, dict)
+                and isinstance(diagnostic_identity, dict)
+                and all(
+                    positioning_identity.get(left) == diagnostic_identity.get(right)
+                    for left, right in (
+                        ("match_id", "engine_match_id"),
+                        ("player_id", "player_id"),
+                        ("round", "round"),
+                        ("sequence", "sequence"),
+                        ("composition_id", "composition_id"),
+                        ("composition_version", "composition_version"),
+                    )
+                )
+            )
+            if not aligned or record.get("action_match_status") != "matched":
+                positioning_reason = "ppo_action_or_evaluator_not_exactly_correlated"
+            elif not positioning_identity_aligned:
+                positioning_reason = "positioning_identity_not_aligned_with_evaluator"
+            elif positioning.get("comparison_available") is not True:
+                positioning_reason = str(positioning.get("reason") or "positioning_evidence_inconclusive")
+            else:
+                candidate_status = positioning.get("status")
+                if candidate_status in {"match", "divergence"}:
+                    positioning_status = candidate_status
+                    positioning_reason = str(positioning.get("reason") or candidate_status)
+                else:
+                    positioning_reason = "unknown_positioning_comparison_status"
+        positioning_comparison_counts[positioning_status] += 1
         if len(examples) < 50:
             legal_audit = record.get("legal_action_audit") or {}
             rewards = record.get("reward_components") or {}
@@ -248,6 +284,11 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 "observed_placement_after": state_after.get("placement"),
                 "observed_hp_after": state_after.get("hp"),
                 "outcome_interpretation": "observed_after_ppo_action_only_not_counterfactual",
+                "positioning_comparison": {
+                    "status": positioning_status,
+                    "reason": positioning_reason,
+                    "evidence": positioning if isinstance(positioning, dict) else None,
+                },
             })
     return {
         "schema_version": 1,
@@ -258,6 +299,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "by_strategy": {key: dict(sorted(value.items())) for key, value in sorted(by_strategy.items())},
         "by_phase": {key: dict(sorted(value.items())) for key, value in sorted(by_phase.items())},
         "legal_action_set_relation_counts": dict(sorted(legal_set_relations.items())),
+        "positioning_comparison_counts": dict(sorted(positioning_comparison_counts.items())),
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
@@ -334,6 +376,17 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
     for relation, count in sorted((audit.get("legal_action_set_relation_counts") or {}).items()):
         lines.append(f"| {relation} | {count} |")
     lines.extend([
+        "",
+        "## Comparação de posicionamento PPO × proposta nativa",
+        "",
+        "| Resultado | Decisões |",
+        "|---|---:|",
+    ])
+    for status, count in sorted((audit.get("positioning_comparison_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend([
+        "",
+        "A comparação usa a identidade exata do snapshot nativo e só classifica correspondência/divergência de origem e destino. Evidência ausente ou desalinhada permanece inconclusiva; a proposta não é enviada à política.",
         "",
         "## Evidência contextual das decisões",
         "",
