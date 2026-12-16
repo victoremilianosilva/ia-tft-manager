@@ -314,23 +314,33 @@ def assess_combat_start_threat(
             return result
         observed_attacker_uuids.add(origin["unit_uuid"])
         selected = threat.get("selected_target")
+        selected_distance = None
         if isinstance(selected, Mapping):
             target_uuid = selected.get("unit_uuid")
             target_slot = selected.get("source_board_slot")
+            target_x = selected.get("combat_x")
+            target_y = selected.get("combat_y")
+            target_roster = player_unit_index.get(target_uuid) if isinstance(target_uuid, str) else None
             if (
-                not isinstance(target_uuid, str) or target_uuid not in player_unit_index
-                or player_unit_index.get(target_uuid, (None, None, None))[0] != target_slot
+                target_roster is None
+                or target_roster[0] != target_slot
+                or type(target_x) is not int or not 0 <= target_x < BOARD_COLUMNS
+                or type(target_y) is not int or not 0 <= target_y < BOARD_ROWS
+                or target_roster[1:] != (target_x, target_y)
             ):
-                result["reason"] = "threat_target_identity_invalid"
+                result["reason"] = "threat_target_identity_or_position_invalid"
                 return result
+            distance = selected.get("distance")
+            expected_distance = abs(combat_x - target_x) + abs(combat_y - target_y)
+            if type(distance) is not int or distance < 0 or distance != expected_distance:
+                result["reason"] = "threat_manhattan_distance_mismatch"
+                return result
+            selected_distance = distance
         if isinstance(selected, Mapping) and selected.get("in_attack_range") is True:
             target_slot = selected.get("source_board_slot")
-            distance = selected.get("distance")
             if (
                 type(target_slot) is not int or not 0 <= target_slot < BOARD_SLOTS
-                or not isinstance(selected.get("unit_uuid"), str)
-                or not selected.get("unit_uuid")
-                or type(distance) is not int or distance < 0 or distance > raw_range
+                or selected_distance is None or selected_distance > raw_range
                 or threat.get("can_attack") is not True
             ):
                 result["reason"] = "threat_distance_or_target_invalid"
