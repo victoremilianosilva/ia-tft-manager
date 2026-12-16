@@ -218,3 +218,20 @@ def test_markdown_reports_threat_coverage_and_inconclusive_counts():
     assert "Ameaçados" in markdown
     assert "| 0 | 1 | 1 | 0 | 1 | 1 | 1 | 2 | 3 |" in markdown
     assert "conclusão tática permanece inconclusiva" in markdown
+
+
+
+def test_threat_evidence_with_wrong_native_sequence_is_inconclusive():
+    state = _threat_state()
+    state["positioning_context"]["identity"]["sequence"] = 145
+    result = assess_positioning_context({"attack_range": 4}, 24, state)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == "positioning_snapshot_identity_mismatch"
+
+
+def test_threat_evidence_with_ambiguous_geometry_is_inconclusive():
+    state = _threat_state()
+    state["positioning_context"]["board_columns"] = 6
+    result = assess_positioning_context({"attack_range": 4}, 24, state)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == "positioning_context_geometry_mismatch"
