@@ -224,9 +224,21 @@ def test_acquisition_progression_and_opportunity_rewards_remain_immediate_action
 def test_ledger_refuses_retroactive_credit_after_source_rollout_was_optimized():
     ledger = TemporalAttributionLedger()
     rollout = _Rollout()
+    source_context = _context()
+    source_action = source_context["action_outcome_events"][0]
+    source_action.update({
+        "action_type": 0,
+        "acquisition_reward": 0.005,
+        "unit_progression_reward": 0.0,
+        "opportunity_cost_reward": -0.002,
+        "strategic_coherence_reward": 0.0,
+        "strategic_coherence_evidence_available": False,
+        "economic_reward": 0.0,
+        "economic_reward_evidence_available": False,
+    })
     ledger.observe_rollout_transition(
         rollout, step_index=0, update=1, action_contexts=[{
-            **_context(),
+            **source_context,
             "temporal_events": [_source_temporal()],
         }]
     )
@@ -238,6 +250,15 @@ def test_ledger_refuses_retroactive_credit_after_source_rollout_was_optimized():
     )
     assert results[0].status == INCONCLUSIVE
     assert results[0].reason == "source_transition_already_optimized"
+    source = next(
+        row for row in ledger.state_dict()["sources"]
+        if row["event_id"] == "action-10"
+    )
+    assert source["action"]["acquisition_reward"] == pytest.approx(0.005)
+    assert source["action"]["unit_progression_reward"] == pytest.approx(0.0)
+    assert source["action"]["opportunity_cost_reward"] == pytest.approx(-0.002)
+    assert source["deferred_coherence_reward"] == 0.0
+    assert source["deferred_economic_reward"] == 0.0
 
 
 def test_ledger_checkpoint_persists_deduplication_but_invalidates_engine_sources_on_resume():
