@@ -72,6 +72,7 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
         "opponent_id": 5,
         "round": 8,
         "phase": "combat",
+        "phase_source": "TFTEngine::resolve_combats",
         "decision_sequence": 31,
         "combat_sequence": 12,
         "matchup": {
@@ -161,6 +162,8 @@ def test_combat_start_complete_map_confirms_unthreatened_slot():
         (lambda s: s.update(combat_sequence=0), "combat_phase_sequence_incomplete"),
         (lambda s: s["matchup"].update(opponent_transform_id="identity"),
          "matchup_orientation_invalid"),
+        (lambda s: s["matchup"].update(combat_sequence=11),
+         "matchup_identity_sequence_mismatch"),
         (lambda s: s["matchup"].update(threat_coverage_complete=False),
          "threat_coverage_incomplete"),
         (lambda s: s["matchup"]["player_threat_coverage"].update(complete=False),
