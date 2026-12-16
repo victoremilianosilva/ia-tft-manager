@@ -1814,8 +1814,6 @@ class ViewerSession:
                     self._round_action_counts[player_id] += 1
                     if action[0] == 6:
                         self._passed_players.add(player_id)
-        if self._decision_context_writer is not None:
-            self._decision_context_writer.flush()
         self._emit("decision_batch", {
             "before": before,
             "players": [
@@ -1981,6 +1979,8 @@ class ViewerSession:
             if isinstance(context_record, dict) and self._decision_context_writer is not None:
                 context_record["policy_output"] = _jsonable(diagnostic)
                 self._decision_context_writer.append(context_record)
+        if self._decision_context_writer is not None:
+            self._decision_context_writer.flush()
 
         self.obs = obs
         self.last_actions = actions
