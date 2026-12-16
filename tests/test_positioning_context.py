@@ -62,3 +62,109 @@ def test_phase_and_attack_range_are_required_even_with_threat_map():
     assert assess_positioning_context({}, 17, {"positioning_context": context})["status"] == "inconclusive"
     context.pop("phase")
     assert assess_positioning_context({"attack_range": 3}, 17, {"positioning_context": context})["status"] == "inconclusive"
+
+
+def _combat_snapshot(threatened_slots=(17,), *, complete=True):
+    return {
+        "contract_id": "tft.combat-snapshot.v2",
+        "match_id": 91,
+        "player_id": 2,
+        "opponent_id": 5,
+        "round": 8,
+        "phase": "combat",
+        "decision_sequence": 31,
+        "combat_sequence": 12,
+        "matchup": {
+            "contract_id": "tft.matchup-board-orientation",
+            "contract_version": 1,
+            "matchup_id": "91:8:31:2:5",
+            "player_side": 0,
+            "opponent_side": 1,
+            "player_transform_id": "identity",
+            "opponent_transform_id": "mirror_columns",
+            "threat_coverage_contract_id": "tft.basic-attack-threat-coverage",
+            "threat_coverage_contract_version": 1,
+            "threat_coverage_scope": "combat_start_basic_attacks_only",
+            "distance_metric": "manhattan",
+            "threat_coverage_complete": complete,
+            "player_threat_coverage": {
+                "attacker_side": 1,
+                "attacker_transform_id": "mirror_columns",
+                "distance_metric": "manhattan",
+                "range_comparison": "distance <= attack_range",
+                "complete": complete,
+                "threatened_target_slots": list(threatened_slots),
+                "threats": [{
+                    "origin": {
+                        "unit_uuid": "enemy-uuid",
+                        "source_board_slot": 3,
+                        "combat_x": 3,
+                        "combat_y": 0,
+                        "side": 1,
+                        "transform_id": "mirror_columns",
+                    },
+                    "attack_range": 2.0,
+                    "selected_target": {
+                        "unit_uuid": "ally-uuid",
+                        "source_board_slot": 17,
+                        "distance": 2,
+                        "in_attack_range": True,
+                    },
+                }],
+            },
+        },
+    }
+
+
+def test_combat_start_threat_is_traced_to_enemy_uuid_origin_and_range():
+    from viewer.positioning_context import assess_combat_start_threat
+
+    result = assess_combat_start_threat(17, _combat_snapshot())
+    assert result["status"] == "threatened"
+    assert result["combat_sequence"] == 12
+    assert result["threat_sources"] == [{
+        "attacker_unit_uuid": "enemy-uuid",
+        "attacker_board_slot": 3,
+        "attacker_combat_position": {"x": 3, "y": 0},
+        "attacker_transform_id": "mirror_columns",
+        "attack_range": 2.0,
+        "distance": 2,
+        "target_unit_uuid": "ally-uuid",
+        "target_board_slot": 17,
+    }]
+
+
+def test_combat_start_complete_map_confirms_unthreatened_slot():
+    from viewer.positioning_context import assess_combat_start_threat
+
+    snapshot = _combat_snapshot(threatened_slots=[])
+    snapshot["matchup"]["player_threat_coverage"]["threats"][0]["selected_target"][
+        "in_attack_range"
+    ] = False
+    result = assess_combat_start_threat(24, snapshot)
+    assert result["status"] == "clear"
+    assert result["threatened"] is False
+
+
+@pytest.mark.parametrize(
+    "mutate,reason",
+    [
+        (lambda s: s.update(phase="planning"), "combat_phase_unavailable"),
+        (lambda s: s.update(combat_sequence=0), "combat_phase_sequence_incomplete"),
+        (lambda s: s["matchup"].update(opponent_transform_id="identity"),
+         "matchup_orientation_invalid"),
+        (lambda s: s["matchup"].update(threat_coverage_complete=False),
+         "threat_coverage_incomplete"),
+        (lambda s: s["matchup"]["player_threat_coverage"].update(complete=False),
+         "player_threat_coverage_incomplete"),
+    ],
+)
+def test_combat_start_threat_fails_closed_for_invalid_phase_identity_or_coverage(mutate, reason):
+    from copy import deepcopy
+    from viewer.positioning_context import assess_combat_start_threat
+
+    snapshot = deepcopy(_combat_snapshot())
+    mutate(snapshot)
+    result = assess_combat_start_threat(17, snapshot)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == reason
