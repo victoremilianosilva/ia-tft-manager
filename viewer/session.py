@@ -1977,7 +1977,25 @@ class ViewerSession:
                 )
             context_record = diagnostic.pop("_decision_context_record", None)
             if isinstance(context_record, dict) and self._decision_context_writer is not None:
-                context_record["policy_output"] = _jsonable(diagnostic)
+                execution_override = diagnostic.get("status")
+                if execution_override in {
+                    "viewer_backline_fallback_at_5s",
+                    "preparation_timeout",
+                }:
+                    override_evidence = {
+                        "status": execution_override,
+                        "action_name": diagnostic.get("action_name"),
+                        "action": _jsonable(diagnostic.get("action")),
+                        "decision_sequence": diagnostic.get("decision_sequence"),
+                        "player_decision_sequence": diagnostic.get("player_decision_sequence"),
+                    }
+                    if diagnostic.get("combat_start_threat_assessment") is not None:
+                        override_evidence["combat_start_threat_assessment"] = _jsonable(
+                            diagnostic["combat_start_threat_assessment"]
+                        )
+                    context_record["viewer_execution_override"] = override_evidence
+                else:
+                    context_record["policy_output"] = _jsonable(diagnostic)
                 self._decision_context_writer.append(context_record)
         if self._decision_context_writer is not None:
             self._decision_context_writer.flush()
