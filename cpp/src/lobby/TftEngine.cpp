@@ -5944,7 +5944,6 @@ struct TFTEngine::Impl {
                     const bool threat_coverage_complete =
                         snapshot_valid && player_threat_coverage["complete"].get<bool>() &&
                         opponent_threat_coverage["complete"].get<bool>();
-                    if (combat_replay_enabled) {
                     const nlohmann::json combat_snapshot_event{
                         {"contract_id", "tft.combat-snapshot.v2"},
                         {"match_id", snapshot.match_id},
@@ -6046,7 +6045,6 @@ struct TFTEngine::Impl {
                     };
                     events.emplace_back(
                         "COMBAT_SNAPSHOT_V2:" + combat_snapshot_event.dump());
-                    }
                 }
                 const auto combat = combat_engine.simulate(input);
                 if (!combat.success || !combat.completed)
