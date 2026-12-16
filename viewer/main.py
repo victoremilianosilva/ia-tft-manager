@@ -1547,9 +1547,21 @@ class ViewerWindow(QMainWindow):
         audit_players = self.session.audit_snapshot.get("players", [])
         by_id = {int(p.get("player_id", i)): p for i, p in enumerate(state_players)}
         audit_by_id = {int(p.get("player_id", i)): p for i, p in enumerate(audit_players)}
+        native_snapshot = self.session.audit_snapshot
+        geometry_contract = {
+            key: native_snapshot.get(key)
+            for key in (
+                "board_geometry_id", "board_geometry_version", "board_rows",
+                "board_columns", "board_position_formula",
+            )
+        } if isinstance(native_snapshot, dict) else {}
         for i, card in enumerate(self.cards):
+            audit_player = dict(audit_by_id.get(i, {}))
+            # PlayerCard receives a player row, while the native geometry
+            # contract belongs to the AuditSnapshot envelope.
+            audit_player["native_state_snapshot"] = geometry_contract
             card.update_player(
-                by_id.get(i, {}), audit_by_id.get(i, {}), self.session.last_actions[i],
+                by_id.get(i, {}), audit_player, self.session.last_actions[i],
                 self.icon_loader, self.session.finished,
                 self.session.public_state.get("winner_id")
             )
