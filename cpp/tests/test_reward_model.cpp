@@ -472,6 +472,23 @@ int main() {
     require_close(wasteful_investment_total < 0.0 ? 1.0 : 0.0, 1.0,
                   "weak purchase with better forgone alternative and board regression is negative");
 
+    const auto preferred_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.9, 0.2, 3, true, true, true);
+    const auto inferior_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.2, 0.9, 3, true, true, true);
+    const auto no_competing_offer = RewardManager::calculate_native_opportunity_cost_reward(
+        0, 0.9, 0.2, 0, true, true, true);
+    require_close(preferred_offer.total > 0.0 ? 1.0 : 0.0, 1.0,
+                  "selected buy beats all competing native offers and receives positive relative value");
+    require_close(inferior_offer.total < 0.0 ? 1.0 : 0.0, 1.0,
+                  "selected buy loses to the best forgone native offer and receives negative relative value");
+    require_close(preferred_offer.margin, 0.7,
+                  "opportunity margin is selected value minus best competing offer");
+    require_close(no_competing_offer.evidence_accepted ? 1.0 : 0.0, 0.0,
+                  "missing competing offers cannot manufacture opportunity-cost evidence");
+    require_close(no_competing_offer.total, 0.0,
+                  "opportunity cost remains neutral when the native alternatives are unavailable");
+
     const auto retain_excess_without_opportunity = RewardManager::calculate_economic_reward(
         6, 5, 5, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 4, true);
     require_close(retain_excess_without_opportunity.total, 0.0,
