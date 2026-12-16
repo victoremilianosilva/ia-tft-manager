@@ -105,6 +105,7 @@ def compare_ppo_positioning_action(
         "champion_id": _integer((proposal.get("unit") or {}).get("champion_id"))
             if isinstance(proposal.get("unit"), Mapping) else None,
         "source_unit_uuid": source.get("unit_uuid"),
+        "positioning_evidence": proposal.get("positioning_evidence"),
     }
     result.update({
         "comparison_available": True,
