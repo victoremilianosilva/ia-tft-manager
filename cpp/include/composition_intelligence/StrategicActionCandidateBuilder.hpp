@@ -194,11 +194,15 @@ public:
             }
         }
 
-        if (active && !priorities.stale && !lineup.stale &&
-            priorities.composition_id == active->candidate.composition_id &&
-            priorities.composition_version == active->version &&
+        if (active && !lineup.stale &&
             lineup.composition_id == active->candidate.composition_id &&
             lineup.composition_version == active->version) {
+            // Unit-priority evidence gates buy/sell/reroll alternatives only.
+            // Positioning is independently grounded in the active composition,
+            // lineup identity, native board snapshot, and current legality masks.
+            if (!priorities.stale &&
+                priorities.composition_id == active->candidate.composition_id &&
+                priorities.composition_version == active->version) {
             std::unordered_set<std::int32_t> target_ids(
                 lineup.endgame_target_ids.begin(), lineup.endgame_target_ids.end());
             std::unordered_map<std::int32_t, const UnitPriority*> by_id;
@@ -295,6 +299,8 @@ public:
                 append(std::move(candidate));
             }
 
+            }
+            
             // Generate concrete, legal destinations for each owned lineup member.
             for (const auto& slot : lineup.selected_board) {
                 if (slot.champion_id < 0) continue;
