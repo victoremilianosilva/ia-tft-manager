@@ -1761,7 +1761,9 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                                "frontline_rows": list(frontline_rows),
                                "board_roles": [{"unit": unit_name(u), "row": row, "slot": slot, "role": role}
                                                for slot, u, row, role in board_rows],
-                               "threat_evidence": "unavailable_in_snapshot"})
+                               "tactical_conclusion": "inconclusive",
+                               "range_evidence": "unavailable_in_snapshot",
+                               "enemy_threat_evidence": "unavailable_in_snapshot"})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         core = state.get("core_units") or state.get("comp_units") or state.get("core_champions") or []
