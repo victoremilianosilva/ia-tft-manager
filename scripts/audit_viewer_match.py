@@ -1644,13 +1644,16 @@ def _audit_row(slot: int, unit: dict, state: dict) -> int | None:
 def audit_positioning_and_composition(entries: list[dict], player: str, report: dict) -> None:
     """Flag role/row mismatches and core units absent across consecutive snapshots."""
     from viewer.board_geometry import frontline_rows_from_state
+    from viewer.positioning_context import assess_positioning_context
 
     emitted_positions = set()
     missing_counts: Counter = Counter()
     positioning_metrics = report.setdefault("positioning_audit_metrics", {}).setdefault(
         player, {"snapshots_with_board": 0, "orientation_verified_snapshots": 0,
                  "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0,
-                 "carry_protection_review_alerts": 0}
+                 "carry_protection_review_alerts": 0,
+                 "tactical_threatened_units": 0, "tactical_clear_units": 0,
+                 "tactical_inconclusive_units": 0}
     )
     missing_reported = set()
     for entry in _ordered_entries(entries):
@@ -1673,7 +1676,15 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                 positioning_metrics["orientation_inconclusive_snapshots"] += 1
             else:
                 positioning_metrics["orientation_verified_snapshots"] += 1
+        tactical_by_slot = {}
         for slot, unit, row, role in board_rows:
+            tactical = assess_positioning_context(unit, slot, state)
+            tactical_by_slot[slot] = tactical
+            metric_key = {
+                "threatened": "tactical_threatened_units",
+                "clear": "tactical_clear_units",
+            }.get(tactical.get("status"), "tactical_inconclusive_units")
+            positioning_metrics[metric_key] += 1
             if frontline_rows is None:
                 continue
             ident = str(unit.get("uuid") or unit_name(unit))
@@ -1685,7 +1696,8 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                               {"classification": "structural_review_only", "unit": unit_name(unit),
                                "row": row, "slot": slot, "role": role,
                                "frontline_rows": list(frontline_rows),
-                               "threat_evidence": "unavailable_in_snapshot"})
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot")})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
             elif row not in frontline_rows and role in ("tank", "tank_trait"):
@@ -1696,7 +1708,8 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                               {"classification": "structural_review_only", "unit": unit_name(unit),
                                "row": row, "slot": slot, "role": role,
                                "frontline_rows": list(frontline_rows),
-                               "threat_evidence": "unavailable_in_snapshot"})
+                               "threat_evidence": "unavailable_in_snapshot",
+                               "tactical_assessments": [tactical_by_slot.get(slot) for slot, _, _, _ in board_rows]})
                     positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         if frontline_rows is not None:
@@ -1731,7 +1744,8 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                         "slot": slot, "role": role,
                         "adjacent_frontline_protectors": adjacent_protectors,
                         "range_evidence": "unavailable_in_snapshot",
-                        "enemy_threat_evidence": "unavailable_in_snapshot",
+                        "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                        "tactical_assessment": tactical_by_slot.get(slot),
                     },
                 )
                 positioning_metrics["structural_review_alerts"] += 1
