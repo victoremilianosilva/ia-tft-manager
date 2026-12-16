@@ -26,6 +26,22 @@ legacy, or differently shaped geometry remains inconclusive. Orientation is
 never inferred from screen layout alone. The root AuditSnapshot geometry
 contract is explicitly passed into each player-board renderer.
 
+## Matchup orientation and combat sequence
+
+The native pairing assigns a reciprocal matchup ID, side 0/1, and explicit
+board transforms (`identity` / `mirror_columns`). The combat snapshot repeats
+that pairing contract and records the actual per-matchup combat sequence,
+resolved phase (`combat`), and phase producer. Every serialized combat unit
+retains its source board slot/row/column, transformed combat coordinates, and
+catalog-backed attack range. This makes the origin and coordinate frame
+traceable without confusing the local board with the mirrored combat board.
+
+The current producer deliberately marks threat coverage as unavailable and
+incomplete. Attack range plus position is not enough to claim that a target is
+reachable: target selection, pathing, and combat-specific range semantics must
+also be represented. The consumer therefore remains inconclusive rather than
+inventing threatened slots.
+
 ## Structural and tactical evidence
 
 Role/row findings are LOW-severity structural review signals, not tactical
