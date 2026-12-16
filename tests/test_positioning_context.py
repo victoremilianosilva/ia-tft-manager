@@ -378,3 +378,21 @@ def test_combat_snapshot_selection_fails_closed_without_decision_identity():
     )
     assert selected is None
     assert reason == "combat_decision_identity_unavailable"
+
+
+def test_combat_snapshot_selection_rejects_boolean_sequence_identity():
+    from copy import deepcopy
+    from viewer.positioning_context import find_combat_snapshot_for_decision
+
+    malformed = deepcopy(_combat_snapshot())
+    malformed["decision_sequence"] = True
+    selected, reason = find_combat_snapshot_for_decision(
+        [malformed],
+        match_id=91,
+        player_id=2,
+        round_number=8,
+        decision_sequence=1,
+        player_decision_sequence=31,
+    )
+    assert selected is None
+    assert reason == "combat_snapshot_decision_identity_mismatch"
