@@ -33,5 +33,20 @@ target access, items, traits, stage, and protection context may justify unusual
 placements. Those facts are not inferred from a row number. No frontline or
 backline claim is rendered while orientation is unverified.
 
+## Same-snapshot PPO comparison
+
+The Viewer records the sampled PPO movement action beside the native
+`StrategicPositionPlanner` proposal only when match, player, round,
+strategic-context sequence, lineup sequence, composition ID, and composition
+version agree. Source zone/slot and destination slot are compared directly.
+A stale or incomplete identity is inconclusive. The comparison is exported to
+the integrated Markdown audit as match, divergence, or inconclusive.
+
+The proposal currently scores role fit, row, centrality, and frontline
+presence. It does not yet consume opponent threat maps, attack range/target
+access, item-specific risk, or a phase-aware tactical threat model. Thus a
+match means PPO selected the same movement as the native proposal, not that
+the placement is proven tactically optimal.
+
 The audit is diagnostic-only. It does not alter PPO observations, actions,
 rewards, Evaluator recommendations, or training labels.
