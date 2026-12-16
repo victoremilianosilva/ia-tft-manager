@@ -170,16 +170,24 @@ def assess_combat_start_threat(
     if not isinstance(matchup, Mapping):
         result["reason"] = "matchup_identity_unavailable"
         return result
+    player_side = matchup.get("player_side")
+    opponent_side = matchup.get("opponent_side")
+    player_transform = matchup.get("player_transform_id")
+    opponent_transform = matchup.get("opponent_transform_id")
+    orientation_valid = (
+        (player_side == 0 and opponent_side == 1
+         and player_transform == "identity" and opponent_transform == "mirror_columns")
+        or
+        (player_side == 1 and opponent_side == 0
+         and player_transform == "mirror_columns" and opponent_transform == "identity")
+    )
     if (
         matchup.get("contract_id") != "tft.matchup-board-orientation"
         or type(matchup.get("contract_version")) is not int
         or matchup.get("contract_version") != 1
         or not isinstance(matchup.get("matchup_id"), str)
         or not matchup.get("matchup_id")
-        or matchup.get("player_side") != 0
-        or matchup.get("opponent_side") != 1
-        or matchup.get("player_transform_id") != "identity"
-        or matchup.get("opponent_transform_id") != "mirror_columns"
+        or not orientation_valid
     ):
         result["reason"] = "matchup_orientation_invalid"
         return result
@@ -226,8 +234,8 @@ def assess_combat_start_threat(
         result["reason"] = "player_threat_coverage_incomplete"
         return result
     if (
-        coverage.get("attacker_side") != 1
-        or coverage.get("attacker_transform_id") != "mirror_columns"
+        coverage.get("attacker_side") != opponent_side
+        or coverage.get("attacker_transform_id") != opponent_transform
         or coverage.get("distance_metric") != "manhattan"
         or coverage.get("range_comparison") != "distance <= attack_range"
     ):
@@ -298,8 +306,8 @@ def assess_combat_start_threat(
             or not 0 <= origin.get("source_board_slot") < BOARD_SLOTS
             or type(combat_x) is not int or not 0 <= combat_x < BOARD_COLUMNS
             or type(combat_y) is not int or not 0 <= combat_y < BOARD_ROWS
-            or origin.get("side") != 1
-            or origin.get("transform_id") != "mirror_columns"
+            or origin.get("side") != opponent_side
+            or origin.get("transform_id") != opponent_transform
             or origin.get("unit_uuid") not in opponent_unit_index
             or opponent_unit_index.get(origin.get("unit_uuid")) != (
                 origin.get("source_board_slot"), combat_x, combat_y
