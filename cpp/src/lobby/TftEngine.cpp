@@ -8825,6 +8825,8 @@ SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
                 ? combat.attack_damage : stats.attack_damage;
             result.attack_speed = combat.attack_speed > 0.0
                 ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
             result.max_health = combat.max_hp > 0.0
                 ? combat.max_hp : stats.max_hp;
             result.armor = stats.armor;
@@ -9357,6 +9359,8 @@ AuditSnapshot TFTEngine::capture_audit_snapshot(
                 ? combat.attack_damage : stats.attack_damage;
             result.attack_speed = combat.attack_speed > 0.0
                 ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
             result.max_health = combat.max_hp > 0.0
                 ? combat.max_hp : stats.max_hp;
             result.armor = stats.armor;
