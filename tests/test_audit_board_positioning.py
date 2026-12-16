@@ -1,4 +1,5 @@
 from scripts.audit_viewer_match import audit_positioning_and_composition
+from viewer.positioning_context import assess_positioning_context
 
 
 def _state_with_units(units, *, include_geometry=True):
@@ -93,3 +94,87 @@ def test_explicit_same_snapshot_threat_map_is_preserved_in_positioning_evidence(
     metrics = report["positioning_audit_metrics"]["0"]
     assert metrics["tactical_threatened_units"] == 1
     assert metrics["tactical_inconclusive_units"] == 0
+
+
+
+def test_complete_phase_aware_threat_map_marks_exact_target_slot():
+    state = {
+        "positioning_context": {
+            "schema_version": 1,
+            "phase": "combat",
+            "threat_coverage_complete": True,
+            "threatened_board_slots": [24],
+            "evidence_source": "native-combat-threat-fixture",
+        }
+    }
+    unit = {"attack_range": 4}
+    result = assess_positioning_context(unit, 24, state)
+    assert result["status"] == "threatened"
+    assert result["phase"] == "combat"
+    assert result["attack_range"] == 4.0
+    assert result["evidence_source"] == "native-combat-threat-fixture"
+
+
+def test_complete_threat_map_marks_unlisted_slot_clear():
+    state = {
+        "positioning_context": {
+            "schema_version": 1,
+            "phase": "planning",
+            "threat_coverage_complete": True,
+            "threatened_board_slots": [24],
+        }
+    }
+    result = assess_positioning_context({"attack_range": 3}, 25, state)
+    assert result["status"] == "clear"
+    assert result["threatened"] is False
+
+
+def test_partial_threat_coverage_and_missing_range_remain_inconclusive():
+    partial = {
+        "positioning_context": {
+            "schema_version": 1,
+            "phase": "combat",
+            "threat_coverage_complete": False,
+            "threatened_board_slots": [24],
+        }
+    }
+    assert assess_positioning_context({"attack_range": 4}, 24, partial)["status"] == "inconclusive"
+    complete_without_range = {
+        "positioning_context": {
+            "schema_version": 1,
+            "phase": "combat",
+            "threat_coverage_complete": True,
+            "threatened_board_slots": [24],
+        }
+    }
+    assert assess_positioning_context({}, 24, complete_without_range)["status"] == "inconclusive"
+
+
+def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
+    state = _state_with_units(
+        [(0, "remote-tank", "tank"), (24, "ranged-carry", "marksman")]
+    )
+    state["board"][24]["attack_range"] = 4
+    state["positioning_context"] = {
+        "schema_version": 1,
+        "phase": "combat",
+        "threat_coverage_complete": True,
+        "threatened_board_slots": [24],
+        "evidence_source": "native-combat-threat-fixture",
+    }
+    report = {"issues": []}
+    entry = {
+        "event_type": "action",
+        "step": 2,
+        "stage": 2,
+        "round_in_stage": 2,
+        "payload": {"state_after": state},
+    }
+    audit_positioning_and_composition([entry], "0", report)
+    issue = next(
+        item for item in report["issues"]
+        if item["code"] == "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW"
+    )
+    assert issue["severity"] == "LOW"
+    assert issue["evidence"]["tactical_assessment"]["status"] == "threatened"
+    assert issue["evidence"]["tactical_assessment"]["phase"] == "combat"
