@@ -115,6 +115,10 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
         "phase": "combat",
         "phase_source": "TFTEngine::resolve_combats",
         "decision_sequence": 31,
+        "player_decision_sequence": 31,
+        "opponent_decision_sequence": 32,
+        "strategic_context_sequence": 31,
+        "opponent_strategic_context_sequence": 32,
         "player_units": [{
             "unit_uuid": "ally-uuid", "source_board_position": 17,
             "combat_x": 3, "combat_y": 2,
