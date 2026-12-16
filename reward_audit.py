@@ -1170,6 +1170,16 @@ class RewardAuditLedger:
 
             combat_value = float(combat[player_id])
             placement_value = float(placement[player_id])
+            ppo_total_reward = float(total[player_id])
+            expected_total_reward = float(action[player_id]) + combat_value + placement_value
+            if (
+                not math.isfinite(ppo_total_reward)
+                or not math.isfinite(expected_total_reward)
+                or abs(ppo_total_reward - expected_total_reward) > self._tolerance
+            ):
+                raise RuntimeError(
+                    f"Total PPO reward diverge da soma action/combat/placement para player_id={player_id}."
+                )
             combat_event = None
             placement_event = None
 
@@ -1231,6 +1241,14 @@ class RewardAuditLedger:
                 "opportunity_cost_reward": opportunity_reward_record,
                 "acquisition_reward": acquisition_reward_record if acquisition_contract else None,
                 "unit_progression_reward": progression_reward_record,
+                "total_component_breakdown": {
+                    "action": float(action[player_id]),
+                    "combat": combat_value,
+                    "placement": placement_value,
+                    "component_sum": expected_total_reward,
+                    "ppo_total_reward": ppo_total_reward,
+                    "reconciliation_delta": ppo_total_reward - expected_total_reward,
+                },
                 "action_component_breakdown": {
                     "board_quality": board_quality_value,
                     "economic": economic_reward_value,
