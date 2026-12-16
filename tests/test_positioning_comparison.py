@@ -1,5 +1,8 @@
+from collections import Counter
+
 import pytest
 
+from scripts.audit_viewer_match import _accumulate_positioning_comparison
 from viewer.positioning_comparison import compare_ppo_positioning_action
 
 
@@ -110,3 +113,36 @@ def test_missing_proposal_is_inconclusive():
 def test_invalid_policy_action_is_inconclusive():
     result = compare_ppo_positioning_action([3, 0], _identity(), _shadow())
     assert result["status"] == "inconclusive"
+
+
+
+def test_offline_audit_counts_positioning_comparison_outcomes_and_reasons():
+    statuses = Counter()
+    reasons = Counter()
+    _accumulate_positioning_comparison({
+        "positioning_policy_comparison": {
+            "status": "match",
+            "reason": "ppo_move_matches_native_positioning_proposal",
+        }
+    }, statuses, reasons)
+    _accumulate_positioning_comparison({
+        "positioning_policy_comparison": {
+            "status": "divergence",
+            "reason": "ppo_action_does_not_match_native_positioning_proposal",
+        }
+    }, statuses, reasons)
+    _accumulate_positioning_comparison({
+        "positioning_policy_comparison": {
+            "status": "inconclusive",
+            "reason": "same_snapshot_identity_mismatch:sequence",
+        }
+    }, statuses, reasons)
+    _accumulate_positioning_comparison({}, statuses, reasons)
+
+    assert statuses == {
+        "match": 1,
+        "divergence": 1,
+        "inconclusive": 1,
+        "not_recorded": 1,
+    }
+    assert reasons["same_snapshot_identity_mismatch:sequence"] == 1
