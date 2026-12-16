@@ -93,7 +93,7 @@ def test_unprotected_carry_is_only_a_structural_review_without_threat_evidence()
     )
     assert issue["severity"] == "LOW"
     assert issue["evidence"]["classification"] == "structural_review_only"
-    assert issue["evidence"]["tactical_conclusion"] == "inconclusive"
+    assert issue["evidence"]["placement_verdict"] == "inconclusive"
     assert issue["evidence"]["adjacent_frontline_protectors"] == []
     assert issue["evidence"]["range_evidence"] == "unavailable_in_snapshot"
     assert issue["evidence"]["enemy_threat_evidence"] == "positioning_threat_context_unavailable"
