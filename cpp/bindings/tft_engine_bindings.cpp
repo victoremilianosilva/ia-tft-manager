@@ -227,6 +227,11 @@ py::dict player_info_to_dict(const tft::PlayerInfo& player) {
     result["opponent_id"] = player.opponent_id.has_value()
         ? py::cast(*player.opponent_id)
         : py::none();
+    result["matchup_id"] = player.matchup_id;
+    result["matchup_side"] = player.matchup_side;
+    result["board_transform_id"] = player.board_transform_id;
+    result["matchup_round"] = player.matchup_round;
+    result["matchup_sequence"] = player.matchup_sequence;
 
     result["damage_taken"] = player.damage_taken;
     result["board_quality_score"] = player.board_quality_score;
@@ -398,6 +403,11 @@ py::dict audit_player_snapshot_to_dict(
         else p["placement"] = py::none();
         if (player.opponent_id.has_value()) p["opponent_id"] = *player.opponent_id;
         else p["opponent_id"] = py::none();
+        p["matchup_id"] = player.matchup_id;
+        p["matchup_side"] = player.matchup_side;
+        p["board_transform_id"] = player.board_transform_id;
+        p["matchup_round"] = player.matchup_round;
+        p["matchup_sequence"] = player.matchup_sequence;
         p["gold"] = player.gold;
         p["level"] = player.level;
         p["xp"] = player.xp;
