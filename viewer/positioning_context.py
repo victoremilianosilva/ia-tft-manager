@@ -236,14 +236,51 @@ def assess_combat_start_threat(
         return result
     threats = coverage.get("threats")
     threatened_slots = coverage.get("threatened_target_slots")
-    if not isinstance(threats, list) or not isinstance(threatened_slots, list):
+    player_units = combat_snapshot.get("player_units")
+    opponent_units = combat_snapshot.get("opponent_units")
+    if (
+        not isinstance(threats, list) or not threats
+        or not isinstance(threatened_slots, list)
+        or not isinstance(player_units, list) or not player_units
+        or not isinstance(opponent_units, list) or not opponent_units
+    ):
         result["reason"] = "threat_coverage_payload_missing"
         return result
     if any(type(value) is not int or not 0 <= value < BOARD_SLOTS for value in threatened_slots):
         result["reason"] = "threatened_slots_invalid"
         return result
 
+    def _unit_index(units: list[Any]) -> dict[str, tuple[int, int, int]]:
+        indexed: dict[str, tuple[int, int, int]] = {}
+        for item in units:
+            if not isinstance(item, Mapping):
+                return {}
+            uuid = item.get("unit_uuid")
+            slot_value = item.get("source_board_position")
+            x_value = item.get("combat_x")
+            y_value = item.get("combat_y")
+            if (
+                not isinstance(uuid, str) or not uuid
+                or type(slot_value) is not int or not 0 <= slot_value < BOARD_SLOTS
+                or type(x_value) is not int or not 0 <= x_value < BOARD_COLUMNS
+                or type(y_value) is not int or not 0 <= y_value < BOARD_ROWS
+                or uuid in indexed
+            ):
+                return {}
+            indexed[uuid] = (slot_value, x_value, y_value)
+        return indexed
+
+    player_unit_index = _unit_index(player_units)
+    opponent_unit_index = _unit_index(opponent_units)
+    if (
+        len(player_unit_index) != len(player_units)
+        or len(opponent_unit_index) != len(opponent_units)
+    ):
+        result["reason"] = "combat_roster_identity_invalid"
+        return result
+
     sources: list[dict[str, Any]] = []
+    observed_attacker_uuids: set[str] = set()
     reconstructed_threatened_slots: set[int] = set()
     for threat in threats:
         if not isinstance(threat, Mapping):
@@ -264,6 +301,11 @@ def assess_combat_start_threat(
             or type(combat_y) is not int or not 0 <= combat_y < BOARD_ROWS
             or origin.get("side") != 1
             or origin.get("transform_id") != "mirror_columns"
+            or origin.get("unit_uuid") not in opponent_unit_index
+            or opponent_unit_index.get(origin.get("unit_uuid")) != (
+                origin.get("source_board_slot"), combat_x, combat_y
+            )
+            or origin.get("unit_uuid") in observed_attacker_uuids
             or isinstance(raw_range, bool)
             or not isinstance(raw_range, (int, float))
             or not isfinite(float(raw_range))
@@ -271,7 +313,17 @@ def assess_combat_start_threat(
         ):
             result["reason"] = "threat_origin_or_range_invalid"
             return result
+        observed_attacker_uuids.add(origin["unit_uuid"])
         selected = threat.get("selected_target")
+        if isinstance(selected, Mapping):
+            target_uuid = selected.get("unit_uuid")
+            target_slot = selected.get("source_board_slot")
+            if (
+                not isinstance(target_uuid, str) or target_uuid not in player_unit_index
+                or player_unit_index.get(target_uuid, (None, None, None))[0] != target_slot
+            ):
+                result["reason"] = "threat_target_identity_invalid"
+                return result
         if isinstance(selected, Mapping) and selected.get("in_attack_range") is True:
             target_slot = selected.get("source_board_slot")
             distance = selected.get("distance")
@@ -301,7 +353,10 @@ def assess_combat_start_threat(
             result["reason"] = "selected_target_range_status_invalid"
             return result
 
-    if reconstructed_threatened_slots != set(threatened_slots):
+    if (
+        observed_attacker_uuids != set(opponent_unit_index)
+        or reconstructed_threatened_slots != set(threatened_slots)
+    ):
         result["reason"] = "threat_map_and_origin_records_disagree"
         return result
     result.update({
