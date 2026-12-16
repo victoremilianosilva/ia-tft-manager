@@ -1129,6 +1129,7 @@ class ViewerSession:
             "engine_instance_id": snapshot.get("engine_instance_id"),
             "episode_id": snapshot.get("episode_id"),
             "decision_sequence": snapshot.get("decision_sequence"),
+            "round": snapshot.get("round"),
             "player_decision_sequence": player_sequences[player_id],
             "player_id": player_id,
             "lobby_index": 0,
@@ -1525,35 +1526,6 @@ class ViewerSession:
         )
         if not isinstance(native_strategic_state, Mapping):
             native_strategic_state = {}
-        combat_snapshots = (
-            self.last_info.get("combat_snapshots", [])
-            if isinstance(self.last_info, Mapping) else []
-        )
-        target_slot = None
-        if len(action) >= 6 and int(action[0]) == 3:
-            target_slot = int(action[3])
-        elif len(action) >= 6 and int(action[0]) == 4:
-            target_slot = int(action[5])
-        if target_slot is not None:
-            matching_combat, combat_match_reason = find_combat_snapshot_for_decision(
-                combat_snapshots,
-                match_id=snapshot.get("episode_id"),
-                player_id=player_id,
-                round_number=snapshot.get("round"),
-                decision_sequence=snapshot.get("decision_sequence"),
-                player_decision_sequence=player_sequences[player_id],
-            )
-            diag["combat_start_threat_assessment"] = (
-                assess_combat_start_threat(target_slot, matching_combat)
-                if matching_combat is not None else {
-                    "status": "inconclusive",
-                    "reason": combat_match_reason,
-                    "phase": None,
-                    "slot": target_slot,
-                    "threatened": None,
-                    "evidence_source": "unavailable",
-                }
-            )
         diag["positioning_policy_comparison"] = compare_ppo_positioning_action(
             action,
             {
@@ -1586,7 +1558,7 @@ class ViewerSession:
             shadow_auxiliary_supervision = _shadow_auxiliary_supervision_for_decision(
                 shadow_evaluator_context
             )
-            self._decision_context_writer.append({
+            decision_context_record = {
                 "schema_version": 1,
                 "record_type": "policy_decision_context",
                 "match_id": self.match_id,
@@ -1715,7 +1687,8 @@ class ViewerSession:
                     },
                 },
                 "policy_output": _jsonable(diag),
-            })
+            }
+            diag["_decision_context_record"] = decision_context_record
         return action, diag
 
     def _backline_fallback_action(self, player_id: int) -> list[int] | None:
@@ -1890,6 +1863,10 @@ class ViewerSession:
                     "decision_sequence": previous_diagnostic.get("decision_sequence"),
                     "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "round": previous_diagnostic.get("round"),
+                    "_decision_context_record": previous_diagnostic.get("_decision_context_record"),
+                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
+                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
                     "composition_id": previous_diagnostic.get("composition_id"),
                     "composition_version": previous_diagnostic.get("composition_version"),
                 }
@@ -1913,6 +1890,8 @@ class ViewerSession:
                     "action": action,
                     "status": "preparation_timeout",
                     "decision_sequence": previous_diagnostics[player_id].get("decision_sequence"),
+                    "round": previous_diagnostics[player_id].get("round"),
+                    "_decision_context_record": previous_diagnostics[player_id].get("_decision_context_record"),
                     "player_decision_sequence": previous_diagnostics[player_id].get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostics[player_id].get("engine_match_id"),
                     "composition_id": previous_diagnostics[player_id].get("composition_id"),
@@ -1955,6 +1934,46 @@ class ViewerSession:
             except Exception:
                 pass
             raise
+        # Combat snapshots are emitted by this native step for the exact
+        # decision that supplied its actions. Correlate them before persisting
+        # policy context; never attach last round's combat evidence to the next
+        # observation merely because match/player IDs happen to agree.
+        combat_snapshots = info.get("combat_snapshots", []) if isinstance(info, Mapping) else []
+        for player_id, diagnostic in enumerate(diagnostics):
+            if not isinstance(diagnostic, dict):
+                continue
+            action = diagnostic.get("action")
+            target_slot = None
+            if isinstance(action, (list, tuple)) and len(action) >= 6:
+                if int(action[0]) == 3:
+                    target_slot = int(action[3])
+                elif int(action[0]) == 4:
+                    target_slot = int(action[5])
+            if target_slot is not None:
+                matching_combat, match_reason = find_combat_snapshot_for_decision(
+                    combat_snapshots,
+                    match_id=diagnostic.get("engine_match_id"),
+                    player_id=player_id,
+                    round_number=diagnostic.get("round"),
+                    decision_sequence=diagnostic.get("decision_sequence"),
+                    player_decision_sequence=diagnostic.get("player_decision_sequence"),
+                )
+                diagnostic["combat_start_threat_assessment"] = (
+                    assess_combat_start_threat(target_slot, matching_combat)
+                    if matching_combat is not None else {
+                        "status": "inconclusive",
+                        "reason": match_reason,
+                        "phase": None,
+                        "slot": target_slot,
+                        "threatened": None,
+                        "evidence_source": "unavailable",
+                    }
+                )
+            context_record = diagnostic.pop("_decision_context_record", None)
+            if isinstance(context_record, dict) and self._decision_context_writer is not None:
+                context_record["policy_output"] = _jsonable(diagnostic)
+                self._decision_context_writer.append(context_record)
+
         self.obs = obs
         self.last_actions = actions
         self.last_policy = diagnostics
