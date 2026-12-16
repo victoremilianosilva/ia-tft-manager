@@ -6045,6 +6045,29 @@ struct TFTEngine::Impl {
                     };
                     events.emplace_back(
                         "COMBAT_SNAPSHOT_V2:" + combat_snapshot_event.dump());
+                    auto reverse_combat_snapshot_event = combat_snapshot_event;
+                    std::swap(reverse_combat_snapshot_event["player_id"],
+                              reverse_combat_snapshot_event["opponent_id"]);
+                    std::swap(reverse_combat_snapshot_event["player_units"],
+                              reverse_combat_snapshot_event["opponent_units"]);
+                    std::swap(reverse_combat_snapshot_event["player_unit_uuids"],
+                              reverse_combat_snapshot_event["opponent_unit_uuids"]);
+                    std::swap(reverse_combat_snapshot_event["player_roster_complete"],
+                              reverse_combat_snapshot_event["opponent_roster_complete"]);
+                    std::swap(reverse_combat_snapshot_event["player_decision_sequence"],
+                              reverse_combat_snapshot_event["opponent_decision_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["strategic_context_sequence"],
+                              reverse_combat_snapshot_event["opponent_strategic_context_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["player_hp_before"],
+                              reverse_combat_snapshot_event["opponent_hp_before"]);
+                    auto& reverse_matchup = reverse_combat_snapshot_event["matchup"];
+                    std::swap(reverse_matchup["player_id"], reverse_matchup["opponent_id"]);
+                    std::swap(reverse_matchup["player_side"], reverse_matchup["opponent_side"]);
+                    std::swap(reverse_matchup["player_transform_id"], reverse_matchup["opponent_transform_id"]);
+                    std::swap(reverse_matchup["player_threat_coverage"],
+                              reverse_matchup["opponent_threat_coverage"]);
+                    events.emplace_back(
+                        "COMBAT_SNAPSHOT_V2:" + reverse_combat_snapshot_event.dump());
                 }
                 const auto combat = combat_engine.simulate(input);
                 if (!combat.success || !combat.completed)
