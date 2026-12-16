@@ -329,6 +329,71 @@ void builder_emits_snapshot_bound_physical_candidates() {
     assert(rejected.status == "lineup_identity_or_sequence_mismatch");
 }
 
+void builder_passes_all_composition_roles_to_carry_positioning() {
+    CompositionCandidate composition;
+    composition.composition_id = "carry-protection-context";
+    composition.set_id = "TFT18";
+    composition.target_board_size = 2;
+    composition.units = {
+        {10, UnitRole::MainCarry, true, 90},
+        {20, UnitRole::Frontline, true, 80},
+    };
+    const std::optional<ActiveComposition> active = ActiveComposition{composition, 4};
+
+    LineupPlan lineup;
+    lineup.composition_id = composition.composition_id;
+    lineup.composition_version = 4;
+    lineup.match_id = 77;
+    lineup.player_id = 0;
+    lineup.round = 9;
+    lineup.sequence = 42;
+    lineup.selected_board = {
+        {10, LineupSlotKind::ActiveTarget, 90, true, true},
+        {20, LineupSlotKind::ActiveTarget, 80, false, true},
+    };
+
+    StrategicSharedContext context;
+    context.match_id = 77;
+    context.player_id = 0;
+    context.round = 9;
+    context.sequence = 42;
+    context.alive = true;
+    context.gold = 10;
+    context.evidence.gold = true;
+
+    StrategicActionNativeSnapshot native;
+    native.match_id = 77;
+    native.player_id = 0;
+    native.round = 9;
+    native.sequence = 42;
+    native.composition_id = composition.composition_id;
+    native.composition_version = 4;
+    native.alive = true;
+    native.gold = 10;
+    native.board_champion_ids.fill(-1);
+    native.bench_champion_ids.fill(-1);
+    native.board_champion_ids[0] = 10;
+    native.board_champion_ids[20] = 20;
+    native.board_unit_uuids[0] = "carry-10";
+    native.board_unit_uuids[20] = "frontline-20";
+    enables(native.masks, decision::ActionType::MOVE_BOARD);
+    native.masks.board_source_mask[0] = decision::MASK_ENABLED;
+    native.masks.board_move_target_masks[23] = decision::MASK_ENABLED;
+    native.masks.board_move_target_masks[27] = decision::MASK_ENABLED;
+
+    const auto result = StrategicActionCandidateBuilder{}.build(
+        context, active, {}, lineup, native, {});
+    const auto proposal = std::find_if(
+        result.positioning.begin(), result.positioning.end(),
+        [](const auto& value) { return value.champion_id == 10; });
+    assert(proposal != result.positioning.end());
+    // Slot 27 is adjacent to the frontline at slot 20. Slot 23 has better
+    // centrality, so this proves the builder supplied the other unit's role.
+    assert(proposal->target_board_slot == 27);
+    assert(proposal->target_adjacent_frontline_support_count == 1);
+}
+
+
 void missing_cost_rejects_only_the_affected_candidate() {
     CompositionCandidate composition;
     composition.composition_id = "partial-candidate-set";
@@ -690,6 +755,7 @@ void interest_breakpoints_are_compared_to_the_same_hold_snapshot() {
 
 int main() {
     builder_emits_snapshot_bound_physical_candidates();
+    builder_passes_all_composition_roles_to_carry_positioning();
     interest_breakpoints_are_compared_to_the_same_hold_snapshot();
     missing_cost_rejects_only_the_affected_candidate();
     xp_candidate_does_not_depend_on_an_active_composition();
