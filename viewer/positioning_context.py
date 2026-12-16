@@ -92,6 +92,11 @@ def assess_positioning_context(
         result["reason"] = "threat_coverage_incomplete"
         result["phase"] = phase
         return result
+    evidence_source = context.get("evidence_source")
+    if not isinstance(evidence_source, str) or not evidence_source.strip():
+        result["reason"] = "threat_evidence_source_unavailable"
+        result["phase"] = phase
+        return result
 
     threatened_slots = context.get("threatened_board_slots")
     if not isinstance(threatened_slots, list):
