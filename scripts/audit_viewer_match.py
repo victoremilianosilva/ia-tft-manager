@@ -1613,7 +1613,9 @@ def _audit_role(unit: dict) -> str:
         normalized = re.sub(r"[^a-z0-9]+", "", str(value).casefold())
         if any(token in normalized for token in ("tank", "tanker", "frontline", "guardian")):
             return "tank"
-        if any(token in normalized for token in ("carry", "marksman", "mage", "assassin", "backline", "damage")):
+        if "assassin" in normalized:
+            return "assassin"
+        if any(token in normalized for token in ("carry", "marksman", "mage", "backline", "damage")):
             return "carry"
         if any(token in normalized for token in ("fighter", "bruiser", "warrior", "melee")):
             return "fighter"
