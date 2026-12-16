@@ -144,6 +144,7 @@ def test_complete_phase_aware_threat_map_marks_exact_target_slot():
     assert result["phase"] == "combat"
     assert result["attack_range"] == 4.0
     assert result["evidence_source"] == "native-combat-threat-fixture"
+    assert result["assessment_scope"] == "observed"
 
 
 def test_complete_threat_map_marks_unlisted_slot_clear():
@@ -151,6 +152,7 @@ def test_complete_threat_map_marks_unlisted_slot_clear():
     result = assess_positioning_context({"attack_range": 3}, 25, state)
     assert result["status"] == "clear"
     assert result["threatened"] is False
+    assert result["assessment_scope"] == "predicted"
 
 
 def test_partial_threat_coverage_and_missing_range_remain_inconclusive():
@@ -240,3 +242,11 @@ def test_threat_evidence_with_ambiguous_geometry_is_inconclusive():
 
 def test_assassin_is_not_misclassified_as_a_carry():
     assert _audit_role({"role": "assassin"}) == "assassin"
+
+
+
+def test_unknown_positioning_phase_is_inconclusive():
+    state = _threat_state(phase="post_game")
+    result = assess_positioning_context({"attack_range": 4}, 24, state)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == "unsupported_positioning_phase"
