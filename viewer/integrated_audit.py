@@ -2909,6 +2909,13 @@ def format_economic_controller_decision_audit(audit: dict) -> str:
 
 
 def format_action_evaluator_decision_audit(audit: dict) -> str:
+    threat_status_counts = Counter(
+        str(assessment.get("status") or "unknown")
+        for record in audit.get("records", [])
+        if isinstance(record, dict)
+        for assessment in [record.get("combat_start_threat_assessment")]
+        if isinstance(assessment, dict)
+    )
     lines = [
         "# Action Evaluator por decisão PPO",
         "",
@@ -3050,9 +3057,18 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
     lines.extend(["", "| Cobertura de candidatos | Registros |", "|---|---:|"])
     for coverage, count in sorted((audit.get("ppo_candidate_coverage_counts") or {}).items()):
         lines.append(f"| {coverage} | {count} |")
+    threat_total = sum(threat_status_counts.values())
+    lines.extend([
+        "", "## Evidência tática de combate — início do combate", "",
+        f"- Avaliações de destino de movimento: {threat_total}",
+        f"- Ameaçadas: {threat_status_counts.get('threatened', 0)}",
+        f"- Livres na cobertura observada: {threat_status_counts.get('clear', 0)}",
+        f"- Inconclusivas: {threat_status_counts.get('inconclusive', 0)}",
+        "- Escopo: ataques básicos observados no início do combate; não representa pathing, movimentação posterior ou habilidades.",
+    ])
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Baseline×Contextual divergiu | PPO×Contextual | Cobertura PPO | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
-                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Ameaça no destino | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Baseline×Contextual divergiu | PPO×Contextual | Cobertura PPO | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---|---|---:|---|"])
     def action_label(value):
         try:
             return ACTION_KIND_NAMES.get(int(value), str(value))
@@ -3136,10 +3152,15 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
             resolution_status += f"; validation={validation_data.get('reason')}"
         if isinstance(execution_data, dict) and execution_data.get("status"):
             resolution_status += f"; execution={execution_data.get('status')}"
+        threat_assessment = record.get("combat_start_threat_assessment")
+        threat_status = (
+            f"{threat_assessment.get('status')}: {threat_assessment.get('reason') or '—'}"
+            if isinstance(threat_assessment, dict) else "não avaliada"
+        )
         lines.append(
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
-            f"{record.get('action_name') or 'sem ação'} | {record.get('action_source') or 'origem indisponível'} | "
+            f"{record.get('action_name') or 'sem ação'} | {threat_status} | {record.get('action_source') or 'origem indisponível'} | "
             f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {composition_label} | {baseline_summary} | "
             f"{action_label(action)} | {record.get('baseline_contextual_diverged', '—')} | "
             f"{record.get('ppo_contextual_relation', '—')} | {record.get('ppo_candidate_coverage', '—')} | "
@@ -3153,13 +3174,6 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
 
 def format_integrated_audit_markdown(index: dict) -> str:
     counts = index.get("producer_counts", {})
-    combat_threat_status_counts = Counter(
-        str(assessment.get("status") or "unknown")
-        for record in index.get("records", [])
-        if isinstance(record, dict)
-        for assessment in [record.get("combat_start_threat_assessment")]
-        if isinstance(assessment, dict)
-    )
     lines = [
         "# Índice integrado de auditoria",
         "",
@@ -3241,17 +3255,6 @@ def format_integrated_audit_markdown(index: dict) -> str:
             f"| {label} | {data.get('compared', 0)} | {data.get('matches', 0)} | "
             f"{data.get('divergences', 0)} | {data.get('unavailable', 0)} |"
         )
-    threat_total = sum(combat_threat_status_counts.values())
-    lines += [
-        "",
-        "## Evidência tática de combate — início do combate",
-        "",
-        f"- Avaliações correlacionadas a movimentos PPO: {threat_total}",
-        f"- Ameaçadas: {combat_threat_status_counts.get('threatened', 0)}",
-        f"- Livres na cobertura observada: {combat_threat_status_counts.get('clear', 0)}",
-        f"- Inconclusivas: {combat_threat_status_counts.get('inconclusive', 0)}",
-        "- Escopo: ataques básicos observados no estado inicial do combate; não representa pathing, movimentação posterior, alcance de habilidades ou efeitos não suportados.",
-    ]
     snapshot_temporal = index.get("recommendation_vs_ppo", {}).get("composition_snapshot_temporal", {})
     if snapshot_temporal:
         lines += [
