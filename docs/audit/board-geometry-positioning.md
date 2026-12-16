@@ -42,6 +42,11 @@ version agree. Source zone/slot and destination slot are compared directly.
 A stale or incomplete identity is inconclusive. The comparison is exported to
 the integrated Markdown audit as match, divergence, or inconclusive.
 
+The audit also records whether a carry has an adjacent tank/fighter in a
+preceding row. Missing adjacency is a LOW-severity structural review signal,
+not a tactical error; the evidence includes the exact slots and explicitly
+marks enemy threat and range data unavailable.
+
 The proposal currently scores role fit, row, centrality, and frontline
 presence. It does not yet consume opponent threat maps, attack range/target
 access, item-specific risk, or a phase-aware tactical threat model. Thus a
