@@ -1123,6 +1123,40 @@ def test_acquisition_reward_requires_matching_native_physical_progression():
         _validate_acquisition_progression_alignment(**missing_progression)
 
 
+def test_reward_audit_reconciles_action_combat_placement_with_ppo_total():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs(
+        combat=[0.25, 0, 0, 0, 0, 0, 0, 0],
+        placement=[0.5, 0, 0, 0, 0, 0, 0, 0],
+        placements=[1, None, None, None, None, None, None, None],
+    )
+    record = _build(ledger, values)
+    player = record["player_rewards"][0]
+    breakdown = player["total_component_breakdown"]
+
+    assert breakdown["action"] == pytest.approx(0.0)
+    assert breakdown["combat"] == pytest.approx(0.25)
+    assert breakdown["placement"] == pytest.approx(0.5)
+    assert breakdown["component_sum"] == pytest.approx(0.75)
+    assert breakdown["ppo_total_reward"] == pytest.approx(0.75)
+    assert breakdown["reconciliation_delta"] == pytest.approx(0.0)
+    assert player["components"]["total"] == pytest.approx(0.75)
+
+
+def test_reward_audit_rejects_ppo_total_that_does_not_match_reward_owners():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    values = _inputs(
+        combat=[0.25, 0, 0, 0, 0, 0, 0, 0],
+        placement=[0.5, 0, 0, 0, 0, 0, 0, 0],
+        placements=[1, None, None, None, None, None, None, None],
+    )
+    values["rewards"][0] += 0.01
+    with pytest.raises(RuntimeError, match="Total PPO reward diverge"):
+        _build(ledger, values)
+
+
 def test_reward_audit_exposes_complete_action_component_reconciliation():
     ledger = RewardAuditLedger()
     ledger.reset("engine-test", 2)
