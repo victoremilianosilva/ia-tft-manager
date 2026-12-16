@@ -118,13 +118,19 @@ def test_missing_geometry_keeps_positioning_inconclusive():
 def test_explicit_same_snapshot_threat_map_is_preserved_in_positioning_evidence():
     state = _state_with_units([(24, "ranged-carry", "marksman")])
     state["board"][24]["attack_range"] = 4
-    state["positioning_context"] = {
-        "schema_version": 1,
-        "phase": "planning",
-        "threat_coverage_complete": True,
-        "threatened_board_slots": [24],
-        "evidence_source": "native_threat_projection",
-    }
+    state.update({
+        "engine_match_id": 91,
+        "player_id": 2,
+        "round": 7,
+        "strategic_state": {
+            "strategic_context_sequence": 144,
+            "active_composition_id": "comp-threat",
+            "active_composition_version": 5,
+        },
+    })
+    state["positioning_context"] = _threat_state(
+        phase="planning", threatened_slots=(24,)
+    )["positioning_context"]
     report = {"issues": []}
     audit_positioning_and_composition([{
         "event_type": "action", "step": 2, "stage": 4, "round_in_stage": 1,
@@ -203,6 +209,7 @@ def test_markdown_reports_threat_coverage_and_inconclusive_counts():
         "log_files": [],
         "players_seen": ["0"],
         "entries_read": 1,
+        "notes": [],
         "positioning_audit_metrics": {
             "0": {
                 "snapshots_with_board": 1,
