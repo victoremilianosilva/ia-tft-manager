@@ -20,7 +20,7 @@ native, versioned `board_orientation_contract`:
 - `contract_id = tft.board-orientation`
 - `contract_version = 1`
 - `source = native_engine`
-- `frontline_rows` is a non-empty list of unique row indices in [0, 3].
+- `frontline_rows` contains exactly two unique row indices in [0, 3].
 
 Viewer-authored assumptions, missing metadata, malformed contracts, and old
 snapshots remain inconclusive. The current geometry declaration alone is not
