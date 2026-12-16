@@ -3670,13 +3670,20 @@ def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | 
 
 def _accumulate_positioning_comparison(policy_output: dict, statuses: Counter, reasons: Counter) -> None:
     """Summarize the Viewer-only PPO versus native positioning proposal comparison."""
+    if not isinstance(policy_output, dict):
+        statuses["invalid_policy_output"] += 1
+        return
     comparison = policy_output.get("positioning_policy_comparison")
     if not isinstance(comparison, dict):
         statuses["not_recorded"] += 1
         return
     status = comparison.get("status")
-    statuses[str(status) if status in {"match", "divergence", "inconclusive"} else "unknown"] += 1
-    reasons[str(comparison.get("reason") or "reason_unavailable")] += 1
+    statuses[
+        status if isinstance(status, str) and status in {"match", "divergence", "inconclusive"}
+        else "unknown"
+    ] += 1
+    reason = comparison.get("reason")
+    reasons[reason if isinstance(reason, str) and reason else "reason_unavailable"] += 1
 
 
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
