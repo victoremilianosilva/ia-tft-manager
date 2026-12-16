@@ -5403,7 +5403,8 @@ struct TFTEngine::Impl {
     void resolve_combats(
         std::vector<std::string>& events,
         std::array<float, kPlayersPerLobby>& rewards,
-        std::array<float, kPlayersPerLobby>& combat_rewards
+        std::array<float, kPlayersPerLobby>& combat_rewards,
+        bool capture_combat_snapshot_evidence
     ) {
         std::vector<std::size_t> alive;
         alive.reserve(kPlayersPerLobby);
@@ -5944,6 +5945,7 @@ struct TFTEngine::Impl {
                     const bool threat_coverage_complete =
                         snapshot_valid && player_threat_coverage["complete"].get<bool>() &&
                         opponent_threat_coverage["complete"].get<bool>();
+                    if (capture_combat_snapshot_evidence) {
                     const nlohmann::json combat_snapshot_event{
                         {"contract_id", "tft.combat-snapshot.v2"},
                         {"match_id", snapshot.match_id},
@@ -6068,6 +6070,7 @@ struct TFTEngine::Impl {
                               reverse_matchup["opponent_threat_coverage"]);
                     events.emplace_back(
                         "COMBAT_SNAPSHOT_V2:" + reverse_combat_snapshot_event.dump());
+                    }
                 }
                 const auto combat = combat_engine.simulate(input);
                 if (!combat.success || !combat.completed)
@@ -8426,7 +8429,8 @@ StepResult TFTEngine::step(
         const auto rewards_before_combat = round_rewards;
         const auto current_round_number = step_round_number;
         if (is_pvp_round(current_round_number)) {
-            impl_->resolve_combats(round_events, round_rewards, combat_rewards);
+            impl_->resolve_combats(
+            round_events, round_rewards, combat_rewards, capture_audit_snapshot);
         } else {
             for (auto& player_env : impl_->player_envs) {
                 player_env.info.opponent_id.reset();
