@@ -3668,6 +3668,17 @@ def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | 
     return metrics, "\n".join(lines)
 
 
+def _accumulate_positioning_comparison(policy_output: dict, statuses: Counter, reasons: Counter) -> None:
+    """Summarize the Viewer-only PPO versus native positioning proposal comparison."""
+    comparison = policy_output.get("positioning_policy_comparison")
+    if not isinstance(comparison, dict):
+        statuses["not_recorded"] += 1
+        return
+    status = comparison.get("status")
+    statuses[str(status) if status in {"match", "divergence", "inconclusive"} else "unknown"] += 1
+    reasons[str(comparison.get("reason") or "reason_unavailable")] += 1
+
+
 def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     """Validate and summarize the exact inference-context stream without loading it all."""
     sqlite_path = session_root / "viewer_session.sqlite3"
@@ -3704,6 +3715,8 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
     policy_logit_heads = Counter()
     viewer_only_context_count = 0
     missing_input_fields = Counter()
+    positioning_comparison_statuses = Counter()
+    positioning_comparison_reasons = Counter()
     total = 0
     for record in records:
         total += 1
@@ -3740,6 +3753,9 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
             record.get("viewer_only_context_not_passed_to_policy") is not None
         )
         policy_output = record.get("policy_output") or {}
+        _accumulate_positioning_comparison(
+            policy_output, positioning_comparison_statuses, positioning_comparison_reasons
+        )
         for distribution in policy_output.get("distributions", []) if isinstance(policy_output.get("distributions"), list) else []:
             if isinstance(distribution, dict) and distribution.get("logits") is not None:
                 policy_logit_heads[str(distribution.get("head") or "unknown")] += 1
@@ -3770,6 +3786,8 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         "future_projection_status_counts": dict(future_projection_status),
         "viewer_only_context_record_count": viewer_only_context_count,
         "policy_logit_head_counts": dict(policy_logit_heads),
+        "positioning_comparison_status_counts": dict(positioning_comparison_statuses),
+        "positioning_comparison_reason_counts": dict(positioning_comparison_reasons),
         "missing_policy_input_fields": dict(missing_input_fields),
         "player_sequence_gap_count": gap_count,
         "player_sequence_duplicate_count": sum(
@@ -3798,6 +3816,29 @@ def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
         f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
         "",
         "## Decisões por jogador",
+        "",
+        "### PPO × proposta nativa de posicionamento",
+        "",
+        (
+            "- Comparações: "
+            + ", ".join(
+                f"{status}={count}"
+                for status, count in sorted(positioning_comparison_statuses.items())
+            )
+            + "."
+            if positioning_comparison_statuses else
+            "- Nenhuma comparação de posicionamento foi registrada."
+        ),
+        (
+            "- Motivos: "
+            + ", ".join(
+                f"{reason}={count}"
+                for reason, count in sorted(positioning_comparison_reasons.items())
+            )
+            + "."
+            if positioning_comparison_reasons else
+            "- Motivos indisponíveis."
+        ),
         "",
         "| Jogador | Decisões | Lacunas | Duplicadas | Fora de ordem | Dimensões da observação | Hashes semânticos |",
         "|---|---:|---:|---:|---:|---|---:|",
