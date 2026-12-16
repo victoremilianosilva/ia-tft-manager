@@ -215,6 +215,52 @@ def test_combat_start_threat_rejects_forged_target_geometry(mutate, reason):
     assert result["reason"] == reason
 
 
+def test_combat_start_threat_supports_reciprocal_matchup_side():
+    from copy import deepcopy
+    from viewer.positioning_context import assess_combat_start_threat
+
+    snapshot = deepcopy(_combat_snapshot())
+    snapshot["player_id"], snapshot["opponent_id"] = snapshot["opponent_id"], snapshot["player_id"]
+    snapshot["player_units"], snapshot["opponent_units"] = snapshot["opponent_units"], snapshot["player_units"]
+    snapshot["player_unit_uuids"], snapshot["opponent_unit_uuids"] = snapshot["opponent_unit_uuids"], snapshot["player_unit_uuids"]
+    matchup = snapshot["matchup"]
+    matchup["player_id"], matchup["opponent_id"] = matchup["opponent_id"], matchup["player_id"]
+    matchup["player_side"], matchup["opponent_side"] = 1, 0
+    matchup["player_transform_id"], matchup["opponent_transform_id"] = "mirror_columns", "identity"
+    matchup["player_threat_coverage"] = {
+        "attacker_side": 0,
+        "attacker_transform_id": "identity",
+        "distance_metric": "manhattan",
+        "range_comparison": "distance <= attack_range",
+        "complete": True,
+        "threatened_target_slots": [17],
+        "threats": [{
+            "origin": {
+                "engine_unit_id": 41,
+                "unit_uuid": "enemy-uuid",
+                "source_board_slot": 3,
+                "combat_x": 3,
+                "combat_y": 0,
+                "side": 0,
+                "transform_id": "identity",
+            },
+            "attack_range": 2.0,
+            "can_attack": True,
+            "selected_target": {
+                "unit_uuid": "ally-uuid",
+                "source_board_slot": 17,
+                "combat_x": 3,
+                "combat_y": 2,
+                "distance": 2,
+                "in_attack_range": True,
+            },
+        }],
+    }
+    result = assess_combat_start_threat(17, snapshot)
+    assert result["status"] == "threatened"
+    assert result["evidence_source"] == "native_combat_snapshot"
+
+
 def test_combat_start_complete_map_confirms_unthreatened_slot():
     from viewer.positioning_context import assess_combat_start_threat
 
