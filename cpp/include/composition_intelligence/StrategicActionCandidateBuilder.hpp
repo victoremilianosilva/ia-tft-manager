@@ -318,15 +318,26 @@ public:
                 snapshot.masks = native.masks;
                 snapshot.board_unit_uuids = native.board_unit_uuids;
                 snapshot.bench_unit_uuids = native.bench_unit_uuids;
-                StrategicPositionRole role = StrategicPositionRole::Flex;
-                switch (unit->role) {
-                    case UnitRole::MainCarry: role = StrategicPositionRole::MainCarry; break;
-                    case UnitRole::SecondaryCarry: role = StrategicPositionRole::SecondaryCarry; break;
-                    case UnitRole::Frontline: role = StrategicPositionRole::Frontline; break;
-                    case UnitRole::Support: role = StrategicPositionRole::Support; break;
-                    case UnitRole::Flex: role = StrategicPositionRole::Flex; break;
+                const auto positioning_role = [](UnitRole value) {
+                    switch (value) {
+                        case UnitRole::MainCarry: return StrategicPositionRole::MainCarry;
+                        case UnitRole::SecondaryCarry: return StrategicPositionRole::SecondaryCarry;
+                        case UnitRole::Frontline: return StrategicPositionRole::Frontline;
+                        case UnitRole::Support: return StrategicPositionRole::Support;
+                        case UnitRole::Flex: return StrategicPositionRole::Flex;
+                    }
+                    return StrategicPositionRole::Unknown;
+                };
+                // The requested champion constrains which unit may move, but
+                // scoring needs every active composition role to evaluate
+                // adjacent frontline support and the existing board formation.
+                for (const auto& composition_unit : active->candidate.units) {
+                    snapshot.composition_units.push_back({
+                        composition_unit.champion_id,
+                        positioning_role(composition_unit.role),
+                        composition_unit.priority,
+                    });
                 }
-                snapshot.composition_units.push_back({unit->champion_id, role, unit->priority});
                 auto proposal = StrategicPositionPlanner{}.plan(snapshot);
                 if (!proposal.available()) continue;
                 native.requested_move_targets.push_back({
