@@ -96,6 +96,7 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
                 "threatened_target_slots": list(threatened_slots),
                 "threats": [{
                     "origin": {
+                        "engine_unit_id": 41,
                         "unit_uuid": "enemy-uuid",
                         "source_board_slot": 3,
                         "combat_x": 3,
@@ -124,6 +125,7 @@ def test_combat_start_threat_is_traced_to_enemy_uuid_origin_and_range():
     assert result["combat_sequence"] == 12
     assert result["threat_sources"] == [{
         "attacker_unit_uuid": "enemy-uuid",
+        "attacker_engine_unit_id": 41,
         "attacker_board_slot": 3,
         "attacker_combat_position": {"x": 3, "y": 0},
         "attacker_transform_id": "mirror_columns",
