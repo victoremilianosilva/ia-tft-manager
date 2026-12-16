@@ -1401,6 +1401,8 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
                 "payload": event_payload,
             })
         opportunity_audit = audit_item_opportunities(opportunity_rows, active_item_catalog)
+        opportunity_audit["observation_count"] = len(opportunity_audit.get("observations", []))
+        opportunity_audit["observations"] = opportunity_audit.get("observations", [])[:50]
         report.setdefault("item_opportunity_metrics", {})[player] = opportunity_audit
     except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
         report.setdefault("item_opportunity_metrics", {})[player] = {
