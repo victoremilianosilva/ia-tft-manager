@@ -2,19 +2,35 @@ import pytest
 
 from viewer.positioning_context import assess_positioning_context
 
+from viewer.board_geometry import (
+    BOARD_GEOMETRY_ID, BOARD_GEOMETRY_VERSION, BOARD_POSITION_FORMULA,
+)
+
+
+def _positioning_state(context=None):
+    state = {
+        "board_geometry_id": BOARD_GEOMETRY_ID,
+        "board_geometry_version": BOARD_GEOMETRY_VERSION,
+        "board_rows": 4,
+        "board_columns": 7,
+        "board_position_formula": BOARD_POSITION_FORMULA,
+    }
+    if context is not None:
+        state["positioning_context"] = context
+    return state
+
+
 
 @pytest.mark.parametrize("role", ["tank", "carry", "melee", "ranged"])
 def test_complete_phase_and_threat_evidence_classifies_the_exact_slot(role):
     unit = {"role": role, "attack_range": 4 if role == "ranged" else 1}
-    state = {
-        "positioning_context": {
-            "schema_version": 1,
-            "phase": "planning",
-            "threat_coverage_complete": True,
-            "threatened_board_slots": [17],
-            "evidence_source": "native_threat_projection",
-        }
-    }
+    state = _positioning_state({
+        "schema_version": 1,
+        "phase": "planning",
+        "threat_coverage_complete": True,
+        "threatened_board_slots": [17],
+        "evidence_source": "native_threat_projection",
+    })
     result = assess_positioning_context(unit, 17, state)
     assert result["status"] == "threatened"
     assert result["threatened"] is True
@@ -26,10 +42,10 @@ def test_complete_threat_map_can_confirm_slot_is_not_directly_threatened():
     result = assess_positioning_context(
         {"attack_range": 4},
         24,
-        {"positioning_context": {
+        _positioning_state({
             "schema_version": 1, "phase": "combat",
             "threat_coverage_complete": True, "threatened_board_slots": [],
-        }},
+        }),
     )
     assert result["status"] == "clear"
     assert result["threatened"] is False
@@ -48,7 +64,7 @@ def test_complete_threat_map_can_confirm_slot_is_not_directly_threatened():
     ],
 )
 def test_missing_or_invalid_threat_evidence_is_inconclusive(context, reason):
-    state = {} if context is None else {"positioning_context": context}
+    state = _positioning_state(context)
     result = assess_positioning_context({"attack_range": 3}, 17, state)
     assert result["status"] == "inconclusive"
     assert result["reason"] == reason
@@ -59,9 +75,9 @@ def test_phase_and_attack_range_are_required_even_with_threat_map():
         "schema_version": 1, "phase": "planning",
         "threat_coverage_complete": True, "threatened_board_slots": [17],
     }
-    assert assess_positioning_context({}, 17, {"positioning_context": context})["status"] == "inconclusive"
+    assert assess_positioning_context({}, 17, _positioning_state(context))["status"] == "inconclusive"
     context.pop("phase")
-    assert assess_positioning_context({"attack_range": 3}, 17, {"positioning_context": context})["status"] == "inconclusive"
+    assert assess_positioning_context({"attack_range": 3}, 17, _positioning_state(context))["status"] == "inconclusive"
 
 
 def _combat_snapshot(threatened_slots=(17,), *, complete=True):
