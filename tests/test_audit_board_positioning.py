@@ -1,4 +1,4 @@
-from scripts.audit_viewer_match import audit_positioning_and_composition
+from scripts.audit_viewer_match import audit_positioning_and_composition, markdown_report
 from viewer.positioning_context import assess_positioning_context
 
 
@@ -178,3 +178,29 @@ def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
     assert issue["severity"] == "LOW"
     assert issue["evidence"]["tactical_assessment"]["status"] == "threatened"
     assert issue["evidence"]["tactical_assessment"]["phase"] == "combat"
+
+
+
+def test_markdown_reports_threat_coverage_and_inconclusive_counts():
+    report = {
+        "issues": [],
+        "log_files": [],
+        "players_seen": ["0"],
+        "entries_read": 1,
+        "positioning_audit_metrics": {
+            "0": {
+                "snapshots_with_board": 1,
+                "orientation_verified_snapshots": 1,
+                "orientation_inconclusive_snapshots": 0,
+                "structural_review_alerts": 1,
+                "carry_protection_review_alerts": 1,
+                "tactical_threatened_units": 1,
+                "tactical_clear_units": 2,
+                "tactical_inconclusive_units": 3,
+            }
+        },
+    }
+    markdown = markdown_report(report)
+    assert "Ameaçados" in markdown
+    assert "| 0 | 1 | 1 | 0 | 1 | 1 | 1 | 2 | 3 |" in markdown
+    assert "conclusão tática permanece inconclusiva" in markdown
