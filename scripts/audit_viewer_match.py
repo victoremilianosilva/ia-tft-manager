@@ -2602,8 +2602,8 @@ def markdown_report(report: dict) -> str:
         lines += [
             "### Geometria e proteção de posicionamento",
             "",
-            "| Jogador | Snapshots com tabuleiro | Orientação validada | Inconclusivos | Revisões estruturais | Revisões de proteção de carry |",
-            "|---|---:|---:|---:|---:|---:|",
+            "| Jogador | Snapshots | Orientação validada | Orientação inconclusiva | Revisões estruturais | Proteção de carry | Ameaçados | Sem ameaça no mapa | Ameaça inconclusiva |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for player, metrics in sorted(positioning_by_player.items()):
             lines.append(
@@ -2611,7 +2611,10 @@ def markdown_report(report: dict) -> str:
                 f"{metrics.get('orientation_verified_snapshots', 0)} | "
                 f"{metrics.get('orientation_inconclusive_snapshots', 0)} | "
                 f"{metrics.get('structural_review_alerts', 0)} | "
-                f"{metrics.get('carry_protection_review_alerts', 0)} |"
+                f"{metrics.get('carry_protection_review_alerts', 0)} | "
+                f"{metrics.get('tactical_threatened_units', 0)} | "
+                f"{metrics.get('tactical_clear_units', 0)} | "
+                f"{metrics.get('tactical_inconclusive_units', 0)} |"
             )
         lines += [
             "",
