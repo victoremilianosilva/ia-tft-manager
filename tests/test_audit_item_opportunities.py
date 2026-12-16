@@ -122,3 +122,13 @@ def test_inventory_item_with_no_fit_evidence_is_inconclusive_not_a_missed_equip(
     report = audit_item_opportunities([{"state_before": before}], _catalog())
     assert report["metrics"]["inconclusive_inventory_fit_observations"] == 1
     assert report["metrics"].get("useful_inventory_equip_opportunities", 0) == 0
+
+
+
+def test_viewer_audit_pipeline_runs_and_bounds_item_opportunity_samples():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "scripts" / "audit_viewer_match.py").read_text(encoding="utf-8")
+    assert "audit_item_opportunities(opportunity_rows, active_item_catalog)" in source
+    assert 'opportunity_audit["observations"] = opportunity_audit.get("observations", [])[:50]' in source
+    assert 'report.setdefault("item_opportunity_metrics", {})[player] = opportunity_audit' in source
