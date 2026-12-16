@@ -335,8 +335,8 @@ void builder_passes_all_composition_roles_to_carry_positioning() {
     composition.set_id = "TFT18";
     composition.target_board_size = 2;
     composition.units = {
-        {10, UnitRole::MainCarry, true, 90},
-        {20, UnitRole::Frontline, true, 80},
+        {10, tft::composition_intelligence::UnitRole::MainCarry, true, 90},
+        {20, tft::composition_intelligence::UnitRole::Frontline, true, 80},
     };
     const std::optional<ActiveComposition> active = ActiveComposition{composition, 4};
 
