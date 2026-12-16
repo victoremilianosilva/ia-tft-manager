@@ -200,6 +200,7 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
         counts = _component_counts(components)
         order = [_item_id(value) for value in before.get("item_component_catalog", component_ids)]
         order_index = {value: index for index, value in enumerate(order) if value}
+        target_snapshot_available = isinstance(before.get("board"), list) and isinstance(before.get("bench"), list)
         targets = _occupied_targets(before)
         recipe_fit = _matrix(before, "item_recipe_target_fit", "recipe_target_fit")
         reservations = _reservation_reasons(before)
@@ -242,6 +243,10 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
             for inventory_slot, raw_item in enumerate(inventory[:9]):
                 item_id = _item_id(raw_item)
                 if not item_id:
+                    continue
+                if not target_snapshot_available:
+                    metrics["inconclusive_inventory_fit_observations"] += 1
+                    equip_observations.append({"item_id": item_id, "status": "inconclusive", "reason": "native_target_snapshot_missing"})
                     continue
                 if not targets:
                     metrics["no_legal_equip_target_observations"] += 1
@@ -289,6 +294,10 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
                     reasons = {key: reservations[key] for key in (first, second) if key in reservations}
                     metrics["reserved_recipe_observations"] += 1
                     row_observations.append({**recipe, "status": "reserved_justified", "reservation_reasons": reasons})
+                    continue
+                if not target_snapshot_available:
+                    metrics["inconclusive_recipe_observations"] += 1
+                    row_observations.append({**recipe, "status": "inconclusive", "reason": "native_target_snapshot_missing"})
                     continue
                 if not targets:
                     metrics["no_legal_target_observations"] += 1
