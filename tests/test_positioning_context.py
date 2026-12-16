@@ -67,7 +67,7 @@ def test_complete_threat_map_can_confirm_slot_is_not_directly_threatened():
         24,
         _positioning_state({
             "schema_version": 1, "phase": "combat",
-            "threat_coverage_complete": True, "threatened_board_slots": [],
+            "threat_coverage_complete": True, "threatened_board_slots": [],\n            "evidence_source": "native_threat_projection",
         }),
     )
     assert result["status"] == "clear"
