@@ -2154,6 +2154,11 @@ def build_action_evaluator_decision_audit(
         comparison = evaluator.get("comparison") if isinstance(evaluator.get("comparison"), dict) else {}
         contextual = evaluator.get("contextual_evaluator") if isinstance(evaluator.get("contextual_evaluator"), dict) else {}
         baseline = evaluator.get("baseline_evaluator") if isinstance(evaluator.get("baseline_evaluator"), dict) else {}
+        policy_output = context.get("policy_output")
+        policy_output = policy_output if isinstance(policy_output, dict) else {}
+        positioning_policy_comparison = policy_output.get("positioning_policy_comparison")
+        if not isinstance(positioning_policy_comparison, dict):
+            positioning_policy_comparison = None
         evaluator_input_delivery = context.get("evaluator_input_delivery")
         evaluator_input_delivery = (
             evaluator_input_delivery if isinstance(evaluator_input_delivery, dict) else {}
@@ -2256,6 +2261,7 @@ def build_action_evaluator_decision_audit(
             "ppo_candidate_coverage": candidate_coverage,
             "ppo_action_kind": ppo_kind,
             "strategic_positioning": evaluator.get("strategic_positioning"),
+            "positioning_policy_comparison": positioning_policy_comparison,
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
             "correlation_semantics": (
