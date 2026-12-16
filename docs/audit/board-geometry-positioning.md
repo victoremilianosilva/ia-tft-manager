@@ -69,6 +69,14 @@ each selected target resolves to the player's roster UUID/slot. The consumer
 reconstructs threatened slots from the per-attacker selected-target evidence
 and rejects any mismatch with the producer's summary.
 
+The Viewer correlates each combat event to the action batch that caused that
+combat before writing the decision-context record. The join requires an exact
+match on engine episode, player, round, global decision sequence, and that
+player's decision sequence. The assessment is therefore stored with the
+originating PPO action, not with the next observation or a later action from
+the same match. Missing, stale, malformed, or duplicate matches are recorded
+as inconclusive; match/player identity alone is never sufficient.
+
 The combat-snapshot consumer also validates phase, combat sequence,
 matchup orientation, coverage contract, and each threat origin/range trace
 before classifying a slot. The result is explicitly scoped to observed
