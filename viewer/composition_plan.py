@@ -60,8 +60,15 @@ def suggest_initial_positions(units: list[dict]) -> dict[int, dict]:
 
 
 
-def is_position_misplaced(unit: dict, row: int) -> bool:
-    """Flag only clear front/backline mismatches; rows are zero-based."""
+def is_position_misplaced(unit: dict, row: int, frontline_rows: tuple[int, ...] | list[int]) -> bool:
+    """Flag a role/row mismatch only against explicitly validated native orientation."""
+    if isinstance(row, bool) or not isinstance(row, int) or row not in range(4):
+        return False
+    if not isinstance(frontline_rows, (tuple, list)) or not frontline_rows:
+        return False
+    if any(isinstance(value, bool) or not isinstance(value, int) or value not in range(4) for value in frontline_rows):
+        return False
+    is_front_row = row in frontline_rows
     profile = unit.get("combat_profile") or {}
     role_name = str(unit.get("role_name") or profile.get("role_name") or "").casefold()
     is_front = bool(profile.get("is_tank") or profile.get("is_fighter")) or role_name in {"tank", "fighter", "bruiser"}
@@ -75,8 +82,8 @@ def is_position_misplaced(unit: dict, row: int) -> bool:
         else:
             return False
     if is_front:
-        return row >= 2
+        return not is_front_row
     if is_back:
-        return row <= 1
+        return is_front_row
     # Unknown roles should not be marked as wrong based on a guess.
     return False
