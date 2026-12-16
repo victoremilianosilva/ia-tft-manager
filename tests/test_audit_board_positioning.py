@@ -250,3 +250,12 @@ def test_unknown_positioning_phase_is_inconclusive():
     result = assess_positioning_context({"attack_range": 4}, 24, state)
     assert result["status"] == "inconclusive"
     assert result["reason"] == "unsupported_positioning_phase"
+
+
+
+def test_threat_evidence_without_source_attribution_is_inconclusive():
+    state = _threat_state()
+    state["positioning_context"].pop("evidence_source")
+    result = assess_positioning_context({"attack_range": 4}, 24, state)
+    assert result["status"] == "inconclusive"
+    assert result["reason"] == "threat_evidence_source_unavailable"
