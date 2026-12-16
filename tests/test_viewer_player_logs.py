@@ -2,7 +2,10 @@
 import json
 import sqlite3
 
-from viewer.player_logs import PlayerJsonLogWriter, _reward_audit_for_player, _reward_audit_components
+from viewer.player_logs import (
+    PlayerJsonLogWriter, _attach_native_board_geometry,
+    _reward_audit_for_player, _reward_audit_components,
+)
 from viewer.sqlite_store import ViewerSQLiteStore
 from scripts.audit_viewer_match import audit_economic_actions
 
@@ -398,6 +401,22 @@ def test_economic_action_audit_flags_unused_level_up_and_ignores_non_actions():
     assert metrics["xp_level_up_unused"] == 1
     assert metrics["actions"] == 2
 
+
+
+def test_player_log_snapshot_inherits_validated_root_board_geometry():
+    state = {"board": [_unit() for _ in range(28)]}
+    native_snapshot = {
+        "board_geometry_id": "tft.board-grid.rectangular-4x7",
+        "board_geometry_version": 1,
+        "board_rows": 4,
+        "board_columns": 7,
+        "board_position_formula": "row=slot/7;column=slot%7",
+    }
+    _attach_native_board_geometry(state, native_snapshot)
+    assert state["native_state_snapshot"] == native_snapshot
+
+    _attach_native_board_geometry(state, {**native_snapshot, "board_columns": 6})
+    assert state["native_state_snapshot"] == native_snapshot
 
 
 def test_player_snapshot_preserves_board_quality_diagnostics():
