@@ -1915,6 +1915,8 @@ class ViewerSession:
                     "decision_sequence": previous_diagnostic.get("decision_sequence"),
                     "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
                     "engine_match_id": previous_diagnostic.get("engine_match_id"),
+                    "round": previous_diagnostic.get("round"),
+                    "_decision_context_record": previous_diagnostic.get("_decision_context_record"),
                     "composition_id": previous_diagnostic.get("composition_id"),
                     "composition_version": previous_diagnostic.get("composition_version"),
                 }
