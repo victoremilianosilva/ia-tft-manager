@@ -180,14 +180,20 @@ def assess_combat_start_threat(
         or matchup.get("opponent_side") != 1
         or matchup.get("player_transform_id") != "identity"
         or matchup.get("opponent_transform_id") != "mirror_columns"
-        or matchup.get("match_id") != combat_snapshot.get("match_id")
-        or matchup.get("player_id") != combat_snapshot.get("player_id")
-        or matchup.get("opponent_id") != combat_snapshot.get("opponent_id")
-        or matchup.get("round") != combat_snapshot.get("round")
-        or matchup.get("decision_sequence") != combat_snapshot.get("decision_sequence")
-        or matchup.get("combat_sequence") != combat_snapshot.get("combat_sequence")
     ):
         result["reason"] = "matchup_orientation_invalid"
+        return result
+    identity_fields = ("match_id", "player_id", "opponent_id", "round",
+                       "decision_sequence", "combat_sequence")
+    if any(
+        type(matchup.get(key)) is not int
+        or matchup.get(key) != combat_snapshot.get(key)
+        for key in identity_fields
+    ):
+        result["reason"] = "matchup_identity_sequence_mismatch"
+        return result
+    if combat_snapshot.get("phase_source") != "TFTEngine::resolve_combats":
+        result["reason"] = "combat_phase_source_unverified"
         return result
 
     sequence = combat_snapshot.get("combat_sequence")
