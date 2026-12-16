@@ -1153,7 +1153,7 @@ def test_reward_audit_rejects_ppo_total_that_does_not_match_reward_owners():
         placements=[1, None, None, None, None, None, None, None],
     )
     values["rewards"][0] += 0.01
-    with pytest.raises(RuntimeError, match="Total PPO reward diverge"):
+    with pytest.raises(ValueError, match="Reward total diverge da soma action \\+ combat \\+ placement"):
         _build(ledger, values)
 
 
