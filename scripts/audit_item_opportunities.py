@@ -215,6 +215,8 @@ def audit_item_opportunities(records: list[dict[str, Any]], catalog: dict[str, A
         if isinstance(selected_target, dict):
             selected_target = selected_target.get("uuid")
         target_by_slot = {slot: uuid for slot, uuid, _ in targets}
+        if selected_target not in target_by_slot.values():
+            selected_target = None
         if not selected_target and isinstance(selected_action, list):
             target_index = selected_action[3] if craft_selected and len(selected_action) > 3 else (
                 selected_action[2] if action_kind == 7 and len(selected_action) > 2 else None)
