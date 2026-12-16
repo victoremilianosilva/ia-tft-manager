@@ -352,7 +352,7 @@ def build_longitudinal_audit(sessions: list[dict], diagnostics: list[dict] | Non
             "Placement and survival describe realized outcomes, not ex-ante decision quality.",
             "Evaluator agreement is a comparison metric only and is never a PPO training target.",
             "95% intervals are approximate normal intervals for means and Wilson intervals for rates.",
-            "Regression candidates indicate distribution shifts, not causal proof; inspect sample size and run compatibility.",
+            "Candidatos a regressão indicam mudanças de distribuição, não provam causalidade; inspecione amostra e compatibilidade.",
             "Missing metrics remain unavailable and are never imputed as zero.",
         ],
     }
