@@ -23,6 +23,7 @@ from viewer.diagnostics_config import (
     configure_viewer_shadow_diagnostics as _configure_viewer_shadow_diagnostics,
     restore_viewer_shadow_diagnostics as _restore_viewer_shadow_diagnostics,
 )
+from viewer.positioning_comparison import compare_ppo_positioning_action
 from viewer.shadow_diagnostics import (
     shadow_evaluator_context_for_decision as _shadow_evaluator_context_for_decision,
     shadow_auxiliary_supervision_for_decision as _shadow_auxiliary_supervision_for_decision,
@@ -1513,6 +1514,25 @@ class ViewerSession:
         if isinstance(shadow_composition, Mapping):
             diag["composition_id"] = shadow_composition.get("composition_id")
             diag["composition_version"] = shadow_composition.get("composition_version")
+        native_player_state_for_positioning = native_players[player_id]
+        native_strategic_state = (
+            native_player_state_for_positioning.get("strategic_state")
+            if isinstance(native_player_state_for_positioning, Mapping) else {}
+        )
+        if not isinstance(native_strategic_state, Mapping):
+            native_strategic_state = {}
+        diag["positioning_policy_comparison"] = compare_ppo_positioning_action(
+            action,
+            {
+                "engine_match_id": snapshot.get("episode_id"),
+                "player_id": player_id,
+                "round": native_strategic_state.get("round", snapshot.get("round")),
+                "strategic_context_sequence": native_strategic_state.get("strategic_context_sequence"),
+                "composition_id": native_strategic_state.get("active_composition_id"),
+                "composition_version": native_strategic_state.get("active_composition_version"),
+            },
+            shadow_composition if isinstance(shadow_composition, Mapping) else None,
+        )
         if self._decision_context_writer is not None:
             semantic_items = {
                 key: _jsonable(value)
