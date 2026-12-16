@@ -14,17 +14,16 @@ face the opponent or establish that rows 0–1 are always the frontline.
 
 ## Orientation evidence
 
-Role-versus-row checks are enabled only when the player snapshot contains a
-native, versioned `board_orientation_contract`:
+The native implementation establishes the player-facing row convention:
+`PositioningEngine` scores tanks/fighters toward lower row indices and carries
+toward higher row indices; `BoardEvaluation` treats rows 0–1 as the frontline
+region for protection and formation checks. `NativeSpatialContext` also
+encodes frontline support from a smaller row index toward a larger one.
 
-- `contract_id = tft.board-orientation`
-- `contract_version = 1`
-- `source = native_engine`
-- `frontline_rows` contains exactly two unique row indices in [0, 3].
-
-Viewer-authored assumptions, missing metadata, malformed contracts, and old
-snapshots remain inconclusive. The current geometry declaration alone is not
-orientation evidence.
+The Viewer may resolve frontline rows as `(0, 1)` only after validating the
+native snapshot's exact 4×7 row-major geometry declaration. Missing, malformed,
+legacy, or differently shaped geometry remains inconclusive. The Viewer must
+not infer orientation from screen layout alone.
 
 ## Interpretation
 
