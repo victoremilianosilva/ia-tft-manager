@@ -56,7 +56,9 @@ def test_unprotected_carry_is_only_a_structural_review_without_threat_evidence()
     assert issue["evidence"]["tactical_conclusion"] == "inconclusive"
     assert issue["evidence"]["adjacent_frontline_protectors"] == []
     assert issue["evidence"]["range_evidence"] == "unavailable_in_snapshot"
-    assert issue["evidence"]["enemy_threat_evidence"] == "unavailable_in_snapshot"
+    assert issue["evidence"]["enemy_threat_evidence"] == "positioning_threat_context_unavailable"
+    assert issue["evidence"]["tactical_assessment"]["status"] == "inconclusive"
+    assert report["positioning_audit_metrics"]["0"]["tactical_inconclusive_units"] == 2
 
 
 def test_missing_geometry_keeps_positioning_inconclusive():
@@ -70,3 +72,24 @@ def test_missing_geometry_keeps_positioning_inconclusive():
     }
     assert positioning_codes == set()
     assert report["positioning_audit_metrics"]["0"]["orientation_inconclusive_snapshots"] == 1
+
+
+
+def test_explicit_same_snapshot_threat_map_is_preserved_in_positioning_evidence():
+    state = _state_with_units([(24, "ranged-carry", "marksman")])
+    state["board"][24]["attack_range"] = 4
+    state["positioning_context"] = {
+        "schema_version": 1,
+        "phase": "planning",
+        "threat_coverage_complete": True,
+        "threatened_board_slots": [24],
+        "evidence_source": "native_threat_projection",
+    }
+    report = {"issues": []}
+    audit_positioning_and_composition([{
+        "event_type": "action", "step": 2, "stage": 4, "round_in_stage": 1,
+        "payload": {"state_after": state},
+    }], "0", report)
+    metrics = report["positioning_audit_metrics"]["0"]
+    assert metrics["tactical_threatened_units"] == 1
+    assert metrics["tactical_inconclusive_units"] == 0
