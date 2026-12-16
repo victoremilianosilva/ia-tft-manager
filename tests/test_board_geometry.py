@@ -50,35 +50,46 @@ def test_native_geometry_contract_requires_exact_4x7_row_major_declaration():
     assert not validate_geometry_contract(snapshot)
 
 
-def test_frontline_is_inconclusive_without_native_orientation_contract():
+def test_frontline_is_inconclusive_without_native_geometry_contract():
     assert frontline_rows_from_state({"board": [{}] * 28}) is None
 
 
-def test_frontline_requires_versioned_native_orientation_evidence():
+def test_frontline_uses_native_engine_row_orientation_after_geometry_validation():
     state = {
-        "board_orientation_contract": {
-            "contract_id": "tft.board-orientation",
-            "contract_version": 1,
-            "source": "native_engine",
-            "frontline_rows": [2, 3],
+        "board_geometry_id": BOARD_GEOMETRY_ID,
+        "board_geometry_version": BOARD_GEOMETRY_VERSION,
+        "board_rows": 4,
+        "board_columns": 7,
+        "board_position_formula": "row=slot/7;column=slot%7",
+    }
+    assert frontline_rows_from_state(state) == (0, 1)
+
+
+def test_frontline_resolves_from_wrapped_native_snapshot():
+    state = {
+        "native_state_snapshot": {
+            "board_geometry_id": BOARD_GEOMETRY_ID,
+            "board_geometry_version": BOARD_GEOMETRY_VERSION,
+            "board_rows": 4,
+            "board_columns": 7,
+            "board_position_formula": "row=slot/7;column=slot%7",
         }
     }
-    assert frontline_rows_from_state(state) == (2, 3)
+    assert frontline_rows_from_state(state) == (0, 1)
 
 
 @pytest.mark.parametrize(
     "contract",
     [
-        {"contract_id": "tft.board-orientation", "contract_version": 1,
-         "source": "viewer", "frontline_rows": [0, 1]},
-        {"contract_id": "tft.board-orientation", "contract_version": 2,
-         "source": "native_engine", "frontline_rows": [0, 1]},
-        {"contract_id": "tft.board-orientation", "contract_version": 1,
-         "source": "native_engine", "frontline_rows": [0, 0]},
-        {"contract_id": "tft.board-orientation", "contract_version": 1,
-         "source": "native_engine", "frontline_rows": [4]},
-        {"contract_id": "tft.board-orientation", "contract_version": True,
-         "source": "native_engine", "frontline_rows": [0, 1]},
+        {"board_geometry_id": BOARD_GEOMETRY_ID, "board_geometry_version": 1,
+         "board_rows": 4, "board_columns": 7,
+         "board_position_formula": "column=slot/4;row=slot%4"},
+        {"board_geometry_id": BOARD_GEOMETRY_ID, "board_geometry_version": True,
+         "board_rows": 4, "board_columns": 7,
+         "board_position_formula": "row=slot/7;column=slot%7"},
+        {"board_geometry_id": BOARD_GEOMETRY_ID, "board_geometry_version": 1,
+         "board_rows": 7, "board_columns": 4,
+         "board_position_formula": "row=slot/7;column=slot%7"},
     ],
 )
 def test_malformed_or_non_native_orientation_is_inconclusive(contract):
