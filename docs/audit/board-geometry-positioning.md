@@ -50,7 +50,8 @@ Threat evidence is accepted only from `positioning_context` schema v1 when
 the context repeats the validated 4×7 geometry contract and exact native
 identity (match, player, round, strategic-context sequence, composition ID,
 and version). It must also provide a supported phase (`planning` or
-`combat`), complete threat-slot coverage, and a finite unit attack range.
+`combat`), complete threat-slot coverage, a non-empty evidence source, and a
+finite unit attack range.
 Planning results are labeled predicted; combat results are labeled observed.
 Missing, partial, stale, or mismatched evidence stays inconclusive. The current
 native snapshot does not yet publish this threat context, so the production
