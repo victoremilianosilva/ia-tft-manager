@@ -32,8 +32,11 @@ def validate_geometry_contract(snapshot: Mapping) -> bool:
     return bool(
         isinstance(snapshot, Mapping)
         and snapshot.get("board_geometry_id") == BOARD_GEOMETRY_ID
+        and type(snapshot.get("board_geometry_version")) is int
         and snapshot.get("board_geometry_version") == BOARD_GEOMETRY_VERSION
+        and type(snapshot.get("board_rows")) is int
         and snapshot.get("board_rows") == BOARD_ROWS
+        and type(snapshot.get("board_columns")) is int
         and snapshot.get("board_columns") == BOARD_COLUMNS
         and snapshot.get("board_position_formula") == "row=slot/7;column=slot%7"
     )
@@ -48,10 +51,11 @@ def frontline_rows_from_state(state: Mapping) -> tuple[int, ...] | None:
         return None
     rows = contract.get("frontline_rows")
     if (contract.get("contract_id") != BOARD_ORIENTATION_CONTRACT_ID
+            or type(contract.get("contract_version")) is not int
             or contract.get("contract_version") != BOARD_ORIENTATION_CONTRACT_VERSION
             or contract.get("source") != "native_engine"
             or not isinstance(rows, Sequence) or isinstance(rows, (str, bytes))
-            or not rows):
+            or len(rows) != 2):
         return None
     normalized = []
     for row in rows:
