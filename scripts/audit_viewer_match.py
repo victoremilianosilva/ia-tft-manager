@@ -1373,6 +1373,42 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
                     if token in value:
                         item_events[token] += 1
 
+
+    # Run the catalog-backed decision audit on the same ordered player events.
+    # This remains diagnostic-only and fails closed when native projections are absent.
+    try:
+        try:
+            from scripts.audit_item_opportunities import audit_item_opportunities
+        except ImportError:
+            from audit_item_opportunities import audit_item_opportunities
+        catalog_path = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+        with catalog_path.open("r", encoding="utf-8") as catalog_stream:
+            active_item_catalog = json.load(catalog_stream)
+        opportunity_rows = []
+        for event in _ordered_entries(entries):
+            if not isinstance(event, dict) or event.get("event_type") not in ("action", "round_finished"):
+                continue
+            event_payload = event.get("payload") or {}
+            if not isinstance(event_payload, dict):
+                continue
+            opportunity_rows.append({
+                "player_id": player,
+                "round": get_round(event),
+                "selected_action": event_payload.get("selected_action", event_payload.get("action")),
+                "action_name": event_payload.get("action_name"),
+                "state_before": event_payload.get("state_before") or {},
+                "state_after": event_payload.get("state_after") or {},
+                "payload": event_payload,
+            })
+        opportunity_audit = audit_item_opportunities(opportunity_rows, active_item_catalog)
+        report.setdefault("item_opportunity_metrics", {})[player] = opportunity_audit
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        report.setdefault("item_opportunity_metrics", {})[player] = {
+            "status": "inconclusive",
+            "reason": f"item_opportunity_audit_unavailable:{type(exc).__name__}",
+            "detail": str(exc),
+        }
+
     report.setdefault("item_state_metrics", {})[player] = {
         "snapshots": snapshots,
         "snapshots_with_item_evidence": evidence_snapshots,
