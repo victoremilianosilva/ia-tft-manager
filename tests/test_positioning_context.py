@@ -81,9 +81,10 @@ def test_complete_threat_map_can_confirm_slot_is_not_directly_threatened():
         (None, "positioning_threat_context_unavailable"),
         ({"schema_version": 1, "phase": "combat", "threat_coverage_complete": False,
           "threatened_board_slots": [17]}, "threat_coverage_incomplete"),
-        ({"schema_version": 1, "phase": "combat", "threat_coverage_complete": True},
-         "threatened_slots_unavailable"),
         ({"schema_version": 1, "phase": "combat", "threat_coverage_complete": True,
+          "evidence_source": "native_threat_projection"}, "threatened_slots_unavailable"),
+        ({"schema_version": 1, "phase": "combat", "threat_coverage_complete": True,
+          "evidence_source": "native_threat_projection",
           "threatened_board_slots": [28]}, "threatened_slots_invalid"),
     ],
 )
