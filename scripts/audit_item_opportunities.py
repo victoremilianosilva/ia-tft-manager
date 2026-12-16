@@ -340,7 +340,39 @@ def render_markdown(report: dict[str, Any]) -> str:
         "- Missing target-fit evidence remains inconclusive; it never creates a missed-opportunity alert.",
         "- A component reservation is justified only with an explicit reason.",
         "- Unselected useful recipes are review signals, not confirmed errors.", "",
+        "## Decision samples", "",
     ]
+    shown = 0
+    for observation in report.get("observations", []):
+        for recipe in observation.get("recipes", []):
+            lines.append(
+                f"- row={observation.get('row_index')} player={observation.get('player_id')} "
+                f"round={observation.get('round')} recipe={recipe.get('item_id')} "
+                f"status={recipe.get('status')} target={recipe.get('best_target_uuid')} "
+                f"fit={recipe.get('best_target_fit')}"
+            )
+            shown += 1
+            if shown >= 50:
+                lines.append("- Further decision samples omitted from this compact Markdown view.")
+                break
+        if shown >= 50:
+            break
+        for equip in observation.get("inventory_equip", []):
+            lines.append(
+                f"- row={observation.get('row_index')} player={observation.get('player_id')} "
+                f"round={observation.get('round')} inventory_item={equip.get('item_id')} "
+                f"status={equip.get('status')} target={equip.get('best_target_uuid')} "
+                f"fit={equip.get('best_target_fit')}"
+            )
+            shown += 1
+            if shown >= 50:
+                lines.append("- Further decision samples omitted from this compact Markdown view.")
+                break
+        if shown >= 50:
+            break
+    if shown == 0:
+        lines.append("- No decision-level opportunity could be established from the supplied evidence.")
+    lines.append("")
     return "\n".join(lines)
 
 
