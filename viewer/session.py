@@ -1497,6 +1497,7 @@ class ViewerSession:
             "distributions": diagnostics[0],
             "decision_sequence": snapshot.get("decision_sequence"),
             "player_decision_sequence": player_sequences[player_id],
+            "round": snapshot.get("round"),
             "engine_match_id": snapshot.get("episode_id"),
             "episode_id": snapshot.get("episode_id"),
             "engine_instance_id": snapshot.get("engine_instance_id"),
@@ -1818,7 +1819,14 @@ class ViewerSession:
         self._emit("decision_batch", {
             "before": before,
             "players": [
-                {"player_id": i, "action_proposed": actions[i], "policy_diagnostics": diagnostics[i]}
+                {
+                    "player_id": i,
+                    "action_proposed": actions[i],
+                    "policy_diagnostics": {
+                        key: value for key, value in diagnostics[i].items()
+                        if key != "_decision_context_record"
+                    },
+                }
                 for i in range(8)
             ],
         })
@@ -1865,8 +1873,6 @@ class ViewerSession:
                     "engine_match_id": previous_diagnostic.get("engine_match_id"),
                     "round": previous_diagnostic.get("round"),
                     "_decision_context_record": previous_diagnostic.get("_decision_context_record"),
-                    "player_decision_sequence": previous_diagnostic.get("player_decision_sequence"),
-                    "engine_match_id": previous_diagnostic.get("engine_match_id"),
                     "composition_id": previous_diagnostic.get("composition_id"),
                     "composition_version": previous_diagnostic.get("composition_version"),
                 }
