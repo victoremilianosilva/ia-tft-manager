@@ -194,3 +194,53 @@ def test_missing_action_composition_identity_is_inconclusive():
     audit = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
     assert audit["examples"][0]["state_alignment"] == "ppo_action_composition_identity_incomplete"
+
+
+
+def test_same_snapshot_positioning_comparison_is_reported_separately():
+    record = _record(ppo_action="MOVE_BENCH", evaluator_action=5)
+    record["positioning_policy_comparison"] = {
+        "comparison_available": True,
+        "status": "match",
+        "reason": "ppo_move_matches_native_positioning_proposal",
+        "identity": {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+    }
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["positioning_comparison_counts"] == {"match": 1}
+    assert audit["examples"][0]["positioning_comparison"]["status"] == "match"
+    assert "Comparação de posicionamento" in format_contextual_ppo_evaluator_audit(audit)
+
+
+def test_positioning_comparison_identity_mismatch_is_inconclusive():
+    record = _record(ppo_action="MOVE_BENCH", evaluator_action=5)
+    record["positioning_policy_comparison"] = {
+        "comparison_available": True,
+        "status": "match",
+        "identity": {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 21,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+    }
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["positioning_comparison_counts"] == {"inconclusive": 1}
+    assert audit["examples"][0]["positioning_comparison"]["reason"] == (
+        "positioning_identity_not_aligned_with_evaluator"
+    )
+
+
+def test_positioning_comparison_is_inconclusive_when_action_is_not_exactly_matched():
+    record = _record(ppo_action="MOVE_BENCH", evaluator_action=5)
+    record["action_match_status"] = "identity_mismatch"
+    record["positioning_policy_comparison"] = {
+        "comparison_available": True,
+        "status": "match",
+        "identity": {
+            "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+            "composition_id": "comp-a", "composition_version": 4,
+        },
+    }
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["positioning_comparison_counts"] == {"inconclusive": 1}
