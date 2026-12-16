@@ -15,7 +15,30 @@ def _positioning_state(context=None):
         "board_columns": 7,
         "board_position_formula": BOARD_POSITION_FORMULA,
     }
+    state.update({
+        "engine_match_id": 91,
+        "player_id": 2,
+        "round": 8,
+        "strategic_state": {
+            "strategic_context_sequence": 31,
+            "active_composition_id": "test-comp",
+            "active_composition_version": 1,
+        },
+    })
     if context is not None:
+        context = dict(context)
+        context.update({
+            "board_geometry_id": BOARD_GEOMETRY_ID,
+            "board_geometry_version": BOARD_GEOMETRY_VERSION,
+            "board_rows": 4,
+            "board_columns": 7,
+            "board_position_formula": BOARD_POSITION_FORMULA,
+            "identity": {
+                "match_id": 91, "player_id": 2, "round": 8,
+                "sequence": 31, "composition_id": "test-comp",
+                "composition_version": 1,
+            },
+        })
         state["positioning_context"] = context
     return state
 
@@ -136,6 +159,7 @@ def _combat_snapshot(threatened_slots=(17,), *, complete=True):
                         "transform_id": "mirror_columns",
                     },
                     "attack_range": 2.0,
+                    "can_attack": True,
                     "selected_target": {
                         "unit_uuid": "ally-uuid",
                         "source_board_slot": 17,
