@@ -45,6 +45,9 @@ def test_native_geometry_contract_requires_exact_4x7_row_major_declaration():
     assert validate_geometry_contract(snapshot)
     snapshot["board_position_formula"] = "column=slot/4;row=slot%4"
     assert not validate_geometry_contract(snapshot)
+    snapshot["board_position_formula"] = "row=slot/7;column=slot%7"
+    snapshot["board_geometry_version"] = True
+    assert not validate_geometry_contract(snapshot)
 
 
 def test_frontline_is_inconclusive_without_native_orientation_contract():
@@ -74,6 +77,8 @@ def test_frontline_requires_versioned_native_orientation_evidence():
          "source": "native_engine", "frontline_rows": [0, 0]},
         {"contract_id": "tft.board-orientation", "contract_version": 1,
          "source": "native_engine", "frontline_rows": [4]},
+        {"contract_id": "tft.board-orientation", "contract_version": True,
+         "source": "native_engine", "frontline_rows": [0, 1]},
     ],
 )
 def test_malformed_or_non_native_orientation_is_inconclusive(contract):
