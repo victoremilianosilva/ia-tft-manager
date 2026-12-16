@@ -91,6 +91,17 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
         "player_decision_sequence": 20, "decision_sequence": 20,
         "engine_match_id": 42, "composition_id": "comp-a",
         "composition_version": 4,
+        "policy_output": {
+            "positioning_policy_comparison": {
+                "comparison_available": True,
+                "status": "match",
+                "reason": "ppo_move_matches_native_positioning_proposal",
+                "identity": {
+                    "match_id": 42, "player_id": 0, "round": 3, "sequence": 20,
+                    "composition_id": "comp-a", "composition_version": 4,
+                },
+            },
+        },
         "shadow_evaluator_at_decision": {
             "status": "available",
             "diagnostic_identity": {
@@ -131,6 +142,8 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
     )
     contextual = build_contextual_ppo_evaluator_audit(evaluator_audit)
     assert contextual["assessment_counts"] == {"legal_action_kind_agreement": 1}
+    assert evaluator_audit["records"][0]["positioning_policy_comparison"]["status"] == "match"
+    assert contextual["positioning_comparison_counts"] == {"match": 1}
     example = contextual["examples"][0]
     assert example["observed_ppo_reward"]["returned_reward"] == 0.25
     assert example["observed_hp_after"] == 28
