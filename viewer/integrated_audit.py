@@ -2159,6 +2159,9 @@ def build_action_evaluator_decision_audit(
         positioning_policy_comparison = policy_output.get("positioning_policy_comparison")
         if not isinstance(positioning_policy_comparison, dict):
             positioning_policy_comparison = None
+        combat_start_threat_assessment = policy_output.get("combat_start_threat_assessment")
+        if not isinstance(combat_start_threat_assessment, dict):
+            combat_start_threat_assessment = None
         evaluator_input_delivery = context.get("evaluator_input_delivery")
         evaluator_input_delivery = (
             evaluator_input_delivery if isinstance(evaluator_input_delivery, dict) else {}
@@ -2262,6 +2265,7 @@ def build_action_evaluator_decision_audit(
             "ppo_action_kind": ppo_kind,
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "positioning_policy_comparison": positioning_policy_comparison,
+            "combat_start_threat_assessment": combat_start_threat_assessment,
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
             "correlation_semantics": (
