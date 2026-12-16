@@ -95,3 +95,30 @@ def test_markdown_report_keeps_unknowns_and_unselected_opportunities_distinct():
     markdown = render_markdown(report)
     assert "Useful but not selected (review only)" in markdown
     assert "Missing target-fit evidence remains inconclusive" in markdown
+
+
+
+def test_inventory_item_is_evaluated_against_each_legal_unit_and_traced_to_equip():
+    before = _state([])
+    before["item_inventory"] = ["blade"]
+    before["item_inventory_target_fit"] = [[0.9] + [0.0] * 36] + [[0.0] * 37 for _ in range(8)]
+    after = _state([])
+    after["item_inventory"] = []
+    after["board"][0]["items"] = ["blade"]
+    report = audit_item_opportunities([{
+        "selected_action": [7, 0, 0, 0, 0, 0],
+        "state_before": before,
+        "state_after": after,
+    }], _catalog())
+    assert report["metrics"]["useful_inventory_equip_opportunities"] == 1
+    assert report["metrics"]["equip_actions"] == 1
+    assert report["metrics"]["successful_equips"] == 1
+    assert report["metrics"].get("useful_inventory_equip_not_selected", 0) == 0
+
+
+def test_inventory_item_with_no_fit_evidence_is_inconclusive_not_a_missed_equip():
+    before = _state([])
+    before["item_inventory"] = ["blade"]
+    report = audit_item_opportunities([{"state_before": before}], _catalog())
+    assert report["metrics"]["inconclusive_inventory_fit_observations"] == 1
+    assert report["metrics"].get("useful_inventory_equip_opportunities", 0) == 0
