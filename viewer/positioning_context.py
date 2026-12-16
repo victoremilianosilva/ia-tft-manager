@@ -83,6 +83,11 @@ def assess_positioning_context(
     if not isinstance(phase, str) or not phase.strip():
         result["reason"] = "positioning_phase_unavailable"
         return result
+    normalized_phase = phase.strip().casefold()
+    if normalized_phase not in {"planning", "combat"}:
+        result["reason"] = "unsupported_positioning_phase"
+        result["phase"] = phase
+        return result
     if context.get("threat_coverage_complete") is not True:
         result["reason"] = "threat_coverage_incomplete"
         result["phase"] = phase
@@ -116,6 +121,7 @@ def assess_positioning_context(
         "status": "threatened" if threatened else "clear",
         "reason": "slot_in_complete_threat_map" if threatened else "slot_absent_from_complete_threat_map",
         "phase": phase,
+        "assessment_scope": "predicted" if normalized_phase == "planning" else "observed",
         "attack_range": float(raw_range),
         "threatened": threatened,
         "evidence_source": str(context.get("evidence_source") or "native_positioning_context"),
