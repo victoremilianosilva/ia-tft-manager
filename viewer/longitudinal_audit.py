@@ -57,9 +57,6 @@ def compatibility_identity(manifest: dict) -> dict:
     catalogs = manifest.get("catalogs") if isinstance(manifest.get("catalogs"), list) else []
     source = _mapping(manifest.get("source"))
     engine = _mapping(manifest.get("engine"))
-    # Seed and operational output paths are intentionally excluded: different
-    # seeds are replicates, while algorithm/config/features/contracts define
-    # whether the observations answer the same experiment.
     config = {
         key: value for key, value in config.items()
         if key not in {"seed", "checkpoint_path", "total_updates", "run_name", "output_dir"}
@@ -81,8 +78,6 @@ def compatibility_identity(manifest: dict) -> dict:
         "runtime_features": manifest.get("runtime_features"),
         "training_config": config,
     }
-    # A missing discriminator is not silently treated as equivalent. The caller
-    # receives a visible incomplete identity and such runs are isolated.
     missing = [key for key in ("algorithm", "policy_architecture", "semantic_contract",
                                "reward_contract", "engine_module", "training_config")
                if identity.get(key) in (None, {}, "")]
@@ -115,8 +110,6 @@ def _mean_interval(values: list[float]) -> dict:
         return {"n": 0, "mean": None, "stddev": None, "ci95_low": None, "ci95_high": None}
     avg = mean(values)
     sd = stdev(values) if n > 1 else None
-    # 1.96 is a conservative normal approximation; report n and label it as
-    # approximate so small samples are never mistaken for precise estimates.
     margin = 1.96 * sd / math.sqrt(n) if sd is not None else None
     return {
         "n": n, "mean": round(avg, 6),
@@ -140,7 +133,6 @@ def _wilson(successes: int, n: int) -> dict:
 
 
 def _extract_summary(payload: dict, manifest: dict, run_dir: Path, source_path: Path) -> dict:
-    """Normalize the compact session-summary contract and existing behavior reports."""
     metadata = _mapping(payload.get("session_metadata"))
     explicit = _mapping(payload.get("longitudinal_metrics"))
     outcomes = payload.get("round_outcome_timeline")
@@ -280,8 +272,6 @@ def _regressions(sessions: list[dict], min_samples: int = 3) -> list[dict]:
     width = max(min_samples, len(ordered) // 3)
     baseline, recent = ordered[:width], ordered[-width:]
     findings = []
-    # Lower placement is better; all other listed metrics are neutral unless
-    # explicitly directioned here. We flag only sizeable shifts, not causality.
     for metric, direction, threshold in (
         ("placement", -1, 0.5), ("survival_round", 1, 1.0),
         ("board_strength", 1, 0.1), ("ending_gold", 0, 5.0),
@@ -352,7 +342,7 @@ def build_longitudinal_audit(sessions: list[dict], diagnostics: list[dict] | Non
             "Colocação e sobrevivência descrevem resultados realizados, não qualidade ex-ante das decisões.",
             "A concordância com o Evaluator é somente comparação e nunca alvo de treinamento do PPO.",
             "Intervalos de 95% são aproximações normais para médias e intervalos de Wilson para taxas.",
-            "Candidatos a regressão indicam mudanças de distribuição, não provam causalidade; inspecione amostra e compatibilidade.",
+            "Candidatos a regressão indicam mudanças de distribuição, não prova de causalidade; inspecione amostra e compatibilidade.",
             "Métricas ausentes permanecem indisponíveis e nunca são imputadas como zero.",
         ],
     }
