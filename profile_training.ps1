@@ -1,17 +1,30 @@
 param(
-    [int]$Updates = 4,
-    [int[]]$Lobbies = @(1, 2, 4),
-    [int]$RolloutSteps = 16,
-    [int]$BatchSize = 256,
-    [int]$PpoEpochs = 4,
+    [int]$Updates = 2,
+    [int[]]$Lobbies = @(1),
+    [int]$RolloutSteps = 8,
+    [int]$BatchSize = 128,
+    [int]$PpoEpochs = 2,
     [int]$Seed = 20261217,
     [string]$Device = "auto",
-    [int]$Repeats = 3,
-    [int]$TopOperators = 40
+    [int]$Repeats = 1,
+    [int]$TopOperators = 40,
+    [switch]$TorchProfiler,
+    [switch]$FullMatrix,
+    [switch]$TraceMemory
 )
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
+
+# Fast diagnostic is the default. Opt into the expensive comparison matrix.
+if ($FullMatrix) {
+    if (-not $PSBoundParameters.ContainsKey("Lobbies")) { $Lobbies = @(1, 2, 4) }
+    if (-not $PSBoundParameters.ContainsKey("Repeats")) { $Repeats = 3 }
+    if (-not $PSBoundParameters.ContainsKey("Updates")) { $Updates = 4 }
+    if (-not $PSBoundParameters.ContainsKey("RolloutSteps")) { $RolloutSteps = 16 }
+    if (-not $PSBoundParameters.ContainsKey("BatchSize")) { $BatchSize = 256 }
+    if (-not $PSBoundParameters.ContainsKey("PpoEpochs")) { $PpoEpochs = 4 }
+}
 
 if ($Updates -le 0 -or $RolloutSteps -le 0 -or $BatchSize -le 0 -or $PpoEpochs -le 0 -or $Repeats -le 0 -or $TopOperators -le 0) {
     throw "Updates, RolloutSteps, BatchSize, PpoEpochs, Repeats e TopOperators devem ser maiores que zero."
@@ -55,6 +68,9 @@ Write-Host "Repetições:         $Repeats"
 Write-Host "Seed:               $Seed"
 Write-Host "Device:             $Device"
 Write-Host "Top operadores:     $TopOperators"
+Write-Host "PyTorch profiler:   $([bool]$TorchProfiler)"
+Write-Host "Tracemalloc:        $([bool]$TraceMemory)"
+Write-Host "Matriz completa:    $([bool]$FullMatrix)"
 Write-Host "Saída:              $profileDirectory"
 Write-Host ""
 
@@ -73,10 +89,12 @@ try {
         "--rollout-steps", "$RolloutSteps",
         "--batch-size", "$BatchSize",
         "--ppo-epochs", "$PpoEpochs",
-        "--device", $Device,
-        "--torch-profiler",
-        "--torch-profiler-top-ops", "$TopOperators"
+        "--device", $Device
     )
+    if ($TorchProfiler) {
+        $arguments += @("--torch-profiler", "--torch-profiler-top-ops", "$TopOperators")
+    }
+    if ($TraceMemory) { $arguments += "--trace-memory" }
 
     & $python @arguments
     $profilerExitCode = $LASTEXITCODE
