@@ -1826,6 +1826,8 @@ public:
         std::size_t temporal_offset{0}, temporal_count{0};
     };
     void append(tft::StepResult& step) {
+        // Appending changes the packed ranges and invalidates any cached check.
+        validated_ = false;
         LobbyOffsets row;
         row.engine_instance_id = step.engine_instance_id;
         row.episode_id = step.episode_id;
@@ -1851,6 +1853,10 @@ public:
     std::uint32_t combat_reward_round(std::size_t i) const { return at(i).combat_reward_round; }
     bool temporal_history_complete(std::size_t i) const { return at(i).temporal_history_complete; }
     void validate_for_rollout() const {
+        // The carrier is immutable after NativeDecisionBatch construction and
+        // exposes no Python mutation API. Validate its packed contract once;
+        // later consumers can rely on this cached validation result.
+        if (validated_) return;
         if (lobbies_.empty()) throw std::runtime_error("Native rollout event carrier cannot be empty.");
         std::size_t expected_trace_offset = 0;
         std::size_t expected_outcome_offset = 0;
@@ -2057,6 +2063,7 @@ public:
             || expected_outcome_offset != outcomes_.size()
             || expected_temporal_offset != temporal_events_.size())
             throw std::runtime_error("Native rollout event carrier contains unowned trailing records.");
+        validated_ = true;
     }
     // Export fixed-size action facts for diagnostics and active reward evidence validation.
     // This deliberately avoids materializing traces, full temporal history or unrelated reward evidence.
@@ -2343,6 +2350,7 @@ private:
         if(i>=lobbies_.size())throw py::index_error("lobby index fora do NativeRolloutActionContextBatch.");
         return lobbies_[i];
     }
+    mutable bool validated_{false};
     std::vector<LobbyOffsets> lobbies_;
     std::vector<tft::ActionExecutionTrace> traces_;
     std::vector<tft::ActionOutcomeEvent> outcomes_;
