@@ -480,3 +480,20 @@ def test_policy_only_trusts_item_views_inside_the_validated_numeric_carrier():
         TFTPolicy._validate_semantic_state_finite(
             semantic_state, torch.zeros((1, 1), dtype=torch.float32)
         )
+
+
+@pytest.mark.parametrize("mutation", ["missing", "unexpected"])
+def test_native_ppo_input_rejects_noncanonical_item_block_keys(mutation):
+    projection = _native_projection(1)
+    if mutation == "missing":
+        projection["item_blocks"].pop("recipes")
+    else:
+        projection["item_blocks"]["unexpected"] = np.empty((1,), dtype=np.float32)
+
+    with pytest.raises(ValueError, match="item block views are incomplete"):
+        NativePPOInputBatch.from_projection(
+            np.zeros((1, 8, 1), dtype=np.float32),
+            np.zeros((1, 8, 1280), dtype=np.bool_),
+            projection,
+            torch.device("cpu"),
+        )

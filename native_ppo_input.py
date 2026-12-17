@@ -33,6 +33,32 @@ from engine_contracts import PLAYERS_PER_LOBBY
 MAX_COMPOSITION_CANDIDATES = 32
 COMPOSITION_CANDIDATE_FEATURES = 16
 
+# Immutable v9 item layout metadata is shared by every adapter invocation.
+# Keep this ordered exactly like the native packed semantic numeric carrier.
+_ITEM_BLOCK_LAYOUTS = (
+    ("components", (10,)),
+    ("inventory", (9, 17)),
+    ("recipes", (100, 17)),
+    ("inventory_target_fit", (9, 37)),
+    ("recipe_target_fit", (100, 37)),
+    ("anvil_state", (3,)),
+    ("anvil_options", (9, 11)),
+)
+_ITEM_BLOCK_LAYOUTS = tuple(
+    (
+        name,
+        inner_shape,
+        int(np.prod(inner_shape, dtype=np.int64)),
+        tuple(
+            np.dtype(np.float32).itemsize
+            * int(np.prod(inner_shape[index + 1 :], dtype=np.int64))
+            for index in range(len(inner_shape))
+        ),
+    )
+    for name, inner_shape in _ITEM_BLOCK_LAYOUTS
+)
+_ITEM_BLOCK_NAMES = tuple(layout[0] for layout in _ITEM_BLOCK_LAYOUTS)
+
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_ITEM_OFFSET,
@@ -253,27 +279,18 @@ class NativePPOInputBatch:
         numeric = np.asarray(projection.get("numeric"))
         champion_ids = np.asarray(projection.get("champion_ids"))
         trait_ids = np.asarray(projection.get("trait_ids"))
-        expected_item_shapes = {
-                "components": (lobby_count, PLAYERS_PER_LOBBY, 10),
-                "inventory": (lobby_count, PLAYERS_PER_LOBBY, 9, 17),
-                "recipes": (lobby_count, PLAYERS_PER_LOBBY, 100, 17),
-                "inventory_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 9, 37),
-                "recipe_target_fit": (lobby_count, PLAYERS_PER_LOBBY, 100, 37),
-                "anvil_state": (lobby_count, PLAYERS_PER_LOBBY, 3),
-                "anvil_options": (lobby_count, PLAYERS_PER_LOBBY, 9, 11),
-        }
         item_blocks = projection.get("item_blocks")
-        if not isinstance(item_blocks, Mapping) or set(item_blocks) != set(expected_item_shapes):
+        if (
+            not isinstance(item_blocks, Mapping)
+            or len(item_blocks) != len(_ITEM_BLOCK_NAMES)
+            or any(name not in item_blocks for name in _ITEM_BLOCK_NAMES)
+        ):
             raise ValueError("Native semantic item block views are incomplete.")
         if numeric.dtype != np.float32 or numeric.shape != (lobby_count, PLAYERS_PER_LOBBY, SEMANTIC_NUMERIC_DIM):
             raise ValueError("Native semantic item blocks require the canonical float32 v9 carrier.")
-        for name, expected_shape in expected_item_shapes.items():
+        for name, inner_shape, _width, expected_inner_strides in _ITEM_BLOCK_LAYOUTS:
+            expected_shape = (lobby_count, PLAYERS_PER_LOBBY, *inner_shape)
             block = np.asarray(item_blocks[name])
-            inner_shape = expected_shape[2:]
-            expected_inner_strides = tuple(
-                np.dtype(np.float32).itemsize * int(np.prod(inner_shape[index + 1:], dtype=np.int64))
-                for index in range(len(inner_shape))
-            )
             flattened = block.reshape((lobby_count * PLAYERS_PER_LOBBY,) + inner_shape) if block.shape == expected_shape else None
             if (
                 block.dtype != np.float32
@@ -493,9 +510,7 @@ class NativePPOInputBatch:
         # would duplicate host-to-device traffic and storage.
         native_item_views = {}
         item_offset = SEMANTIC_ITEM_OFFSET
-        for name, expected_shape in expected_item_shapes.items():
-            inner_shape = expected_shape[2:]
-            width = int(np.prod(inner_shape, dtype=np.int64))
+        for name, inner_shape, width, _expected_inner_strides in _ITEM_BLOCK_LAYOUTS:
             native_item_views[name] = numeric_tensor[
                 :, item_offset:item_offset + width
             ].view((agent_count,) + inner_shape)
