@@ -628,6 +628,34 @@ def command_version(command):
         return None
 
 
+def summarize_profiler_stacks(events, operator_names, limit=10, max_frames=12):
+    """Summarize stack-grouped PyTorch events for selected operators.
+
+    Pass events from profiler.key_averages(group_by_stack_n=max_frames).
+    PyTorch's grouped event carries the aggregated call count and CPU time;
+    reading raw events() does not reliably expose populated stacks across
+    supported profiler backends/versions.
+    """
+    rows = []
+    for event in events:
+        name = str(getattr(event, "key", getattr(event, "name", "")))
+        if name not in operator_names:
+            continue
+        stack = getattr(event, "stack", None) or ()
+        if not stack:
+            continue
+        rows.append({
+            "operator": name,
+            "calls": int(getattr(event, "count", 1) or 1),
+            "self_cpu_time_us": round(float(
+                getattr(event, "self_cpu_time_total", 0.0) or 0.0
+            ), 3),
+            "stack": [str(frame) for frame in stack[:max_frames]],
+        })
+    rows.sort(key=lambda row: row["self_cpu_time_us"], reverse=True)
+    return rows[:limit]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True,
@@ -653,6 +681,8 @@ def main():
                         help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
     parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
                         help="Number of top PyTorch operators included in the detailed report.")
+    parser.add_argument("--torch-profiler-with-stack", action="store_true",
+                        help="Capture source stacks for operator attribution; requires --torch-profiler.")
     parser.add_argument("--trace-memory", action="store_true",
                         help="Enable expensive Python allocation tracing (tracemalloc).")
     args = parser.parse_args()
@@ -671,6 +701,8 @@ def main():
         parser.error("--lobbies must contain positive values")
     if args.torch_profiler_top_ops <= 0:
         parser.error("--torch-profiler-top-ops must be > 0")
+    if args.torch_profiler_with_stack and not args.torch_profiler:
+        parser.error("--torch-profiler-with-stack requires --torch-profiler")
 
     output_dir = args.output_dir.expanduser().resolve()
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -834,17 +866,33 @@ def main():
                         activities.append(torch.profiler.ProfilerActivity.CUDA)
                     warmup_updates = 1 if args.updates > 1 else 0
                     active_updates = 1
-                    with torch.profiler.profile(
-                        activities=activities,
-                        schedule=torch.profiler.schedule(
+                    profiler_kwargs = {
+                        "activities": activities,
+                        "schedule": torch.profiler.schedule(
                             wait=0, warmup=warmup_updates, active=active_updates, repeat=1
                         ),
                         # Shape and allocator tracking greatly inflate traces and
                         # can make export dominate the actual training run.
-                        record_shapes=False,
-                        profile_memory=False,
-                        with_stack=False,
-                    ) as torch_profile:
+                        "record_shapes": False,
+                        "profile_memory": False,
+                        "with_stack": args.torch_profiler_with_stack,
+                    }
+                    stack_capture_mode = "disabled"
+                    if args.torch_profiler_with_stack:
+                        experimental_config_type = getattr(
+                            getattr(torch, "_C", None), "_profiler", None
+                        )
+                        experimental_config_type = getattr(
+                            experimental_config_type, "_ExperimentalConfig", None
+                        )
+                        if experimental_config_type is not None:
+                            profiler_kwargs["experimental_config"] = (
+                                experimental_config_type(verbose=True)
+                            )
+                            stack_capture_mode = "verbose"
+                        else:
+                            stack_capture_mode = "with_stack_only_unsupported_verbose_config"
+                    with torch.profiler.profile(**profiler_kwargs) as torch_profile:
                         torch_profiler_holder["active"] = torch_profile
                         try:
                             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
@@ -897,6 +945,22 @@ def main():
                         )
                     except Exception as exc:
                         export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
+                    grouped_stack_events = (
+                        torch_profile.key_averages(group_by_stack_n=12)
+                        if args.torch_profiler_with_stack else []
+                    )
+                    top_operator_stacks = summarize_profiler_stacks(
+                        grouped_stack_events,
+                        {row["operator"] for row in operator_rows},
+                        # Retain stack rows for every selected top operator. The old
+                        # default of 10 silently omitted lower-ranked groups such as
+                        # aten::copy_ even when PyTorch had captured their stacks.
+                        limit=max(10, args.torch_profiler_top_ops),
+                    ) if args.torch_profiler_with_stack else []
+                    stack_events_with_stack = sum(
+                        1 for event in grouped_stack_events
+                        if getattr(event, "stack", None)
+                    )
                     torch_profile_summary = {
                         "trace": str(trace_path) if trace_path.exists() else None,
                         "operators_json": str(operator_path) if operator_path.exists() else None,
@@ -904,6 +968,16 @@ def main():
                         "warmup_updates": warmup_updates,
                         "active_updates": active_updates,
                         "top_operators": operator_rows,
+                        "top_operator_stacks": top_operator_stacks,
+                        "with_stack": bool(args.torch_profiler_with_stack),
+                        "stack_capture_mode": stack_capture_mode,
+                        "stack_grouped_event_count": len(grouped_stack_events),
+                        "stack_grouped_events_with_stack": stack_events_with_stack,
+                        "stack_attribution_status": (
+                            "available" if top_operator_stacks else
+                            "no_stacks_recorded" if args.torch_profiler_with_stack else
+                            "disabled"
+                        ),
                         "export_errors": export_errors,
                     }
                     if export_errors:
@@ -1142,6 +1216,7 @@ def main():
             "torch_profiler_enabled": bool(args.torch_profiler),
             "python_tracemalloc_enabled": bool(args.trace_memory),
             "torch_profiler_top_ops": args.torch_profiler_top_ops if args.torch_profiler else None,
+            "torch_profiler_with_stack": bool(args.torch_profiler_with_stack),
             "lobby_execution": "recorded-per-run",
         },
         "build": {
@@ -1183,6 +1258,23 @@ def main():
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                            encoding="utf-8")
+
+    # Keep progress as "running" during collection; finalize it only after the
+    # complete report has been persisted successfully.
+    progress_path = output_dir / "profile.progress.json"
+    if progress_path.exists():
+        progress_payload = json.loads(progress_path.read_text(encoding="utf-8"))
+        completed_runs = int(progress_payload.get("completed_runs", 0))
+        expected_runs = int(progress_payload.get("expected_runs", 0))
+        progress_payload["status"] = (
+            "completed" if completed_runs == expected_runs else "incomplete"
+        )
+        progress_payload["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
+        progress_path.write_text(
+            json.dumps(progress_payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
     print(json.dumps({
         "report": str(report_path),
         "revision": report["revision"],
