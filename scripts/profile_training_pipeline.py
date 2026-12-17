@@ -952,6 +952,10 @@ def main():
                     top_operator_stacks = summarize_profiler_stacks(
                         grouped_stack_events,
                         {row["operator"] for row in operator_rows},
+                        # Retain stack rows for every selected top operator. The old
+                        # default of 10 silently omitted lower-ranked groups such as
+                        # aten::copy_ even when PyTorch had captured their stacks.
+                        limit=max(10, args.torch_profiler_top_ops),
                     ) if args.torch_profiler_with_stack else []
                     stack_events_with_stack = sum(
                         1 for event in grouped_stack_events
