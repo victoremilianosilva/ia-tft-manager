@@ -400,6 +400,7 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
     wrap_if(LobbyVectorEnv, "reset", "vector.reset_total")
     wrap_if(LobbyVectorEnv, "get_anti_loop_metrics", "native.anti_loop_metrics")
     wrap_if(RolloutBuffer, "compute_returns_and_advantages", "rollout.gae")
+    wrap_if(RolloutBuffer, "normalize_advantages", "rollout.normalize_advantages")
     # Separate recurrent minibatch construction from the PPO update. This timing
     # includes lazy generator consumption while PPO iterates the batches.
     wrap_if(RolloutBuffer, "get_recurrent_batches", "rollout.recurrent_batches")
@@ -498,6 +499,8 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
     if NativePPOInputBatch is not None:
         wrap_if(NativePPOInputBatch, "from_native_payload",
                 "native.ppo_input.adapt")
+        wrap_if(NativePPOInputBatch, "from_projection",
+                "native.ppo_input.project")
 
     # Count the tensor payload copied into RolloutBuffer's preallocated storage.
     original_add = RolloutBuffer.add
@@ -772,6 +775,15 @@ def main():
             active_optimizer = ppo_optimizer or trainer_optimizer
             if active_optimizer is not None:
                 original_optimizer_step = active_optimizer.step
+                original_optimizer_zero_grad = active_optimizer.zero_grad
+
+                def timed_optimizer_zero_grad(*zero_args, **zero_kwargs):
+                    return profiler.measure(
+                        "optimizer.zero_grad", original_optimizer_zero_grad,
+                        *zero_args, **zero_kwargs
+                    )
+
+                active_optimizer.zero_grad = timed_optimizer_zero_grad
 
                 def timed_optimizer_step(*step_args, **step_kwargs):
                     return profiler.measure(
