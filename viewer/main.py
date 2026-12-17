@@ -1092,8 +1092,12 @@ class ViewerWindow(QMainWindow):
 
     def _set_neural_observatory_enabled(self, enabled: bool):
         self.session.neural_observatory_enabled = bool(enabled)
-        if not enabled and hasattr(self, "neural_observatory"):
-            self.neural_observatory.set_decision(self.selected_player, None)
+        if not enabled:
+            for decision in self.session.last_policy:
+                if isinstance(decision, dict):
+                    decision.pop("neural_trace", None)
+            if hasattr(self, "neural_observatory"):
+                self.neural_observatory.set_decision(self.selected_player, None)
         self._log(
             "Captura de ativações PPO habilitada no Viewer."
             if enabled else "Captura de ativações PPO desabilitada."
