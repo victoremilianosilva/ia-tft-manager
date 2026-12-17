@@ -1,6 +1,6 @@
 param(
     [int]$Updates = 2,
-    [int[]]$Lobbies = @(1),
+    [int[]]$Lobbies = @(1, 2, 4),
     [int]$RolloutSteps = 8,
     [int]$BatchSize = 128,
     [int]$PpoEpochs = 2,
@@ -19,7 +19,7 @@ Set-Location $PSScriptRoot
 # Fast diagnostic is the default. Opt into the expensive comparison matrix.
 if ($FullMatrix) {
     if (-not $PSBoundParameters.ContainsKey("Lobbies")) { $Lobbies = @(1, 2, 4) }
-    if (-not $PSBoundParameters.ContainsKey("Repeats")) { $Repeats = 3 }
+    if (-not $PSBoundParameters.ContainsKey("Repeats")) { $Repeats = 1 }
     if (-not $PSBoundParameters.ContainsKey("Updates")) { $Updates = 4 }
     if (-not $PSBoundParameters.ContainsKey("RolloutSteps")) { $RolloutSteps = 16 }
     if (-not $PSBoundParameters.ContainsKey("BatchSize")) { $BatchSize = 256 }
