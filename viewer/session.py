@@ -1487,6 +1487,25 @@ class ViewerSession:
             "composition": composition_decision,
             "target_level": target_level_decision,
         }
+        hierarchical_heads = []
+        if isinstance(strategy_sample, Mapping):
+            hierarchical_heads.append({
+                "name": "strategy",
+                "probabilities": strategy_sample["probabilities"][0].detach().cpu().tolist(),
+                "selected": int(strategy_sample["actions"][0].item()),
+            })
+        if composition_decision_valid_value:
+            hierarchical_heads.append({
+                "name": "composition",
+                "probabilities": composition_probabilities[0].detach().cpu().tolist(),
+                "selected": int(composition_actions[0].item()),
+            })
+        if target_level_decision_valid_value:
+            hierarchical_heads.append({
+                "name": "target_level",
+                "probabilities": target_level_probabilities[0].detach().cpu().tolist(),
+                "selected": int(target_level_actions[0].item()),
+            })
         diag = {
             "strategy_decision": strategy_decision,
             "composition_decision": composition_decision,
@@ -1520,23 +1539,7 @@ class ViewerSession:
                     }
                     for item in diagnostics[0]
                 ],
-                "hierarchical_heads": [
-                    {
-                        "name": name,
-                        "probabilities": sample["probabilities"][0].detach().cpu().tolist(),
-                        "selected": int(sample["actions"][0].item()),
-                    }
-                    for name, sample in (
-                        ("strategy", strategy_sample),
-                    )
-                    if isinstance(sample, Mapping)
-                ] + [
-                    {
-                        "name": "composition",
-                        "probabilities": composition_probabilities[0].detach().cpu().tolist(),
-                        "selected": int(composition_actions[0].item()),
-                    }
-                ] if composition_decision_valid_value else [],
+                "hierarchical_heads": hierarchical_heads,
                 "selected_action": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
                 "value_estimate": float(value[0].item()),
             },
