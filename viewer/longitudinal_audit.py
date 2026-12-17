@@ -336,6 +336,10 @@ def _aggregate(sessions: list[dict]) -> dict:
         "strategy_transition_rate": _wilson(transitions, decision_count),
         "evaluator_match_rate": _wilson(evaluator_matches, evaluator_eligible),
         "decision_count": decision_count,
+        "context_action_profiles": {key: _distribution_from_counts(value) for key, value in sorted(context_action_profiles.items())},
+        "context_strategy_profiles": {key: _distribution_from_counts(value) for key, value in sorted(context_strategy_profiles.items())},
+        "strategy_stability_mean": mean(stability_values) if stability_values else None,
+        "context_adaptation_mean": mean(adaptation_values) if adaptation_values else None,
     }
 
 
@@ -350,7 +354,12 @@ def _regressions(sessions: list[dict], min_samples: int = 3) -> list[dict]:
     for metric, direction, threshold in (
         ("placement", -1, 0.5), ("survival_round", 1, 1.0),
         ("board_strength", 1, 0.1), ("ending_gold", 0, 5.0),
+        ("economy_gold_mean", 0, 5.0), ("economy_spend_mean", 0, 2.0),
+        ("economy_level_mean", 0, 0.5), ("economy_reroll_mean", 0, 1.0),
         ("purchases", 0, 2.0), ("pair_count", 0, 1.0),
+        ("composition_changes", 0, 1.0), ("strategy_entropy", 1, 0.15),
+        ("action_entropy", 1, 0.15), ("strategy_stability", 1, 0.15),
+        ("context_adaptation_score", 1, 0.15),
         ("reward_total", 1, 0.1), ("evaluator_match_rate", 0, 0.05),
     ):
         before = [_number(_mapping(item.get("metrics")).get(metric)) for item in baseline]
@@ -390,7 +399,18 @@ def build_longitudinal_audit(sessions: list[dict], diagnostics: list[dict] | Non
             continue
         groups[str(fingerprint)].append(session)
     group_reports = []
+    checkpoint_comparisons, seed_comparisons = [], []
     for fingerprint, members in sorted(groups.items()):
+        for dimension, target in (("checkpoint_id", checkpoint_comparisons), ("seed", seed_comparisons)):
+            buckets = defaultdict(list)
+            for member in members:
+                value = member.get(dimension)
+                if value not in (None, "", "unknown"):
+                    buckets[str(value)].append(member)
+            for value, bucket in sorted(buckets.items()):
+                target.append({"compatibility_fingerprint": fingerprint, "dimension": dimension,
+                               "value": value, "match_count": len(bucket),
+                               "aggregate": _aggregate(bucket)})
         group_reports.append({
             "compatibility_fingerprint": fingerprint,
             "compatibility": members[0]["compatibility"]["identity"],
@@ -411,6 +431,8 @@ def build_longitudinal_audit(sessions: list[dict], diagnostics: list[dict] | Non
         "compatible_group_count": len(group_reports),
         "excluded_session_count": len(incompatible),
         "groups": group_reports,
+        "checkpoint_comparisons": checkpoint_comparisons,
+        "seed_comparisons": seed_comparisons,
         "excluded_sessions": incompatible,
         "diagnostics": list(diagnostics or []),
         "limitations": [
@@ -466,6 +488,9 @@ def format_longitudinal_markdown(report: dict) -> str:
             f"- Estabilidade estratégica média: {aggregate.get('strategy_stability_mean')}",
             f"- Adaptação contextual (distância TV entre perfis): {aggregate.get('context_adaptation_mean')}",
             "- Perfis por contexto (ações/estratégias) são exibidos no JSON do relatório para inspeção.",
+            f"- Estabilidade estratégica média: {aggregate.get('strategy_stability_mean')}",
+            f"- Adaptação contextual (distância TV entre perfis): {aggregate.get('context_adaptation_mean')}",
+            "- Perfis por contexto (ações/estratégias) são exibidos no JSON do relatório para inspeção.",
             "",
             "### Candidatos a regressão / mudança de distribuição",
             "",
@@ -481,6 +506,16 @@ def format_longitudinal_markdown(report: dict) -> str:
                     "Candidato, não conclusão causal."
                 )
         lines.append("")
+    for label, comparisons in (("Comparações por checkpoint", report.get("checkpoint_comparisons", [])),
+                              ("Comparações por seed", report.get("seed_comparisons", []))):
+        if comparisons:
+            lines.extend([f"## {label}", "", "| Identificador | Partidas | Colocação média | Entropia estratégica |", "|---|---:|---:|---:|"])
+            for item in comparisons:
+                aggregate = _mapping(item.get("aggregate"))
+                placement = _mapping(_mapping(aggregate.get("metrics")).get("placement")).get("mean")
+                entropy = _mapping(aggregate.get("strategy_diversity")).get("normalized_entropy")
+                lines.append(f"| {item.get('value')} | {item.get('match_count')} | {placement} | {entropy} |")
+            lines.append("")
     for label, comparisons in (("Comparações por checkpoint", report.get("checkpoint_comparisons", [])),
                               ("Comparações por seed", report.get("seed_comparisons", []))):
         if comparisons:
