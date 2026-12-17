@@ -587,6 +587,44 @@ class TFTPolicy(nn.Module):
         compile_module(mode=mode)
         return True
 
+    def _run_recurrent_sequence(self, encoded_sequence, recurrent_state, episode_start):
+        """Replay GRUCell over time while batching the input-side projection.
+
+        The recurrent hidden projection remains sequential for exact BPTT semantics,
+        but the input projection is independent across timesteps and can be computed
+        in one batched linear operation.
+        """
+        if encoded_sequence.ndim != 3:
+            raise ValueError("Recurrent sequence input must be [time, agents, features].")
+        time_steps, agents = encoded_sequence.shape[:2]
+        expected_state = (agents, self.recurrent_hidden_size)
+        if tuple(recurrent_state.shape) != expected_state:
+            raise ValueError("Recurrent sequence initial state has an incompatible shape.")
+        if tuple(episode_start.shape) != (time_steps, agents):
+            raise ValueError("Recurrent sequence episode_start must be [time, agents].")
+
+        cell = self.recurrent_cell
+        input_gates = F.linear(
+            encoded_sequence, cell.weight_ih, cell.bias_ih
+        )
+        hidden = recurrent_state
+        outputs = []
+        for time_index in range(time_steps):
+            hidden = hidden * (~episode_start[time_index]).to(
+                dtype=encoded_sequence.dtype
+            ).unsqueeze(-1)
+            hidden_gates = F.linear(
+                hidden, cell.weight_hh, cell.bias_hh
+            )
+            input_reset, input_update, input_new = input_gates[time_index].chunk(3, dim=-1)
+            hidden_reset, hidden_update, hidden_new = hidden_gates.chunk(3, dim=-1)
+            reset_gate = torch.sigmoid(input_reset + hidden_reset)
+            update_gate = torch.sigmoid(input_update + hidden_update)
+            new_gate = torch.tanh(input_new + reset_gate * hidden_new)
+            hidden = new_gate + update_gate * (hidden - new_gate)
+            outputs.append(hidden)
+        return torch.stack(outputs, dim=0)
+
     def encode(self, obs, semantic_state=None, semantic_entities=None):
         """Encode only the identity-bound native semantic-state v9 projection."""
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
@@ -2084,13 +2122,9 @@ class TFTPolicy(nn.Module):
                 encoded = self.encode(flat_obs, semantic_state=flat_semantic).reshape(
                     time_steps, agents, -1
                 )
-                hidden = recurrent_state
-                feature_rows = []
-                for time_index in range(time_steps):
-                    hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
-                    hidden = self.recurrent_cell(encoded[time_index], hidden)
-                    feature_rows.append(hidden)
-                strategy_features = torch.stack(feature_rows)
+                strategy_features = self._run_recurrent_sequence(
+                    encoded, recurrent_state, episode_start
+                )
         elif obs.ndim == 2:
             if tuple(decision_valid.shape) != (obs.shape[0],):
                 raise ValueError("Strategic decision mask is not aligned with the batch.")
@@ -2383,6 +2417,9 @@ class TFTPolicy(nn.Module):
             )
 
             logprobs, entropies, values, recurrent_features = [], [], [], []
+            recurrent_sequence = self._run_recurrent_sequence(
+                encoded_sequence, recurrent_state, episode_start
+            )
             hidden_state = recurrent_state
             # Reuse mapping wrappers across timesteps. The cursor changes only
             # the tensor slice exposed by each view; validation and the
@@ -2412,6 +2449,7 @@ class TFTPolicy(nn.Module):
                     compute_entropy=compute_entropy,
                     recurrent_state=hidden_state,
                     episode_start=episode_start[time_index],
+                    recurrent_output=recurrent_sequence[time_index],
                     return_recurrent_state=True,
                     active_strategies=(active_strategies[time_index] if active_strategies is not None else None),
                     active_composition_features=(active_composition_features[time_index] if active_composition_features is not None else None),
@@ -2456,6 +2494,7 @@ class TFTPolicy(nn.Module):
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
         candidate_features=None, item_features=None, inputs_validated=False,
         active_strategies=None, active_composition_features=None, active_target_levels=None,
+        recurrent_output=None,
     ):
         if not inputs_validated:
             masks = self._validate_mask_bundle(obs, masks)
@@ -2493,7 +2532,11 @@ class TFTPolicy(nn.Module):
                 episode_start, dtype=torch.bool, device=obs.device
             ).reshape(obs.shape[0])
             recurrent_state = recurrent_state * (~episode_start).to(encoded_features.dtype).unsqueeze(-1)
-        next_recurrent_state = self.recurrent_cell(encoded_features, recurrent_state)
+        next_recurrent_state = (
+            recurrent_output
+            if recurrent_output is not None
+            else self.recurrent_cell(encoded_features, recurrent_state)
+        )
         hidden = next_recurrent_state
         active_target_level_features = self._active_target_level_features(
             semantic_state, active_target_levels
