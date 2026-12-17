@@ -738,6 +738,9 @@ class ViewerWindow(QMainWindow):
         self.deterministic.setChecked(True)
         self.record = QCheckBox("Salvar logs JSON por jogador")
         self.record.setChecked(True)
+        self.neural_trace_checkbox = QCheckBox("Capturar ativações reais do PPO (Neural Observatory)")
+        self.neural_trace_checkbox.setChecked(False)
+        self.neural_trace_checkbox.toggled.connect(self._set_neural_observatory_enabled)
         self.output_dir = QLineEdit(str(ROOT / "viewer" / "sessions"))
         self.output_dir.setMinimumWidth(0)
         output_browse = QPushButton("Pasta…")
@@ -756,6 +759,7 @@ class ViewerWindow(QMainWindow):
         form.addWidget(QLabel("Pasta de gravação"), 2, 0)
         form.addWidget(self.output_dir, 2, 1, 1, 4)
         form.addWidget(output_browse, 2, 5)
+        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 6)
         for column in (1, 2, 3, 4):
             form.setColumnStretch(column, 1 if column < 4 else 0)
         layout.addWidget(config)
@@ -1085,6 +1089,15 @@ class ViewerWindow(QMainWindow):
         self._audit_window.show()
         self._audit_window.raise_()
         self._audit_window.activateWindow()
+
+    def _set_neural_observatory_enabled(self, enabled: bool):
+        self.session.neural_observatory_enabled = bool(enabled)
+        if not enabled and hasattr(self, "neural_observatory"):
+            self.neural_observatory.set_decision(self.selected_player, None)
+        self._log(
+            "Captura de ativações PPO habilitada no Viewer."
+            if enabled else "Captura de ativações PPO desabilitada."
+        )
 
     def _choose_checkpoint(self):
         path, _ = QFileDialog.getOpenFileName(self, "Selecionar checkpoint PPO", str(ROOT), "Checkpoints (*.pth *.pt *.ckpt);;Todos os arquivos (*)")
