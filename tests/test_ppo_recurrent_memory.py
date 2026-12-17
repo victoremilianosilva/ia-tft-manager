@@ -249,3 +249,77 @@ def test_recurrent_batch_cache_is_invalidated_on_reset():
     assert (4, 2) in rollout._recurrent_chunk_cache
     rollout.reset()
     assert rollout._recurrent_chunk_cache == {}
+
+
+def test_recurrent_batches_flat_gather_preserves_all_carriers_and_partial_chunks():
+    rollout = RolloutBuffer(
+        num_steps=5, num_envs=3, obs_dim=1, action_dim=6, device="cpu"
+    )
+    rollout.ptr = 5
+
+    # Two full temporal chunks and one incomplete tail. Player 1 is absent
+    # from the first chunk; player 2 is absent from the second and tail.
+    rollout.optimization_valid.zero_()
+    rollout.optimization_valid[0:2, 0] = True
+    rollout.optimization_valid[0:2, 2] = True
+    rollout.optimization_valid[2:4, 1] = True
+    rollout.optimization_valid[4, 0] = True
+
+    for step in range(5):
+        for agent in range(3):
+            marker = step * 100 + agent
+            rollout.obs[step, agent, 0] = marker
+            rollout.actions[step, agent, 0] = marker
+            rollout.logprobs[step, agent] = marker
+            rollout.advantages[step, agent] = marker
+            rollout.returns[step, agent] = marker
+            rollout.values[step, agent] = marker
+            rollout.semantic_numeric[step, agent, 0] = marker
+            rollout.semantic_champion_ids[step, agent, 0] = marker
+            rollout.semantic_trait_ids[step, agent, 0, 0] = marker
+            rollout.composition_candidate_features[step, agent, 0, 0] = marker
+            rollout.composition_candidate_mask[step, agent, 0] = bool(marker % 2)
+            rollout.recurrent_states[step, agent, 0] = marker
+            rollout.episode_starts[step, agent] = bool(step == 0)
+            rollout._mask_buffer[step, agent, 0] = bool(marker % 2)
+            rollout.composition_plan_identities[step][agent] = f"step-{step}-agent-{agent}"
+
+    batches = list(rollout.get_recurrent_batches(batch_size=4, sequence_length=2))
+    assert sorted(batch["obs"].shape[0] for batch in batches) == [1, 2, 2]
+
+    seen = set()
+    for batch in batches:
+        length, batch_agents = batch["obs"].shape[:2]
+        for batch_agent in range(batch_agents):
+            first_marker = int(batch["obs"][0, batch_agent, 0].item())
+            start = first_marker // 100
+            agent = first_marker % 100
+            assert int(batch["agent_indices"][batch_agent].item()) == agent
+            assert torch.equal(
+                batch["recurrent_state"][batch_agent, :1],
+                torch.tensor([float(start * 100 + agent)]),
+            )
+
+            for time_index in range(length):
+                step = start + time_index
+                marker = step * 100 + agent
+                seen.add((step, agent))
+                assert batch["obs"][time_index, batch_agent, 0].item() == marker
+                assert batch["actions"][time_index, batch_agent, 0].item() == marker
+                assert batch["logprobs"][time_index, batch_agent].item() == marker
+                assert batch["advantages"][time_index, batch_agent].item() == marker
+                assert batch["returns"][time_index, batch_agent].item() == marker
+                assert batch["values"][time_index, batch_agent].item() == marker
+                assert batch["semantic_state"]["numeric"][time_index, batch_agent, 0].item() == marker
+                assert batch["semantic_state"]["champion_ids"][time_index, batch_agent, 0].item() == marker
+                assert batch["semantic_state"]["composition_candidate_features"][time_index, batch_agent, 0, 0].item() == marker
+                assert batch["semantic_state"]["composition_candidate_mask"][time_index, batch_agent, 0].item() == bool(marker % 2)
+                assert batch["episode_start"][time_index, batch_agent].item() == (step == 0)
+                assert batch["loss_mask"][time_index, batch_agent].item() == bool(rollout.optimization_valid[step, agent].item())
+                assert batch["masks"]["type_mask"][time_index, batch_agent].reshape(-1)[0].item() == bool(marker % 2)
+                assert batch["composition_plan_identities"][time_index][batch_agent] == f"step-{step}-agent-{agent}"
+
+    assert seen == {
+        (0, 0), (1, 0), (0, 2), (1, 2),
+        (2, 1), (3, 1), (4, 0),
+    }
