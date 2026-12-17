@@ -147,3 +147,58 @@ def test_missing_summaries_are_reported_as_diagnostics(tmp_path):
     sessions, diagnostics = load_sessions(tmp_path)
     assert not sessions
     assert diagnostics[0]["status"] == "missing_summary"
+
+
+
+def test_extracts_economy_composition_stability_and_context_profiles(tmp_path):
+    from viewer.longitudinal_audit import _extract_summary
+
+    payload = {
+        "session_metadata": {"match_id": "ctx-match", "ending_gold": 42},
+        "decision_timeline": [
+            {"action_name": "BUY", "strategy": "STABILIZE_BOARD", "context": "low_hp", "reward": 0.1},
+            {"action_name": "BUY_XP", "strategy": "ACCUMULATE_RESOURCES", "context": "high_hp", "reward": 0.2},
+            {"action_name": "REROLL", "strategy": "STABILIZE_BOARD", "context": "low_hp", "reward": 0.3},
+        ],
+        "round_outcome_timeline": [
+            {"round": 4, "gold": 50, "spend": 8, "level": 6, "rerolls": 2, "composition": "A"},
+            {"round": 5, "gold": 42, "spend": 10, "level": 6, "rerolls": 3, "composition": "B"},
+        ],
+        "action_evaluator_decision_metrics": {"matched_action_count": 2, "ppo_action_count": 3},
+    }
+    extracted = _extract_summary(payload, manifest(), tmp_path, tmp_path / "behavioral_report.json")
+    metrics = extracted["metrics"]
+    assert metrics["economy_gold_mean"] == 46
+    assert metrics["economy_spend_mean"] == 9
+    assert metrics["economy_level_mean"] == 6
+    assert metrics["economy_reroll_mean"] == 2.5
+    assert metrics["composition_changes"] == 1
+    assert metrics["strategy_entropy"] is not None
+    assert metrics["strategy_stability"] is not None
+    profiles = extracted["decision_quality"]["context_action_profiles"]
+    assert set(profiles) == {"high_hp", "low_hp"}
+    assert metrics["context_adaptation_score"] is not None
+
+
+def test_report_exposes_checkpoint_and_seed_stratified_aggregates():
+    sessions = [session(1, seed=11), session(2, seed=11), session(3, seed=22)]
+    for item, checkpoint in zip(sessions, ("ckpt-a", "ckpt-a", "ckpt-b")):
+        item["checkpoint_id"] = checkpoint
+    report = build_longitudinal_audit(sessions)
+    assert {item["value"] for item in report["checkpoint_comparisons"]} == {"ckpt-a", "ckpt-b"}
+    assert {item["value"] for item in report["seed_comparisons"]} == {"11", "22"}
+    assert all("aggregate" in item and item["match_count"] > 0 for item in report["checkpoint_comparisons"])
+
+
+def test_regression_detector_includes_strategy_collapse_and_economy_timeline():
+    sessions = []
+    for index in range(1, 7):
+        item = session(index, date=f"2026-12-{index:02d}")
+        item["metrics"]["economy_gold_mean"] = 45 if index < 4 else 75
+        item["metrics"]["strategy_entropy"] = 0.9 if index < 4 else 0.2
+        item["metrics"]["strategy_stability"] = 0.5 if index < 4 else 0.95
+        item["metrics"]["economy_spend_mean"] = 12 if index < 4 else 3
+        sessions.append(item)
+    findings = build_longitudinal_audit(sessions)["groups"][0]["regressions"]
+    metrics = {item["metric"] for item in findings}
+    assert {"economy_gold_mean", "economy_spend_mean", "strategy_entropy", "strategy_stability"} <= metrics
