@@ -349,11 +349,11 @@ def build_longitudinal_audit(sessions: list[dict], diagnostics: list[dict] | Non
         "excluded_sessions": incompatible,
         "diagnostics": list(diagnostics or []),
         "limitations": [
-            "Placement and survival describe realized outcomes, not ex-ante decision quality.",
-            "Evaluator agreement is a comparison metric only and is never a PPO training target.",
-            "95% intervals are approximate normal intervals for means and Wilson intervals for rates.",
+            "Colocação e sobrevivência descrevem resultados realizados, não qualidade ex-ante das decisões.",
+            "A concordância com o Evaluator é somente comparação e nunca alvo de treinamento do PPO.",
+            "Intervalos de 95% são aproximações normais para médias e intervalos de Wilson para taxas.",
             "Candidatos a regressão indicam mudanças de distribuição, não provam causalidade; inspecione amostra e compatibilidade.",
-            "Missing metrics remain unavailable and are never imputed as zero.",
+            "Métricas ausentes permanecem indisponíveis e nunca são imputadas como zero.",
         ],
     }
 
