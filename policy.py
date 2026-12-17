@@ -2591,7 +2591,9 @@ class TFTPolicy(nn.Module):
         buy_indices = torch.nonzero(buy_mask, as_tuple=True)[0]
         if buy_indices.numel() > 0:
             logits = self._candidate_logits(
-                self.shop_head, conditioned.index_select(0, buy_indices), shop_candidate_features.index_select(0, buy_indices)
+                self.shop_head,
+                conditioned.index_select(0, buy_indices),
+                shop_candidate_features.index_select(0, buy_indices),
             )
             shop_mask = masks["shop_mask"].index_select(0, buy_indices)
             logits = self._mask_logits(logits, shop_mask)
@@ -2630,9 +2632,11 @@ class TFTPolicy(nn.Module):
             )
 
             dist = Categorical(logits=logits)
-            total_logprob = total_logprob.index_add(0, move_bench_indices, dist.log_prob(
-selected_bench_slots
-))
+            total_logprob = total_logprob.index_add(
+                0, move_bench_indices, dist.log_prob(
+                    selected_bench_slots
+                )
+            )
             if compute_entropy:
                 total_entropy = total_entropy.index_add(0, move_bench_indices, dist.entropy())
 
@@ -2663,9 +2667,11 @@ selected_bench_slots
             )
 
             dist = Categorical(logits=logits)
-            total_logprob = total_logprob.index_add(0, move_bench_indices, dist.log_prob(
-action_columns[3].index_select(0, move_bench_indices)
-))
+            total_logprob = total_logprob.index_add(
+                0, move_bench_indices, dist.log_prob(
+                    action_columns[3].index_select(0, move_bench_indices)
+                )
+            )
             if compute_entropy:
                 total_entropy = total_entropy.index_add(0, move_bench_indices, dist.entropy())
 
@@ -2680,9 +2686,11 @@ action_columns[3].index_select(0, move_bench_indices)
                 masks["board_source_mask"].index_select(0, move_board_indices)
             )
             dist = Categorical(logits=logits)
-            total_logprob = total_logprob.index_add(0, move_board_indices, dist.log_prob(
-action_columns[4].index_select(0, move_board_indices)
-))
+            total_logprob = total_logprob.index_add(
+                0, move_board_indices, dist.log_prob(
+                    action_columns[4].index_select(0, move_board_indices)
+                )
+            )
             if compute_entropy:
                 total_entropy = total_entropy.index_add(0, move_board_indices, dist.entropy())
 
@@ -2725,9 +2733,11 @@ action_columns[4].index_select(0, move_board_indices)
             )
 
             target_dist = Categorical(logits=target_logits)
-            total_logprob = total_logprob.index_add(0, move_board_indices, target_dist.log_prob(
-action_columns[5].index_select(0, move_board_indices)
-))
+            total_logprob = total_logprob.index_add(
+                0, move_board_indices, target_dist.log_prob(
+                    action_columns[5].index_select(0, move_board_indices)
+                )
+            )
             if compute_entropy:
                 total_entropy = total_entropy.index_add(0, move_board_indices, target_dist.entropy())
 
@@ -2740,9 +2750,12 @@ action_columns[5].index_select(0, move_board_indices)
             inventory_mask = masks["item_inventory_mask"].index_select(0, equip_item_indices)
             logits = self._mask_logits(
                 self._item_inventory_logits(
-                    conditioned_item, item_inventory_features.index_select(0, equip_item_indices),
-                    item_inventory_target_fit.index_select(0, equip_item_indices), item_anvil_options.index_select(0, equip_item_indices),
-                    item_anvil_pending.index_select(0, equip_item_indices), item_anvil_kind_features.index_select(0, equip_item_indices),
+                    conditioned_item,
+                    item_inventory_features.index_select(0, equip_item_indices),
+                    item_inventory_target_fit.index_select(0, equip_item_indices),
+                    item_anvil_options.index_select(0, equip_item_indices),
+                    item_anvil_pending.index_select(0, equip_item_indices),
+                    item_anvil_kind_features.index_select(0, equip_item_indices),
                 ), inventory_mask
             )
             self._validate_selected_actions(item_index, inventory_mask, "item_inventory")
@@ -2787,7 +2800,9 @@ action_columns[5].index_select(0, move_board_indices)
             first_mask = masks["item_component_first_mask"].index_select(0, craft_item_indices)
             first_logits = self._mask_logits(
                 self._item_component_logits(
-                    conditioned_item, item_component_features.index_select(0, craft_item_indices), None
+                    conditioned_item,
+                    item_component_features.index_select(0, craft_item_indices),
+                    None
                 ), first_mask
             )
             self._validate_selected_actions(first_index, first_mask, "item_component_first")
@@ -2798,7 +2813,9 @@ action_columns[5].index_select(0, move_board_indices)
 
             first_onehot = F.one_hot(first_index, num_classes=10).to(dtype=conditioned.dtype)
             second_logits = self._item_component_logits(
-                conditioned_item, item_component_features.index_select(0, craft_item_indices), first_onehot
+                conditioned_item,
+                item_component_features.index_select(0, craft_item_indices),
+                first_onehot
             )
             pair_masks = masks["item_component_pair_masks"].index_select(0, craft_item_indices)
             second_mask = pair_masks[
@@ -2839,7 +2856,9 @@ action_columns[5].index_select(0, move_board_indices)
         sell_indices = torch.nonzero(sell_mask, as_tuple=True)[0]
         if sell_indices.numel() > 0:
             logits = self._candidate_logits(
-                self.sell_head, conditioned.index_select(0, sell_indices), bench_candidate_features.index_select(0, sell_indices)
+                self.sell_head,
+                conditioned.index_select(0, sell_indices),
+                bench_candidate_features.index_select(0, sell_indices),
             )
             sell_source_mask = masks["bench_source_mask"].index_select(0, sell_indices)
             logits = self._mask_logits(logits, sell_source_mask)
