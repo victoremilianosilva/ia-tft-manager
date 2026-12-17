@@ -141,3 +141,12 @@ economy_finetuning/chain_state.json
 viewer/sessions/**/*.json
 viewer/sessions/**/*.jsonl
 viewer/sessions/**/.audit_internal/
+
+# ============================================================
+# Detailed local performance profiling (PyTorch traces / reports)
+# ============================================================
+artifacts/profiles/
+profiler_traces/
+*.trace.json
+torch-profiler-operators.json
+torch-profiler-operators.txt
