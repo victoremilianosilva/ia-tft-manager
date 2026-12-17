@@ -629,30 +629,29 @@ def command_version(command):
 
 
 def summarize_profiler_stacks(events, operator_names, limit=5, max_frames=6):
-    """Aggregate sampled source stacks for selected PyTorch profiler operators."""
-    totals = defaultdict(lambda: {"calls": 0, "self_cpu_time_us": 0.0})
+    """Summarize stack-grouped PyTorch events for selected operators.
+
+    Pass events from profiler.key_averages(group_by_stack_n=max_frames).
+    PyTorch's grouped event carries the aggregated call count and CPU time;
+    reading raw events() does not reliably expose populated stacks across
+    supported profiler backends/versions.
+    """
+    rows = []
     for event in events:
-        name = str(getattr(event, "name", getattr(event, "key", "")))
+        name = str(getattr(event, "key", getattr(event, "name", "")))
         if name not in operator_names:
             continue
         stack = getattr(event, "stack", None) or ()
         if not stack:
             continue
-        frames = tuple(str(frame) for frame in stack[:max_frames])
-        row = totals[(name, frames)]
-        row["calls"] += 1
-        row["self_cpu_time_us"] += float(
-            getattr(event, "self_cpu_time_total", 0.0) or 0.0
-        )
-    rows = [
-        {
+        rows.append({
             "operator": name,
-            "calls": values["calls"],
-            "self_cpu_time_us": round(values["self_cpu_time_us"], 3),
-            "stack": list(frames),
-        }
-        for (name, frames), values in totals.items()
-    ]
+            "calls": int(getattr(event, "count", 1) or 1),
+            "self_cpu_time_us": round(float(
+                getattr(event, "self_cpu_time_total", 0.0) or 0.0
+            ), 3),
+            "stack": [str(frame) for frame in stack[:max_frames]],
+        })
     rows.sort(key=lambda row: row["self_cpu_time_us"], reverse=True)
     return rows[:limit]
 
@@ -931,7 +930,7 @@ def main():
                     except Exception as exc:
                         export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
                     top_operator_stacks = summarize_profiler_stacks(
-                        torch_profile.events(),
+                        torch_profile.key_averages(group_by_stack_n=6),
                         {row["operator"] for row in operator_rows},
                     ) if args.torch_profiler_with_stack else []
                     torch_profile_summary = {
