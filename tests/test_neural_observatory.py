@@ -39,6 +39,7 @@ def test_neural_observatory_accepts_real_trace_and_hierarchical_heads():
     assert "Jogador 3" in widget.status.text()
     assert "BUY_XP" in widget.status.text()
     assert "strategy" in widget.hierarchical_status.text()
+    assert "type" in widget.action_heads_status.text()
     assert len(widget.canvas._target) == 5
     assert len(widget.canvas._target[0]) == 24
     assert widget.canvas._action_probabilities[2] == pytest.approx(0.3)
