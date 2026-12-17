@@ -1979,12 +1979,8 @@ class RolloutBuffer:
                     "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                     "numeric": semantic_numeric,
                     "champion_ids": gather(self.semantic_champion_ids),
-                    "composition_candidate_features": sequence_tensor(
-                        self.composition_candidate_features
-                    ),
-                    "composition_candidate_mask": sequence_tensor(
-                        self.composition_candidate_mask
-                    ),
+                    "composition_candidate_features": gather(self.composition_candidate_features),
+                    "composition_candidate_mask": gather(self.composition_candidate_mask),
                     "items": {
                         name: value.reshape(length, agents.numel(), *value.shape[1:])
                         for name, value in semantic_items.items()
@@ -2005,7 +2001,9 @@ class RolloutBuffer:
                     "advantages": gather(self.advantages),
                     "returns": gather(self.returns),
                     "values": gather(self.values),
-                    "recurrent_state": sequence_tensor(self.recurrent_states, recurrent_indices, 1, agents.numel()).squeeze(0),
+                    "recurrent_state": sequence_tensor(
+                        self.recurrent_states, recurrent_indices, 1, agents.numel()
+                    ).squeeze(0),
                     # Preserve source player identity after chunk selection/shuffling.
                     "agent_indices": agents,
                     "episode_start": gather(self.episode_starts),
