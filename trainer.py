@@ -1014,13 +1014,20 @@ class Trainer:
                         active_composition_features_by_agent[agent_index].copy_(
                             current_candidate_features[agent_index, candidate_index]
                         )
+                # A plan transition is reserved for a native plan identity,
+                # revision, or target-level change. Losing the currently selected
+                # candidate is a separate composition-intent invalidation: it
+                # reopens strategic arbitration but must not masquerade as a
+                # native plan revision in the rollout contract.
                 plan_transition = (
                     transition_valid_tensor & ~memory_episode_start
                 ) & (
                     composition_plan_identity_changed
                     | active_plan_version_by_agent.ne(composition_plan_versions)
                     | active_target_level_by_agent.ne(target_levels)
-                    | candidate_identity_invalidated
+                )
+                composition_intent_invalidated = (
+                    plan_transition | candidate_identity_invalidated
                 )
                 for agent_index, row_valid in enumerate(transition_valid_rows):
                     if not row_valid:
@@ -1063,18 +1070,23 @@ class Trainer:
                 # carrying a stale candidate embedding into actions for the new plan.
                 strategy_decision_valid, strategy_boundary_reason = (
                     include_plan_revision_boundary(
-                        strategy_decision_valid, strategy_boundary_reason, plan_transition
+                        strategy_decision_valid,
+                        strategy_boundary_reason,
+                        plan_transition,
+                        candidate_identity_invalidated=candidate_identity_invalidated,
                     )
                 )
                 strategy_novelty_accumulator = torch.where(
-                    plan_transition,
+                    composition_intent_invalidated,
                     torch.zeros_like(strategy_novelty_accumulator),
                     strategy_novelty_accumulator,
                 )
-                active_composition_features_by_agent[plan_transition].zero_()
-                for agent_index in torch.nonzero(plan_transition, as_tuple=False).squeeze(-1).tolist():
+                active_composition_features_by_agent[composition_intent_invalidated].zero_()
+                for agent_index in torch.nonzero(
+                    composition_intent_invalidated, as_tuple=False
+                ).squeeze(-1).tolist():
                     active_composition_identity_by_agent[agent_index] = None
-                active_target_levels_by_agent[plan_transition] = -1
+                active_target_levels_by_agent[composition_intent_invalidated] = -1
                 strategy_context = build_strategy_context(
                     strategy_age_by_agent, strategy_outcome_ema_by_agent
                 )
