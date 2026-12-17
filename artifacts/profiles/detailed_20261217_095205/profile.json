@@ -1,0 +1,1040 @@
+{
+  "schema_version": 2,
+  "benchmark": "tft.native-ppo-cutover.full-training-profile",
+  "created_at_utc": "2026-12-17T12:52:40.203743+00:00",
+  "revision": "18d76963c15cdd17ad68fe3fa91c5d38641cbf33",
+  "system": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "processor": "AMD64 Family 23 Model 24 Stepping 1, AuthenticAMD",
+    "logical_cpu_count": 8,
+    "runner_os": null,
+    "runner_arch": null,
+    "runner_image_os": null,
+    "runner_image_version": null,
+    "torch": "2.15.0+cpu",
+    "torch_cuda_version": null,
+    "cuda_available": false,
+    "cuda_device_name": null,
+    "numpy": "2.4.6"
+  },
+  "configuration": {
+    "seed": 20261217,
+    "seeds": [
+      20261217
+    ],
+    "repeats": 1,
+    "updates": 2,
+    "lobby_counts": [
+      4
+    ],
+    "players_per_lobby": 8,
+    "rollout_steps": 8,
+    "batch_size": 128,
+    "ppo_epochs": 2,
+    "device": "auto",
+    "gru_compile_enabled": true,
+    "gru_compile_mode": "default",
+    "ppo_enabled": true,
+    "semantic_batch_enabled": true,
+    "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
+    "torch_profiler_enabled": true,
+    "python_tracemalloc_enabled": false,
+    "torch_profiler_top_ops": 40,
+    "lobby_execution": "recorded-per-run"
+  },
+  "build": {
+    "build_type": "Release",
+    "cmake": "cmake version 4.5.1",
+    "cxx_compiler": null
+  },
+  "runs": [
+    {
+      "repeat": 0,
+      "seed": 20261217,
+      "lobbies": 4,
+      "players": 32,
+      "worker_count": 4,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 128,
+        "ppo_epochs": 2,
+        "rollout_steps": 8,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 4,
+        "total_updates": 2,
+        "seed": 20261217
+      },
+      "lobby_execution": "native-worker-pool",
+      "initial_policy_state_sha256": "868cfdc1248a26f7e597b8f3e6306a781e3bb59ed4a3a4dc5a1e0e2c221146ca",
+      "final_policy_state_sha256": "82a482304de0ee9cf66afdf95a90105259982d5498631de877e96a5ba265dbbd",
+      "functional_rows": 16,
+      "functional_trace": {
+        "actions": {
+          "sha256": "4b190af54a51ce79cf1530b6fa471123913204371f35014b74fabe5023d105a0",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "7e522546dcf14fb38b20f7bba43bf18fdd684715fe2678af56023c968cc88ffc",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "638961abd6526934a3c94f0b87fc767fb44759b10ed3a459cb9be44483a2e9f6",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "842e94f66b1164ece2ad7262930259c616cf02c51c851f41251b1a9adbea3c4d",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "f0271073df434df6d2e02a8a5338c6f428d77cf3feddd0c12ed375d6c8f0e5dc",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "8e9dbeaad4eea9391f6d4e8b12cb9b4bf70c0f7867753753f51f8213edca53ea",
+          "items": 512
+        },
+        "native.next_hashes": {
+          "sha256": "253038560241d839b65cd554b39ab3a581927fd8848aa98ad4fde6ee2acde9de",
+          "items": 512
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "d370232e6dd8175ebf1ee5f410c7218eca781ce5bff738b0feba497251f78a23",
+          "items": 32
+        },
+        "obs": {
+          "sha256": "7be1df7caf72f33d1d7d4a2be13d0effbf2a5c411dc2b0fe5a58e504b67729a0",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "4fe004419232c784713bb7b080ebca9063dda959c83024ce6e8ed68ace8d0a5c",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "9c8f1868ebd94aeeab0d9d61042b5adfc6927c0091586414a504836e2dbb274d",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "7380a5469120a817124be3e6ea318b755a00164561e143387659c3b064fb342f",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "702466783bb3fd7f399c1d932b2b44302435a832db5f6a48bddb3f3ce09a1b52",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "94044f11b54e4b49d791f769ed74b78aaf1d91c157c25b0e101713f224326f0c",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "8135429f1cc1d6fd318fda7cea59ba5f12daa7a0c112afe09b9866934b5ede13",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "4cf91b4506a202b82aeb61866af452e886bf79126f17bba5ce1405eafeca5444",
+          "items": 1
+        },
+        "values": {
+          "sha256": "f60d19983190fe31e77c9e3c2be67476d5c6643af005ce393c6e486370b730cd",
+          "items": 1
+        }
+      },
+      "decisions": 512,
+      "initialization_ms": 7136.678,
+      "training_wall_ms": 23527.742,
+      "mean_step_ms": 1470.484,
+      "player_decisions_per_second": 21.762,
+      "process_cpu_ms": 48250.0,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_enabled": false,
+      "python_tracemalloc_current_delta_bytes": null,
+      "python_tracemalloc_peak_bytes": null,
+      "python_live_traced_blocks": null,
+      "rollout_tensor_bytes_copied": 18885632,
+      "native_transport_buffer_count": 181,
+      "native_transport_buffer_bytes": 20038848,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 621,
+          "total_nanoseconds": 3666100,
+          "before_calls": 512,
+          "before_nanoseconds": 3082200,
+          "after_calls": 109,
+          "after_nanoseconds": 583900,
+          "candidate_evaluations": 705,
+          "trait_recalculations": 621
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 152,
+            "total_nanoseconds": 878100,
+            "before_calls": 128,
+            "before_nanoseconds": 749700,
+            "after_calls": 24,
+            "after_nanoseconds": 128400,
+            "candidate_evaluations": 178,
+            "trait_recalculations": 152
+          },
+          {
+            "lobby_index": 1,
+            "calls": 152,
+            "total_nanoseconds": 873000,
+            "before_calls": 128,
+            "before_nanoseconds": 753100,
+            "after_calls": 24,
+            "after_nanoseconds": 119900,
+            "candidate_evaluations": 161,
+            "trait_recalculations": 152
+          },
+          {
+            "lobby_index": 2,
+            "calls": 154,
+            "total_nanoseconds": 954300,
+            "before_calls": 128,
+            "before_nanoseconds": 800200,
+            "after_calls": 26,
+            "after_nanoseconds": 154100,
+            "candidate_evaluations": 155,
+            "trait_recalculations": 154
+          },
+          {
+            "lobby_index": 3,
+            "calls": 163,
+            "total_nanoseconds": 960700,
+            "before_calls": 128,
+            "before_nanoseconds": 779200,
+            "after_calls": 35,
+            "after_nanoseconds": 181500,
+            "candidate_evaluations": 211,
+            "trait_recalculations": 163
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\detailed_20261217_095205\\repeat-0-seed-20261217\\lobbies-4",
+      "device": "cpu",
+      "gru_compile_enabled": true,
+      "gru_compile_mode": "default",
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 16,
+          "total_ms": 2.181,
+          "mean_ms": 0.136,
+          "median_ms": 0.133,
+          "p95_ms": 0.205,
+          "p99_ms": 0.209,
+          "min_ms": 0.1,
+          "max_ms": 0.209
+        },
+        "audit.temporal_attribution": {
+          "calls": 16,
+          "total_ms": 44.246,
+          "mean_ms": 2.765,
+          "median_ms": 2.301,
+          "p95_ms": 3.241,
+          "p99_ms": 8.517,
+          "min_ms": 1.983,
+          "max_ms": 8.517
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 2.217,
+          "mean_ms": 1.108,
+          "median_ms": 1.108,
+          "p95_ms": 2.203,
+          "p99_ms": 2.203,
+          "min_ms": 0.013,
+          "max_ms": 2.203
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 8.537,
+          "mean_ms": 8.537,
+          "median_ms": 8.537,
+          "p95_ms": 8.537,
+          "p99_ms": 8.537,
+          "min_ms": 8.537,
+          "max_ms": 8.537
+        },
+        "binding.step_array_autoreset": {
+          "calls": 16,
+          "total_ms": 280.765,
+          "mean_ms": 17.548,
+          "median_ms": 14.494,
+          "p95_ms": 27.204,
+          "p99_ms": 35.853,
+          "min_ms": 13.608,
+          "max_ms": 35.853
+        },
+        "native.ppo_input.adapt": {
+          "calls": 17,
+          "total_ms": 223.087,
+          "mean_ms": 13.123,
+          "median_ms": 12.527,
+          "p95_ms": 15.352,
+          "p99_ms": 18.985,
+          "min_ms": 12.116,
+          "max_ms": 18.985
+        },
+        "native.ppo_input.batch": {
+          "calls": 17,
+          "total_ms": 739.731,
+          "mean_ms": 43.514,
+          "median_ms": 40.83,
+          "p95_ms": 57.846,
+          "p99_ms": 72.211,
+          "min_ms": 34.607,
+          "max_ms": 72.211
+        },
+        "native.ppo_input.project": {
+          "calls": 17,
+          "total_ms": 220.604,
+          "mean_ms": 12.977,
+          "median_ms": 12.39,
+          "p95_ms": 15.187,
+          "p99_ms": 18.707,
+          "min_ms": 11.994,
+          "max_ms": 18.707
+        },
+        "native.strategic_profile.after": {
+          "calls": 109,
+          "total_ms": 0.584,
+          "mean_ms": 0.005,
+          "median_ms": 0.004,
+          "p95_ms": 0.009,
+          "p99_ms": 0.009,
+          "min_ms": 0.003,
+          "max_ms": 0.009
+        },
+        "native.strategic_profile.before": {
+          "calls": 512,
+          "total_ms": 3.082,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.012,
+          "p99_ms": 0.012,
+          "min_ms": 0.004,
+          "max_ms": 0.012
+        },
+        "native.strategic_profile.capture": {
+          "calls": 621,
+          "total_ms": 3.666,
+          "mean_ms": 0.006,
+          "median_ms": 0.005,
+          "p95_ms": 0.011,
+          "p99_ms": 0.011,
+          "min_ms": 0.004,
+          "max_ms": 0.011
+        },
+        "optimizer.step": {
+          "calls": 5,
+          "total_ms": 246.8,
+          "mean_ms": 49.36,
+          "median_ms": 50.65,
+          "p95_ms": 58.012,
+          "p99_ms": 58.012,
+          "min_ms": 41.43,
+          "max_ms": 58.012
+        },
+        "optimizer.zero_grad": {
+          "calls": 5,
+          "total_ms": 3.395,
+          "mean_ms": 0.679,
+          "median_ms": 0.701,
+          "p95_ms": 1.139,
+          "p99_ms": 1.139,
+          "min_ms": 0.204,
+          "max_ms": 1.139
+        },
+        "policy.candidate_features": {
+          "calls": 23,
+          "total_ms": 4.967,
+          "mean_ms": 0.216,
+          "median_ms": 0.207,
+          "p95_ms": 0.339,
+          "p99_ms": 0.349,
+          "min_ms": 0.124,
+          "max_ms": 0.349
+        },
+        "policy.critic_value": {
+          "calls": 74,
+          "total_ms": 61.593,
+          "mean_ms": 0.832,
+          "median_ms": 0.769,
+          "p95_ms": 1.403,
+          "p99_ms": 2.04,
+          "min_ms": 0.448,
+          "max_ms": 3.429
+        },
+        "policy.encode": {
+          "calls": 25,
+          "total_ms": 346.544,
+          "mean_ms": 13.862,
+          "median_ms": 8.257,
+          "p95_ms": 23.995,
+          "p99_ms": 63.755,
+          "min_ms": 5.862,
+          "max_ms": 63.755
+        },
+        "policy.evaluate_actions": {
+          "calls": 7,
+          "total_ms": 1636.708,
+          "mean_ms": 233.815,
+          "median_ms": 150.389,
+          "p95_ms": 757.589,
+          "p99_ms": 757.589,
+          "min_ms": 118.901,
+          "max_ms": 757.589
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 34.293,
+          "mean_ms": 17.147,
+          "median_ms": 17.147,
+          "p95_ms": 20.25,
+          "p99_ms": 20.25,
+          "min_ms": 14.043,
+          "max_ms": 20.25
+        },
+        "policy.item_state_features": {
+          "calls": 23,
+          "total_ms": 1.289,
+          "mean_ms": 0.056,
+          "median_ms": 0.052,
+          "p95_ms": 0.08,
+          "p99_ms": 0.083,
+          "min_ms": 0.036,
+          "max_ms": 0.083
+        },
+        "ppo.compute_loss": {
+          "calls": 7,
+          "total_ms": 1987.387,
+          "mean_ms": 283.912,
+          "median_ms": 177.856,
+          "p95_ms": 955.711,
+          "p99_ms": 955.711,
+          "min_ms": 141.03,
+          "max_ms": 955.711
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 3303.452,
+          "mean_ms": 1651.726,
+          "median_ms": 1651.726,
+          "p95_ms": 1705.427,
+          "p99_ms": 1705.427,
+          "min_ms": 1598.025,
+          "max_ms": 1705.427
+        },
+        "python.deepcopy": {
+          "calls": 938,
+          "total_ms": 2.375,
+          "mean_ms": 0.003,
+          "median_ms": 0.001,
+          "p95_ms": 0.01,
+          "p99_ms": 0.016,
+          "min_ms": 0.001,
+          "max_ms": 0.119
+        },
+        "rollout.add": {
+          "calls": 16,
+          "total_ms": 107.208,
+          "mean_ms": 6.7,
+          "median_ms": 4.991,
+          "p95_ms": 8.02,
+          "p99_ms": 31.904,
+          "min_ms": 3.892,
+          "max_ms": 31.904
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 11.822,
+          "mean_ms": 5.911,
+          "median_ms": 5.911,
+          "p95_ms": 8.083,
+          "p99_ms": 8.083,
+          "min_ms": 3.739,
+          "max_ms": 8.083
+        },
+        "rollout.normalize_advantages": {
+          "calls": 2,
+          "total_ms": 1.813,
+          "mean_ms": 0.907,
+          "median_ms": 0.907,
+          "p95_ms": 1.245,
+          "p99_ms": 1.245,
+          "min_ms": 0.569,
+          "max_ms": 1.245
+        },
+        "rollout.recurrent_batches": {
+          "calls": 4,
+          "total_ms": 0.015,
+          "mean_ms": 0.004,
+          "median_ms": 0.004,
+          "p95_ms": 0.004,
+          "p99_ms": 0.004,
+          "min_ms": 0.003,
+          "max_ms": 0.004
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.18,
+          "mean_ms": 0.18,
+          "median_ms": 0.18,
+          "p95_ms": 0.18,
+          "p99_ms": 0.18,
+          "min_ms": 0.18,
+          "max_ms": 0.18
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 8.635,
+          "mean_ms": 8.635,
+          "median_ms": 8.635,
+          "p95_ms": 8.635,
+          "p99_ms": 8.635,
+          "min_ms": 8.635,
+          "max_ms": 8.635
+        },
+        "vector.step_total": {
+          "calls": 16,
+          "total_ms": 287.813,
+          "mean_ms": 17.988,
+          "median_ms": 14.918,
+          "p95_ms": 27.65,
+          "p99_ms": 36.452,
+          "min_ms": 13.992,
+          "max_ms": 36.452
+        },
+        "wrapper.initialize": {
+          "calls": 4,
+          "total_ms": 0.108,
+          "mean_ms": 0.027,
+          "median_ms": 0.021,
+          "p95_ms": 0.052,
+          "p99_ms": 0.052,
+          "min_ms": 0.014,
+          "max_ms": 0.052
+        }
+      },
+      "torch_profiler": {
+        "trace": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\detailed_20261217_095205\\repeat-0-seed-20261217\\lobbies-4\\torch-profiler.trace.json",
+        "operators_json": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\detailed_20261217_095205\\repeat-0-seed-20261217\\lobbies-4\\torch-profiler-operators.json",
+        "operators_table": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\detailed_20261217_095205\\repeat-0-seed-20261217\\lobbies-4\\torch-profiler-operators.txt",
+        "warmup_updates": 1,
+        "active_updates": 1,
+        "top_operators": [
+          {
+            "operator": "ProfilerStep*",
+            "calls": 1,
+            "self_cpu_time_us": 497296.2,
+            "total_cpu_time_us": 3251756.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 665,
+            "self_cpu_time_us": 389910.4,
+            "total_cpu_time_us": 457868.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "tft.native.ppo_input.batch",
+            "calls": 8,
+            "self_cpu_time_us": 374739.5,
+            "total_cpu_time_us": 374739.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 633,
+            "self_cpu_time_us": 302516.8,
+            "total_cpu_time_us": 302958.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "tft.ppo.update",
+            "calls": 1,
+            "self_cpu_time_us": 261226.5,
+            "total_cpu_time_us": 1598145.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::copy_",
+            "calls": 8211,
+            "self_cpu_time_us": 114365.7,
+            "total_cpu_time_us": 114365.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::tanh",
+            "calls": 159,
+            "self_cpu_time_us": 85406.2,
+            "total_cpu_time_us": 85406.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mkldnn_convolution",
+            "calls": 26,
+            "self_cpu_time_us": 53353.3,
+            "total_cpu_time_us": 54100.9,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::add_",
+            "calls": 1937,
+            "self_cpu_time_us": 53308.5,
+            "total_cpu_time_us": 57080.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "tft.rollout.add",
+            "calls": 8,
+            "self_cpu_time_us": 49106.6,
+            "total_cpu_time_us": 74946.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::index",
+            "calls": 1265,
+            "self_cpu_time_us": 40807.8,
+            "total_cpu_time_us": 68702.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::cat",
+            "calls": 411,
+            "self_cpu_time_us": 37372.5,
+            "total_cpu_time_us": 40930.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::select",
+            "calls": 7430,
+            "self_cpu_time_us": 34821.4,
+            "total_cpu_time_us": 43437.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mul",
+            "calls": 1733,
+            "self_cpu_time_us": 32084.4,
+            "total_cpu_time_us": 37225.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::index_select",
+            "calls": 225,
+            "self_cpu_time_us": 32077.7,
+            "total_cpu_time_us": 38864.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::div",
+            "calls": 790,
+            "self_cpu_time_us": 30072.4,
+            "total_cpu_time_us": 39589.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sum",
+            "calls": 1132,
+            "self_cpu_time_us": 30066.6,
+            "total_cpu_time_us": 35878.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::_to_copy",
+            "calls": 4376,
+            "self_cpu_time_us": 28873.8,
+            "total_cpu_time_us": 60328.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::as_strided",
+            "calls": 20364,
+            "self_cpu_time_us": 27345.1,
+            "total_cpu_time_us": 27345.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sqrt",
+            "calls": 144,
+            "self_cpu_time_us": 27311.0,
+            "total_cpu_time_us": 27311.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::abs",
+            "calls": 1594,
+            "self_cpu_time_us": 22578.4,
+            "total_cpu_time_us": 39891.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addcdiv_",
+            "calls": 144,
+            "self_cpu_time_us": 22293.0,
+            "total_cpu_time_us": 22293.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::_softmax",
+            "calls": 201,
+            "self_cpu_time_us": 21423.4,
+            "total_cpu_time_us": 21423.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "Optimizer.step#Adam.step",
+            "calls": 3,
+            "self_cpu_time_us": 21098.6,
+            "total_cpu_time_us": 147740.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mul_",
+            "calls": 288,
+            "self_cpu_time_us": 20647.5,
+            "total_cpu_time_us": 23146.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::nonzero",
+            "calls": 1679,
+            "self_cpu_time_us": 18914.5,
+            "total_cpu_time_us": 25658.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::any",
+            "calls": 1197,
+            "self_cpu_time_us": 17887.7,
+            "total_cpu_time_us": 21567.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "autograd::engine::evaluate_function: AddmmBackward0",
+            "calls": 287,
+            "self_cpu_time_us": 16868.0,
+            "total_cpu_time_us": 234943.9,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::ne",
+            "calls": 554,
+            "self_cpu_time_us": 16249.1,
+            "total_cpu_time_us": 23115.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::convolution_backward",
+            "calls": 6,
+            "self_cpu_time_us": 15719.0,
+            "total_cpu_time_us": 16013.6,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::eq",
+            "calls": 1011,
+            "self_cpu_time_us": 15600.9,
+            "total_cpu_time_us": 20485.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::lerp_",
+            "calls": 144,
+            "self_cpu_time_us": 15504.7,
+            "total_cpu_time_us": 15504.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::unsqueeze",
+            "calls": 2968,
+            "self_cpu_time_us": 14287.1,
+            "total_cpu_time_us": 17873.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sub",
+            "calls": 1008,
+            "self_cpu_time_us": 14094.3,
+            "total_cpu_time_us": 15794.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::clamp_min",
+            "calls": 325,
+            "self_cpu_time_us": 14051.7,
+            "total_cpu_time_us": 14172.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addcmul_",
+            "calls": 144,
+            "self_cpu_time_us": 13494.2,
+            "total_cpu_time_us": 13494.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::view",
+            "calls": 4325,
+            "self_cpu_time_us": 13236.5,
+            "total_cpu_time_us": 13236.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::_index_put_impl_",
+            "calls": 793,
+            "self_cpu_time_us": 13144.8,
+            "total_cpu_time_us": 29250.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::all",
+            "calls": 586,
+            "self_cpu_time_us": 13124.3,
+            "total_cpu_time_us": 14629.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::reshape",
+            "calls": 3594,
+            "self_cpu_time_us": 12048.5,
+            "total_cpu_time_us": 21528.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          }
+        ],
+        "export_errors": []
+      },
+      "recurrent_profile": {
+        "gru_cell_forward_autograd": {
+          "calls": 0,
+          "total_ms": 0.0,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "gru_cell_forward_no_grad": {
+          "calls": 0,
+          "total_ms": 0.0,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "gru_cell_backward": {
+          "calls": 0,
+          "total_ms": 0.0,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "measured_autograd_forward_plus_backward_ms": 0.0,
+        "backward_share_pct": null,
+        "note": "GRUCell runs through torch.compile. Per-node tensor-hook timing is disabled to avoid graph breaks and measurement distortion; compare inclusive policy.evaluate_actions and ppo.update timings.",
+        "implementation": "torch.compile"
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 109,
+        "native.strategic_profile.after_nanoseconds": 583900,
+        "native.strategic_profile.before_calls": 512,
+        "native.strategic_profile.before_nanoseconds": 3082200,
+        "native.strategic_profile.calls": 621,
+        "native.strategic_profile.candidate_evaluations": 705,
+        "native.strategic_profile.lobby_0.after_calls": 24,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 128400,
+        "native.strategic_profile.lobby_0.before_calls": 128,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 749700,
+        "native.strategic_profile.lobby_0.calls": 152,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 178,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 878100,
+        "native.strategic_profile.lobby_0.trait_recalculations": 152,
+        "native.strategic_profile.lobby_1.after_calls": 24,
+        "native.strategic_profile.lobby_1.after_nanoseconds": 119900,
+        "native.strategic_profile.lobby_1.before_calls": 128,
+        "native.strategic_profile.lobby_1.before_nanoseconds": 753100,
+        "native.strategic_profile.lobby_1.calls": 152,
+        "native.strategic_profile.lobby_1.candidate_evaluations": 161,
+        "native.strategic_profile.lobby_1.total_nanoseconds": 873000,
+        "native.strategic_profile.lobby_1.trait_recalculations": 152,
+        "native.strategic_profile.lobby_2.after_calls": 26,
+        "native.strategic_profile.lobby_2.after_nanoseconds": 154100,
+        "native.strategic_profile.lobby_2.before_calls": 128,
+        "native.strategic_profile.lobby_2.before_nanoseconds": 800200,
+        "native.strategic_profile.lobby_2.calls": 154,
+        "native.strategic_profile.lobby_2.candidate_evaluations": 155,
+        "native.strategic_profile.lobby_2.total_nanoseconds": 954300,
+        "native.strategic_profile.lobby_2.trait_recalculations": 154,
+        "native.strategic_profile.lobby_3.after_calls": 35,
+        "native.strategic_profile.lobby_3.after_nanoseconds": 181500,
+        "native.strategic_profile.lobby_3.before_calls": 128,
+        "native.strategic_profile.lobby_3.before_nanoseconds": 779200,
+        "native.strategic_profile.lobby_3.calls": 163,
+        "native.strategic_profile.lobby_3.candidate_evaluations": 211,
+        "native.strategic_profile.lobby_3.total_nanoseconds": 960700,
+        "native.strategic_profile.lobby_3.trait_recalculations": 163,
+        "native.strategic_profile.total_nanoseconds": 3666100,
+        "native.strategic_profile.trait_recalculations": 621,
+        "native.transport_buffer_bytes": 20038848,
+        "native.transport_buffer_count": 181,
+        "rollout.tensor_bytes_copied": 18885632
+      }
+    }
+  ],
+  "process": {
+    "wall_ms": 34466.097,
+    "cpu_ms": 57984.375,
+    "python_tracemalloc_enabled": false,
+    "python_tracemalloc_current_bytes": null,
+    "python_tracemalloc_peak_bytes": null,
+    "memory_before": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    },
+    "memory_after": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    }
+  },
+  "limitations": [
+    "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
+    "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
+    "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+    "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
+    "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
+    "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
+    "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
+    "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
+    "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
+    "rollout_tensor_bytes_copied counts explicit tensor payloads copied into RolloutBuffer storage",
+    "tracemalloc excludes native C++ allocations and some allocator-owned memory",
+    "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
+    "profiling hooks add overhead; compare revisions using the same script and configuration",
+    "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
+    "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
+    "three repeat-derived seeds are compared identically across all revisions",
+    "optional torch.profiler traces are bounded to warm-up plus one active PPO update per run; shape and memory recording are disabled to limit export overhead",
+    "Chrome traces and operator summaries are local profiling artifacts and should not be committed"
+  ]
+}
