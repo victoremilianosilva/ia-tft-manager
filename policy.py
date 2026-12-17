@@ -2617,7 +2617,7 @@ class TFTPolicy(nn.Module):
 
             source_mask = self._require_mask(
                 masks, "bench_move_source_mask"
-            )[move_bench_mask]
+            ).index_select(0, move_bench_indices)
 
             logits = self._mask_logits(logits, source_mask)
 
