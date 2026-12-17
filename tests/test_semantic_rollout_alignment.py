@@ -259,10 +259,10 @@ def test_rollout_storage_is_independent_from_mutated_input_carriers():
     rewards = torch.tensor([1.0, 2.0])
     dones = torch.zeros(batch_size)
     values = torch.tensor([0.3, 0.4])
-    packed_masks = torch.zeros(
-        batch_size, sum(int(torch.tensor(shape).prod().item()) for shape in MASK_SHAPES.values()),
-        dtype=torch.bool,
+    packed_width = sum(
+        int(torch.tensor(shape).prod().item()) for shape in MASK_SHAPES.values()
     )
+    packed_masks = torch.zeros(batch_size, packed_width, dtype=torch.bool)
     packed_masks[:, 0] = True
     semantic_numeric = torch.zeros(batch_size, SEMANTIC_NUMERIC_DIM)
     champion_ids = torch.arange(
@@ -274,7 +274,10 @@ def test_rollout_storage_is_independent_from_mutated_input_carriers():
     candidate_features[:, 0, 0] = torch.tensor([0.25, 0.75])
     candidate_mask = torch.zeros(batch_size, 32, dtype=torch.bool)
     candidate_mask[:, 0] = True
-    candidate_identities = [[f"candidate-{agent}-{slot}" for slot in range(32)] for agent in range(batch_size)]
+    candidate_identities = [
+        [f"candidate-{agent}-{slot}" for slot in range(32)]
+        for agent in range(batch_size)
+    ]
     recurrent_state = torch.full((batch_size, buffer.recurrent_hidden_size), 0.5)
     episode_start = torch.tensor([True, False])
     semantic = {
@@ -338,8 +341,12 @@ def test_rollout_storage_is_independent_from_mutated_input_carriers():
     torch.testing.assert_close(buffer.semantic_numeric[0], expected["numeric"])
     torch.testing.assert_close(buffer.semantic_champion_ids[0], expected["champions"])
     torch.testing.assert_close(buffer.semantic_trait_ids[0], expected["traits"])
-    torch.testing.assert_close(buffer.composition_candidate_features[0], expected["candidate_features"])
-    torch.testing.assert_close(buffer.composition_candidate_mask[0], expected["candidate_mask"])
+    torch.testing.assert_close(
+        buffer.composition_candidate_features[0], expected["candidate_features"]
+    )
+    torch.testing.assert_close(
+        buffer.composition_candidate_mask[0], expected["candidate_mask"]
+    )
     torch.testing.assert_close(buffer.recurrent_states[0], expected["recurrent"])
     torch.testing.assert_close(buffer.episode_starts[0], expected["episode_start"])
     assert buffer.composition_candidate_identities[0][0][0] == "candidate-0-0"
