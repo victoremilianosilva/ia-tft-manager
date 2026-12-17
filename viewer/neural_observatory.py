@@ -200,6 +200,10 @@ class NeuralObservatoryWidget(QWidget):
         self.hierarchical_status.setWordWrap(True)
         self.hierarchical_status.setStyleSheet("color:#cbd5e1;font-size:9pt;")
         layout.addWidget(self.hierarchical_status)
+        self.action_heads_status = QLabel("Cabeças de ação: aguardando distribuição.")
+        self.action_heads_status.setWordWrap(True)
+        self.action_heads_status.setStyleSheet("color:#cbd5e1;font-size:9pt;")
+        layout.addWidget(self.action_heads_status)
         self.canvas = _NeuralCanvas(self)
         frame = QFrame()
         frame.setStyleSheet("QFrame { background:#0b1020; border:1px solid #293751; border-radius:10px; }")
@@ -244,9 +248,31 @@ class NeuralObservatoryWidget(QWidget):
                     " | ".join(head_summaries) if head_summaries else "sem nova decisão estratégica neste passo"
                 )
             )
+            action_summaries = []
+            for head in trace.get("action_heads", []):
+                if not isinstance(head, dict):
+                    continue
+                probabilities = head.get("probabilities", [])
+                ranked = sorted(
+                    enumerate(probabilities),
+                    key=lambda pair: float(pair[1]),
+                    reverse=True,
+                )[:2]
+                action_summaries.append(
+                    f"{head.get('name')}: " + ", ".join(
+                        f"{index} ({float(probability):.0%})"
+                        for index, probability in ranked
+                    )
+                )
+            self.action_heads_status.setText(
+                "Cabeças de ação · " + (
+                    " | ".join(action_summaries) if action_summaries else "sem distribuição disponível"
+                )
+            )
             self.canvas.set_trace(trace)
         else:
             self.hierarchical_status.setText("Estratégia / composição / nível: sem dados nesta decisão.")
+            self.action_heads_status.setText("Cabeças de ação: sem dados nesta decisão.")
             self.status.setText(
                 f"Jogador {player_id + 1} · sem trace disponível. Marque a opção de captura no painel da sessão e avance a partida."
             )
