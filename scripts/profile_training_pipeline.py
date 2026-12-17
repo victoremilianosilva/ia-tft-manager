@@ -1258,6 +1258,23 @@ def main():
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
                            encoding="utf-8")
+
+    # Keep progress as "running" during collection; finalize it only after the
+    # complete report has been persisted successfully.
+    progress_path = output_dir / "profile.progress.json"
+    if progress_path.exists():
+        progress_payload = json.loads(progress_path.read_text(encoding="utf-8"))
+        completed_runs = int(progress_payload.get("completed_runs", 0))
+        expected_runs = int(progress_payload.get("expected_runs", 0))
+        progress_payload["status"] = (
+            "completed" if completed_runs == expected_runs else "incomplete"
+        )
+        progress_payload["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
+        progress_path.write_text(
+            json.dumps(progress_payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+
     print(json.dumps({
         "report": str(report_path),
         "revision": report["revision"],
