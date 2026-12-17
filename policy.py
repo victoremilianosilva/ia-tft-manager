@@ -2567,7 +2567,8 @@ class TFTPolicy(nn.Module):
         )
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
         type_dist = Categorical(logits=type_logits)
-        action_type = actions[:, 0]
+        action_columns = actions.unbind(dim=1)
+        action_type = action_columns[0]
 
         # 🛡️ Validar se o tipo escolhido é permitido
         self._validate_selected_actions(
@@ -2587,30 +2588,32 @@ class TFTPolicy(nn.Module):
 
         # BUY
         buy_mask = action_type == 0
-        if buy_mask.any():
+        buy_indices = torch.nonzero(buy_mask, as_tuple=True)[0]
+        if buy_indices.numel() > 0:
             logits = self._candidate_logits(
-                self.shop_head, conditioned[buy_mask], shop_candidate_features[buy_mask]
+                self.shop_head, conditioned.index_select(0, buy_indices), shop_candidate_features.index_select(0, buy_indices)
             )
-            shop_mask = masks["shop_mask"][buy_mask]
+            shop_mask = masks["shop_mask"].index_select(0, buy_indices)
             logits = self._mask_logits(logits, shop_mask)
 
             # 🛡️ Validar o slot selecionado
             self._validate_selected_actions(
-                actions[buy_mask, 1],
+                action_columns[1].index_select(0, buy_indices),
                 shop_mask,
                 "shop_slot",
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[buy_mask] += dist.log_prob(actions[buy_mask, 1])
+            total_logprob[buy_mask] += dist.log_prob(action_columns[1].index_select(0, buy_indices))
             if compute_entropy:
                 total_entropy[buy_mask] += dist.entropy()
 
         # MOVE BENCH
         move_bench_mask = action_type == 3
-        if move_bench_mask.any():
+        move_bench_indices = torch.nonzero(move_bench_mask, as_tuple=True)[0]
+        if move_bench_indices.numel() > 0:
             # Bench source
-            logits = self.bench_head(conditioned[move_bench_mask])
+            logits = self.bench_head(conditioned.index_select(0, move_bench_indices))
 
             source_mask = self._require_mask(
                 masks, "bench_move_source_mask"
@@ -2619,7 +2622,7 @@ class TFTPolicy(nn.Module):
             logits = self._mask_logits(logits, source_mask)
 
             # 🛡️ Validar a origem escolhida
-            selected_bench_slots = actions[move_bench_mask, 2]
+            selected_bench_slots = action_columns[2].index_select(0, move_bench_indices)
             self._validate_selected_actions(
                 selected_bench_slots,
                 source_mask,
@@ -2635,12 +2638,12 @@ class TFTPolicy(nn.Module):
 
             # Target condicionado ao slot selecionado no banco
             logits = self._bench_to_board_logits(
-                conditioned[move_bench_mask],
+                conditioned.index_select(0, move_bench_indices),
                 selected_bench_slots,
-                bench_candidate_features[move_bench_mask],
+                bench_candidate_features.index_select(0, move_bench_indices),
             )
 
-            batch_indices = torch.where(move_bench_mask)[0]
+            batch_indices = move_bench_indices
 
             target_mask = self._require_mask(
                 masks, "bench_to_board_target_masks"
@@ -2654,41 +2657,42 @@ class TFTPolicy(nn.Module):
 
             # 🛡️ Validar o destino escolhido
             self._validate_selected_actions(
-                actions[move_bench_mask, 3],
+                action_columns[3].index_select(0, move_bench_indices),
                 target_mask,
                 "bench_target",
             )
 
             dist = Categorical(logits=logits)
             total_logprob[move_bench_mask] += dist.log_prob(
-                actions[move_bench_mask, 3]
+                action_columns[3].index_select(0, move_bench_indices)
             )
             if compute_entropy:
                 total_entropy[move_bench_mask] += dist.entropy()
 
         # MOVE BOARD
         move_board_mask = action_type == 4
-        if move_board_mask.any():
+        move_board_indices = torch.nonzero(move_board_mask, as_tuple=True)[0]
+        if move_board_indices.numel() > 0:
             # Source
-            logits = self.board_source_head(conditioned[move_board_mask])
+            logits = self.board_source_head(conditioned.index_select(0, move_board_indices))
             logits = self._mask_logits(
                 logits,
-                masks["board_source_mask"][move_board_mask]
+                masks["board_source_mask"].index_select(0, move_board_indices)
             )
             dist = Categorical(logits=logits)
             total_logprob[move_board_mask] += dist.log_prob(
-                actions[move_board_mask, 4]
+                action_columns[4].index_select(0, move_board_indices)
             )
             if compute_entropy:
                 total_entropy[move_board_mask] += dist.entropy()
 
             # Target condicionado à origem selecionada
-            source_action = actions[move_board_mask, 4]
+            source_action = action_columns[4].index_select(0, move_board_indices)
 
             # 🛡️ Validar a origem escolhida
             self._validate_selected_actions(
                 source_action,
-                masks["board_source_mask"][move_board_mask],
+                masks["board_source_mask"].index_select(0, move_board_indices),
                 "board_source",
             )
 
@@ -2698,14 +2702,14 @@ class TFTPolicy(nn.Module):
             ).float()
 
             target_input = torch.cat(
-                [conditioned[move_board_mask], source_onehot],
+                [conditioned.index_select(0, move_board_indices), source_onehot],
                 dim=-1
             )
             target_logits = self.board_move_target_head(target_input)
 
             # Máscara condicional por origem
             full_move_masks = masks["board_move_target_masks"]
-            batch_indices = torch.where(move_board_mask)[0]
+            batch_indices = move_board_indices
             target_mask = full_move_masks[
                 batch_indices,
                 source_action,
@@ -2715,29 +2719,30 @@ class TFTPolicy(nn.Module):
 
             # 🛡️ Validar o destino escolhido
             self._validate_selected_actions(
-                actions[move_board_mask, 5],
+                action_columns[5].index_select(0, move_board_indices),
                 target_mask,
                 "board_move_target",
             )
 
             target_dist = Categorical(logits=target_logits)
             total_logprob[move_board_mask] += target_dist.log_prob(
-                actions[move_board_mask, 5]
+                action_columns[5].index_select(0, move_board_indices)
             )
             if compute_entropy:
                 total_entropy[move_board_mask] += target_dist.entropy()
 
         # EQUIP FROM INVENTORY
         equip_item_mask = action_type == 7
-        if equip_item_mask.any():
-            conditioned_item = conditioned[equip_item_mask]
-            item_index = actions[equip_item_mask, 1].long()
-            inventory_mask = masks["item_inventory_mask"][equip_item_mask]
+        equip_item_indices = torch.nonzero(equip_item_mask, as_tuple=True)[0]
+        if equip_item_indices.numel() > 0:
+            conditioned_item = conditioned.index_select(0, equip_item_indices)
+            item_index = action_columns[1].index_select(0, equip_item_indices).long()
+            inventory_mask = masks["item_inventory_mask"].index_select(0, equip_item_indices)
             logits = self._mask_logits(
                 self._item_inventory_logits(
-                    conditioned_item, item_inventory_features[equip_item_mask],
-                    item_inventory_target_fit[equip_item_mask], item_anvil_options[equip_item_mask],
-                    item_anvil_pending[equip_item_mask], item_anvil_kind_features[equip_item_mask],
+                    conditioned_item, item_inventory_features.index_select(0, equip_item_indices),
+                    item_inventory_target_fit.index_select(0, equip_item_indices), item_anvil_options.index_select(0, equip_item_indices),
+                    item_anvil_pending.index_select(0, equip_item_indices), item_anvil_kind_features.index_select(0, equip_item_indices),
                 ), inventory_mask
             )
             self._validate_selected_actions(item_index, inventory_mask, "item_inventory")
@@ -2746,22 +2751,22 @@ class TFTPolicy(nn.Module):
             if compute_entropy:
                 total_entropy[equip_item_mask] += dist.entropy()
 
-            target_index = actions[equip_item_mask, 2].long()
+            target_index = action_columns[2].index_select(0, equip_item_indices).long()
             item_context = F.one_hot(item_index, num_classes=9).to(dtype=conditioned.dtype)
             item_context = F.pad(item_context, (0, 1))
             target_context = torch.cat([item_context, torch.zeros_like(item_context)], dim=-1)
-            target_mask = masks["item_target_mask"][equip_item_mask]
-            selected_item_features = item_inventory_features[equip_item_mask].gather(
+            target_mask = masks["item_target_mask"].index_select(0, equip_item_indices)
+            selected_item_features = item_inventory_features.index_select(0, equip_item_indices).gather(
                 1, item_index.view(-1, 1, 1).expand(-1, 1, self.item_semantic_feature_dim)
             ).squeeze(1)
-            selected_item_fit = item_inventory_target_fit[equip_item_mask].gather(
+            selected_item_fit = item_inventory_target_fit.index_select(0, equip_item_indices).gather(
                 1, item_index.view(-1, 1, 1).expand(-1, 1, 37)
             ).squeeze(1)
             target_logits = self._mask_logits(
                 self._item_target_logits(
                     conditioned_item, target_context, selected_item_features,
-                    item_target_features[equip_item_mask], selected_item_fit,
-                    item_anvil_pending[equip_item_mask],
+                    item_target_features.index_select(0, equip_item_indices), selected_item_fit,
+                    item_anvil_pending.index_select(0, equip_item_indices),
                 ), target_mask,
             )
             self._validate_selected_actions(target_index, target_mask, "item_target")
@@ -2772,16 +2777,17 @@ class TFTPolicy(nn.Module):
 
         # CRAFT AND EQUIP
         craft_item_mask = action_type == 8
-        if craft_item_mask.any():
-            conditioned_item = conditioned[craft_item_mask]
-            first_index = actions[craft_item_mask, 1].long()
-            second_index = actions[craft_item_mask, 2].long()
-            target_index = actions[craft_item_mask, 3].long()
+        craft_item_indices = torch.nonzero(craft_item_mask, as_tuple=True)[0]
+        if craft_item_indices.numel() > 0:
+            conditioned_item = conditioned.index_select(0, craft_item_indices)
+            first_index = action_columns[1].index_select(0, craft_item_indices).long()
+            second_index = action_columns[2].index_select(0, craft_item_indices).long()
+            target_index = action_columns[3].index_select(0, craft_item_indices).long()
 
-            first_mask = masks["item_component_first_mask"][craft_item_mask]
+            first_mask = masks["item_component_first_mask"].index_select(0, craft_item_indices)
             first_logits = self._mask_logits(
                 self._item_component_logits(
-                    conditioned_item, item_component_features[craft_item_mask], None
+                    conditioned_item, item_component_features.index_select(0, craft_item_indices), None
                 ), first_mask
             )
             self._validate_selected_actions(first_index, first_mask, "item_component_first")
@@ -2792,9 +2798,9 @@ class TFTPolicy(nn.Module):
 
             first_onehot = F.one_hot(first_index, num_classes=10).to(dtype=conditioned.dtype)
             second_logits = self._item_component_logits(
-                conditioned_item, item_component_features[craft_item_mask], first_onehot
+                conditioned_item, item_component_features.index_select(0, craft_item_indices), first_onehot
             )
-            pair_masks = masks["item_component_pair_masks"][craft_item_mask]
+            pair_masks = masks["item_component_pair_masks"].index_select(0, craft_item_indices)
             second_mask = pair_masks[
                 torch.arange(first_index.shape[0], device=first_index.device), first_index
             ]
@@ -2807,19 +2813,19 @@ class TFTPolicy(nn.Module):
 
             second_onehot = F.one_hot(second_index, num_classes=10).to(dtype=conditioned.dtype)
             target_context = torch.cat([first_onehot, second_onehot], dim=-1)
-            target_mask = masks["item_target_mask"][craft_item_mask]
+            target_mask = masks["item_target_mask"].index_select(0, craft_item_indices)
             recipe_index = first_index * 10 + second_index
-            selected_recipe_features = item_recipe_features[craft_item_mask].gather(
+            selected_recipe_features = item_recipe_features.index_select(0, craft_item_indices).gather(
                 1, recipe_index.view(-1, 1, 1).expand(-1, 1, self.item_semantic_feature_dim)
             ).squeeze(1)
-            selected_recipe_fit = item_recipe_target_fit[craft_item_mask].gather(
+            selected_recipe_fit = item_recipe_target_fit.index_select(0, craft_item_indices).gather(
                 1, recipe_index.view(-1, 1, 1).expand(-1, 1, 37)
             ).squeeze(1)
             target_logits = self._mask_logits(
                 self._item_target_logits(
                     conditioned_item, target_context, selected_recipe_features,
-                    item_target_features[craft_item_mask], selected_recipe_fit,
-                    item_anvil_pending[craft_item_mask],
+                    item_target_features.index_select(0, craft_item_indices), selected_recipe_fit,
+                    item_anvil_pending.index_select(0, craft_item_indices),
                 ), target_mask,
             )
             self._validate_selected_actions(target_index, target_mask, "item_target")
@@ -2830,22 +2836,23 @@ class TFTPolicy(nn.Module):
 
         # SELL
         sell_mask = action_type == 5
-        if sell_mask.any():
+        sell_indices = torch.nonzero(sell_mask, as_tuple=True)[0]
+        if sell_indices.numel() > 0:
             logits = self._candidate_logits(
-                self.sell_head, conditioned[sell_mask], bench_candidate_features[sell_mask]
+                self.sell_head, conditioned.index_select(0, sell_indices), bench_candidate_features.index_select(0, sell_indices)
             )
-            sell_source_mask = masks["bench_source_mask"][sell_mask]
+            sell_source_mask = masks["bench_source_mask"].index_select(0, sell_indices)
             logits = self._mask_logits(logits, sell_source_mask)
 
             # 🛡️ Validar o slot que será vendido
             self._validate_selected_actions(
-                actions[sell_mask, 2],
+                action_columns[2].index_select(0, sell_indices),
                 sell_source_mask,
                 "sell_source",
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[sell_mask] += dist.log_prob(actions[sell_mask, 2])
+            total_logprob[sell_mask] += dist.log_prob(action_columns[2].index_select(0, sell_indices))
             if compute_entropy:
                 total_entropy[sell_mask] += dist.entropy()
 
