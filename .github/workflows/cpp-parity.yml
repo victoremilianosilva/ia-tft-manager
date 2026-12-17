@@ -114,6 +114,7 @@ jobs:
           tests/test_audit_item_system_e2e.py
           tests/test_generate_item_catalog.py
           tests/test_viewer_policy_diagnostics.py
+          tests/test_neural_observatory.py
           tests/test_viewer_preparation.py
           tests/test_viewer_player_logs.py
           tests/test_viewer_session_termination.py
