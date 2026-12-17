@@ -653,6 +653,8 @@ def main():
                         help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
     parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
                         help="Number of top PyTorch operators included in the detailed report.")
+    parser.add_argument("--trace-memory", action="store_true",
+                        help="Enable expensive Python allocation tracing (tracemalloc).")
     args = parser.parse_args()
 
     # Set before policy import/construction and before profiler instrumentation.
@@ -677,7 +679,8 @@ def main():
     report_path = (args.report or output_dir / "phase-a-profile.json").expanduser().resolve()
 
     profiler = Profiler()
-    tracemalloc.start()
+    if args.trace_memory:
+        tracemalloc.start()
     memory_before = process_memory()
     cpu_before = time.process_time()
     wall_start = time.perf_counter()
@@ -807,8 +810,10 @@ def main():
             worker_count = getattr(batch_manager, "worker_count", None)
             memory_before_run = process_memory()
             cpu_before_run = time.process_time()
-            traced_current_before, _ = tracemalloc.get_traced_memory()
-            tracemalloc.reset_peak()
+            traced_current_before = 0
+            if args.trace_memory:
+                traced_current_before, _ = tracemalloc.get_traced_memory()
+                tracemalloc.reset_peak()
             try:
                 if trainer.device.type == "cuda":
                     torch.cuda.synchronize(trainer.device)
@@ -902,11 +907,15 @@ def main():
                 train_ms = (time.perf_counter() - train_start) * 1000.0
                 cpu_ms_run = (time.process_time() - cpu_before_run) * 1000.0
                 memory_after_run = process_memory()
-                traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
-                live_snapshot = tracemalloc.take_snapshot()
-                python_live_blocks = sum(
-                    stat.count for stat in live_snapshot.statistics("filename")
-                )
+                traced_current_after = 0
+                traced_peak_run = 0
+                python_live_blocks = None
+                if args.trace_memory:
+                    traced_current_after, traced_peak_run = tracemalloc.get_traced_memory()
+                    live_snapshot = tracemalloc.take_snapshot()
+                    python_live_blocks = sum(
+                        stat.count for stat in live_snapshot.statistics("filename")
+                    )
                 final_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
                 rollout_buffer = profiler.rollout_buffer
                 if rollout_buffer is None:
@@ -990,11 +999,12 @@ def main():
                     native_heap_after - native_heap_before
                     if native_heap_after is not None and native_heap_before is not None else None
                 ),
-                "python_tracemalloc_current_delta_bytes": int(
-                    traced_current_after - traced_current_before
+                "python_tracemalloc_enabled": bool(args.trace_memory),
+                "python_tracemalloc_current_delta_bytes": (
+                    int(traced_current_after - traced_current_before) if args.trace_memory else None
                 ),
-                "python_tracemalloc_peak_bytes": int(traced_peak_run),
-                "python_live_traced_blocks": int(python_live_blocks),
+                "python_tracemalloc_peak_bytes": int(traced_peak_run) if args.trace_memory else None,
+                "python_live_traced_blocks": int(python_live_blocks) if python_live_blocks is not None else None,
                 "rollout_tensor_bytes_copied": profiler.counters.get(
                     "rollout.tensor_bytes_copied", 0
                 ),
@@ -1075,8 +1085,10 @@ def main():
 
     wall_ms = (time.perf_counter() - wall_start) * 1000.0
     cpu_ms = (time.process_time() - cpu_before) * 1000.0
-    current, peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+    current = peak = 0
+    if args.trace_memory:
+        current, peak = tracemalloc.get_traced_memory()
+        tracemalloc.stop()
     memory_after = process_memory()
 
     report = {
@@ -1119,6 +1131,7 @@ def main():
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
             "torch_profiler_enabled": bool(args.torch_profiler),
+            "python_tracemalloc_enabled": bool(args.trace_memory),
             "torch_profiler_top_ops": args.torch_profiler_top_ops if args.torch_profiler else None,
             "lobby_execution": "recorded-per-run",
         },
@@ -1131,8 +1144,9 @@ def main():
         "process": {
             "wall_ms": round(wall_ms, 3),
             "cpu_ms": round(cpu_ms, 3),
-            "python_tracemalloc_current_bytes": int(current),
-            "python_tracemalloc_peak_bytes": int(peak),
+            "python_tracemalloc_enabled": bool(args.trace_memory),
+            "python_tracemalloc_current_bytes": int(current) if args.trace_memory else None,
+            "python_tracemalloc_peak_bytes": int(peak) if args.trace_memory else None,
             "memory_before": memory_before,
             "memory_after": memory_after,
         },
