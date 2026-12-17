@@ -553,7 +553,17 @@ class TFTPolicy(nn.Module):
         compile_module(mode=mode)
         return True
 
-    def encode(self, obs, semantic_state=None, semantic_entities=None):
+    @staticmethod
+    def _neural_activation_profile(tensor, bins=24):
+        """Return a bounded signed activation profile for read-only Viewer telemetry."""
+        if not isinstance(tensor, torch.Tensor) or tensor.ndim < 2:
+            raise ValueError("Neural activation telemetry expects a batched tensor.")
+        flattened = tensor.detach().float().reshape(tensor.shape[0], 1, -1)
+        pooled = F.adaptive_avg_pool1d(flattened, min(int(bins), flattened.shape[-1]))
+        # Tanh preserves activation sign while keeping visualization values bounded.
+        return torch.tanh(pooled.squeeze(1)).cpu().tolist()
+
+    def encode(self, obs, semantic_state=None, semantic_entities=None, return_diagnostics=False):
         """Encode only the identity-bound native semantic-state v9 projection."""
         if not isinstance(obs, torch.Tensor) or obs.ndim != 2 or obs.shape[-1] != 1:
             raise ValueError("Native PPO observations must be a [batch, 1] neutral carrier.")
@@ -646,7 +656,23 @@ class TFTPolicy(nn.Module):
         semantic_hidden = self.semantic_encoder[0:2](semantic_input)
         combined = torch.cat([cnn_features, semantic_hidden], dim=-1)
         latent = self.fusion(combined)
-        return latent + self.semantic_encoder[2](semantic_hidden)
+        semantic_residual = self.semantic_encoder[2](semantic_hidden)
+        encoded = latent + semantic_residual
+        if not return_diagnostics:
+            return encoded
+        # Compact profiles are sampled from this exact forward pass. No second
+        # inference, hooks, random operations, parameter mutation or gradients.
+        trace = {
+            "contract_id": "tft.ppo.neural-activation-trace.v1",
+            "source": "native_ppo_forward_pass",
+            "layers": [
+                {"name": "board_cnn", "values": self._neural_activation_profile(cnn_features)[0]},
+                {"name": "semantic_encoder", "values": self._neural_activation_profile(semantic_hidden)[0]},
+                {"name": "fusion", "values": self._neural_activation_profile(latent)[0]},
+                {"name": "encoded", "values": self._neural_activation_profile(encoded)[0]},
+            ],
+        }
+        return encoded, trace
 
     @staticmethod
     def _semantic_entity_features(semantic_state, obs):
