@@ -224,6 +224,7 @@ def test_sequence_replay_batches_encoder_once_and_preserves_bptt():
     actions = torch.zeros(time_steps, agents, 6, dtype=torch.long)
     actions[..., 0] = 6
     starts = torch.zeros(time_steps, agents, dtype=torch.bool)
+    starts[2, 1] = True  # Mid-sequence reset must remain local to this agent.
     initial = torch.zeros(agents, 32, requires_grad=True)
 
     calls = 0
