@@ -12,26 +12,6 @@
       "sha256": "db8d1bc6496b989c4704069da6fffef31e5d8bf7cd6de3c759bb34e9e3e82143"
     }
   ],
-  "checkpoint_migration": {
-    "contract_id": "tft.training-run-manifest-semantic-migration",
-    "from_engine_identity": {
-      "artifact_sha256": "f3a833e79521f65e4b37d0c64d96bcc990a65819415ae00688c1f38a2d7e9189",
-      "module": "tft_engine"
-    },
-    "from_identity_sha256": "05532b227e2c0a85b6132a71f11241fdf9a038c2628560998b82b0c8e0d657ca",
-    "from_manifest_sha256": "44910f23ab6b3bcbdc842e16fc57501e0d0316ec60c93d4a16dc798b95a9a05c",
-    "from_semantic_contract": "tft.ppo.semantic-native-state.v8",
-    "from_source": {
-      "revision": "627e163362f8fb01121ea258875ec35bbc5afae2",
-      "tracked_diff_sha256": "0623b3175875976923f23a3de255a80093984e6324a304389b1ce438966d9674",
-      "tree_oid": "0a7315c4142ab3468017032e259120587fde8db2",
-      "working_tree_dirty": true
-    },
-    "optimizer_migration": "preserve_adam_moments_with_the_same_semantic_column_mapping_and_zero_initialize_excess_gold_column",
-    "policy_migration": "preserve_existing_columns_append_two_zero_initialized_target_level_features_and_one_zero_initialized_excess_gold_feature",
-    "to_semantic_contract": "tft.ppo.semantic-native-state.v9",
-    "version": 1
-  },
   "contracts": {
     "action_mask": {
       "action_contract": {
@@ -546,6 +526,51 @@
           },
           {
             "dtype": "torch.float32",
+            "name": "composition_candidate_encoder.0.bias",
+            "shape": [
+              512
+            ]
+          },
+          {
+            "dtype": "torch.float32",
+            "name": "composition_candidate_encoder.0.weight",
+            "shape": [
+              512,
+              16
+            ]
+          },
+          {
+            "dtype": "torch.float32",
+            "name": "composition_candidate_scorer.0.bias",
+            "shape": [
+              512
+            ]
+          },
+          {
+            "dtype": "torch.float32",
+            "name": "composition_candidate_scorer.0.weight",
+            "shape": [
+              512,
+              1029
+            ]
+          },
+          {
+            "dtype": "torch.float32",
+            "name": "composition_candidate_scorer.2.bias",
+            "shape": [
+              1
+            ]
+          },
+          {
+            "dtype": "torch.float32",
+            "name": "composition_candidate_scorer.2.weight",
+            "shape": [
+              1,
+              512
+            ]
+          },
+          {
+            "dtype": "torch.float32",
             "name": "critic_mask_encoder.bias",
             "shape": [
               64
@@ -954,7 +979,7 @@
         "version": 3
       },
       "manifest_version": 3,
-      "sha256": "1e073829ed5044b446c625f193c90a7272c30403d8ba72c49ef271ff03ab4000"
+      "sha256": "67768e11a44e378541dda1a473b35c68d77a0fa0e4557f3aab9a51bf03a4f730"
     },
     "critic_mask_input": {
       "contract": {
@@ -1330,9 +1355,9 @@
           "adam_beta1": 0.9,
           "adam_beta2": 0.999,
           "adam_eps": 1e-05,
-          "batch_size": 64,
+          "batch_size": 256,
           "clip_coef": 0.2,
-          "device": "cpu",
+          "device": "auto",
           "entropy_coef_final": 0.005,
           "entropy_coef_initial": 0.02,
           "entropy_decay_rate": 2.0,
@@ -1341,15 +1366,15 @@
           "gamma": 0.99,
           "learning_rate": 0.0003,
           "lobby_workers": 0,
-          "log_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\tft_logs\\native_ppo",
+          "log_dir": "tft_logs/native_ppo",
           "lr_schedule_updates": 1000,
           "max_grad_norm": 0.5,
           "min_learning_rate": 5e-05,
           "num_lobbies": 4,
           "ppo_epochs": 4,
-          "rollout_steps": 128,
-          "run_manifest_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\training_runs\\native_ppo\\run_manifest.json",
-          "seed": 42,
+          "rollout_steps": 16,
+          "run_manifest_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\new-arquiteture-current\\repeat-0-seed-20261217\\lobbies-4\\run_manifest.json",
+          "seed": 20261217,
           "target_kl": 0.02,
           "vf_coef": 0.5,
           "weight_decay": 0.0
@@ -1357,18 +1382,18 @@
         "version": 4
       },
       "manifest_version": 4,
-      "sha256": "9ea318568ed0597699a3aaa4193c00d703f52abf10569a29d182dafbbc2de5c3"
+      "sha256": "ea0e3a6914ddbec1aacc33c8680406b294b17a216ea6b5e5b65a912f6e5a8933"
     }
   },
-  "created_at": "2026-12-10T12:25:31.414267+00:00",
+  "created_at": "2026-12-17T10:59:42.478333+00:00",
   "engine": {
-    "artifact_sha256": "a292d577682841e3ffa21c5ffc00b613d3027fc79b9abcdbbe54c4421ad2ec59",
+    "artifact_sha256": "7eca2915d029a825f8b47aa2a6dce7d053053ad98d29319e24eac98ad8b54285",
     "module": "tft_engine"
   },
-  "identity_sha256": "f11b61100cac52f2aaf3614f759486f5efe8b5bbab6888c661c72fdb63264aa2",
-  "initial_policy_state_sha256": "cbef0039e0e66cbbe1770dc57827467b30bda85ec0fe7e6a6f07990eb2680daa",
+  "identity_sha256": "154a0703ae9e9d60841ca072de7e19a42886ed5751912086ec74dd88334e1388",
+  "initial_policy_state_sha256": "868cfdc1248a26f7e597b8f3e6306a781e3bb59ed4a3a4dc5a1e0e2c221146ca",
   "manifest_id": "tft.ppo.native-training-run",
-  "manifest_sha256": "ef8373f7ecf99b050a86f61ca606a706e2c1654b2ca3ef2ec78558d1887d3034",
+  "manifest_sha256": "d9eab0b2f11a00285d41816dfd1db5d36229a9547bde2663ee437b63178b964f",
   "manifest_version": 1,
   "policy": {
     "action_dimensions": [
@@ -1575,6 +1600,51 @@
         "shape": [
           28,
           521
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_encoder.0.bias",
+        "shape": [
+          512
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_encoder.0.weight",
+        "shape": [
+          512,
+          16
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_scorer.0.bias",
+        "shape": [
+          512
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_scorer.0.weight",
+        "shape": [
+          512,
+          1029
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_scorer.2.bias",
+        "shape": [
+          1
+        ]
+      },
+      {
+        "dtype": "torch.float32",
+        "name": "composition_candidate_scorer.2.weight",
+        "shape": [
+          1,
+          512
         ]
       },
       {
@@ -1984,7 +2054,7 @@
         ]
       }
     ],
-    "state_dict_schema_sha256": "6b9281e8ff83b1bb42b6adb53403c0b32567197c3e8062f89273d1607f338b56",
+    "state_dict_schema_sha256": "fcb0a198f92f6fc9cd56180f0af67a9d99a5e81126d68d99560b66169bd40b4b",
     "strategic_policy": {
       "choices": [
         "PRESERVE_WIN_STREAK",
@@ -2005,24 +2075,24 @@
     "torch": "2.15.0+cpu"
   },
   "runtime_features": {
-    "external_catalog_refresh_disabled": false,
+    "external_catalog_refresh_disabled": true,
     "legacy_strategy_projection_disabled": false
   },
-  "seed": 42,
+  "seed": 20261217,
   "source": {
-    "revision": "cfd06ab05a0b6573e6c3ee5179414746e29d3fa6",
-    "tracked_diff_sha256": "dac30c9c9fab325827b4ebfa987a6c4f4f351afaf97218271714770a5536fb68",
-    "tree_oid": "98f20a2160695cfd1b9d5e7dcd69418cc9dc94af",
+    "revision": "d42795ccb38598bbe1ff2044f40fe45eac6f564b",
+    "tracked_diff_sha256": "05e17fbc69855857e7b248cddeeac797b3c82768931d128a0d9a62c9eab03313",
+    "tree_oid": "8c5f7989d89c89d64e547ea1d62f34f4b33670cb",
     "working_tree_dirty": true
   },
   "training_config": {
     "adam_beta1": 0.9,
     "adam_beta2": 0.999,
     "adam_eps": 1e-05,
-    "batch_size": 64,
-    "checkpoint_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\native_ppo_checkpoint.pt",
+    "batch_size": 256,
+    "checkpoint_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\new-arquiteture-current\\repeat-0-seed-20261217\\lobbies-4\\native_ppo_checkpoint.pt",
     "clip_coef": 0.2,
-    "device": "cpu",
+    "device": "auto",
     "entropy_coef_final": 0.005,
     "entropy_coef_initial": 0.02,
     "entropy_decay_rate": 2.0,
@@ -2031,17 +2101,17 @@
     "gamma": 0.99,
     "learning_rate": 0.0003,
     "lobby_workers": 0,
-    "log_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\tft_logs\\native_ppo",
+    "log_dir": "tft_logs/native_ppo",
     "lr_schedule_updates": 1000,
     "max_grad_norm": 0.5,
     "min_learning_rate": 5e-05,
     "num_lobbies": 4,
     "ppo_epochs": 4,
-    "rollout_steps": 128,
-    "run_manifest_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\training_runs\\native_ppo\\run_manifest.json",
-    "seed": 42,
+    "rollout_steps": 16,
+    "run_manifest_path": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\new-arquiteture-current\\repeat-0-seed-20261217\\lobbies-4\\run_manifest.json",
+    "seed": 20261217,
     "target_kl": 0.02,
-    "total_updates": 80,
+    "total_updates": 2,
     "vf_coef": 0.5,
     "weight_decay": 0.0
   }
