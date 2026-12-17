@@ -18,7 +18,7 @@ Each activation vector is adaptively pooled to at most 24 signed values and pass
 
 ## Safety and runtime contract
 
-- Telemetry is collected only in `ViewerSession._action_for_player`; the Trainer and training hot path do not request it.
+- Telemetry is opt-in through the Viewer session checkbox and collected only in `ViewerSession._action_for_player`; the Trainer and training hot path do not request it.
 - The profiles are extracted from the existing forward pass. No second policy inference is run.
 - Telemetry does not mutate model parameters, consume RNG, change masks, alter probabilities, override PPO actions, or feed Evaluator output back into PPO.
 - The activation trace contract is `tft.ppo.neural-activation-trace.v1`.
