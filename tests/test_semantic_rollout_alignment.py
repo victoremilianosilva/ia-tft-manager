@@ -57,6 +57,14 @@ def test_rollout_keeps_semantic_projection_aligned_with_each_transition():
         semantic_state=semantic,
     )
 
+    # Omitted optional carriers must retain the historical zero/valid defaults.
+    assert buffer.trajectory_valid[0].all()
+    assert buffer.optimization_valid[0].all()
+    assert not buffer.episode_starts[0].any()
+    assert not buffer.recurrent_states[0].any()
+    assert not buffer.composition_candidate_features[0].any()
+    assert not buffer.composition_candidate_mask[0].any()
+
     batch = next(buffer.get_batches(batch_size=batch_size))
     # Minibatch order is intentionally shuffled; compare identity-bound rows
     # after sorting by the first champion ID, not by their original batch slot.
