@@ -54,18 +54,35 @@ aproximado para a média. Taxas usam intervalo de Wilson. Campos ausentes
 permanecem indisponíveis, nunca zero.
 
 A seção ex-ante é separada: distribuição/diversidade de ações e estratégias,
-entropia, transições estratégicas e concordância PPO × Evaluator. A diversidade
-de contexto é exposta para inspeção de adaptação contextual; a métrica não
-afirma causalidade nem presume que variar estratégia seja sempre melhor.
+entropia normalizada, transições e estabilidade estratégica/ações, concordância
+PPO × Evaluator e perfis de ações/estratégias por contexto. A adaptação
+contextual é estimada pela distância de variação total entre distribuições de
+ações em contextos distintos com amostra mínima; isso mede mudança de política
+condicionada ao contexto, não se a decisão é correta nem se maior diferença é
+sempre desejável.
+
+Quando o resumo contém dados por rodada, o relatório calcula médias de ouro,
+gasto, nível e rerolls ao longo da partida. Também acompanha mudanças de
+composição observadas no timeline. Campos inexistentes ficam indisponíveis,
+sem inferir trajetória a partir de saldo final.
 
 ## Regressões e interpretação
 
 Dentro de cada grupo compatível, o auditor compara janelas cronológicas
 iniciais e recentes, exigindo pelo menos três observações válidas por janela.
 Sinaliza candidatos a regressão/distribuição para colocação, sobrevivência,
-força, economia, compras, pares, rewards e concordância. Limiares são explícitos
-no código e resultados incluem médias, delta e amostra. Compras são sinalizadas
-como mudança de distribuição, sem direção universalmente boa.
+força, ouro final e trajetória econômica, compras, pares, composição, rewards,
+concordância, entropia/diversidade, estabilidade e adaptação contextual. Para
+métricas de comportamento, queda de diversidade/estabilidade/adaptação pode ser
+sinalizada como possível colapso; o indicador é diagnóstico, não uma meta de
+maximização. Limiares são explícitos no código e resultados incluem médias,
+delta e amostra. Compras, ouro, gasto e mudanças de composição são tratados
+como mudanças de distribuição, sem direção universalmente boa.
+
+O relatório também gera agregados estratificados por checkpoint e seed dentro
+de cada grupo compatível. Isso permite comparar proveniência separadamente do
+pool geral e evita interpretar um checkpoint/seed específico como amostra
+equivalente ao conjunto inteiro.
 
 Uma regressão candidata não prova que uma mudança de código causou a diferença.
 Considere seed, checkpoint, tamanho da amostra, configuração e incerteza antes
