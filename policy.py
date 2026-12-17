@@ -887,33 +887,8 @@ class TFTPolicy(nn.Module):
 
     @staticmethod
     def _candidate_logits(head, conditioned, candidate_features):
-        """Score candidates while projecting shared context only once per row."""
+        """Score each candidate with shared weights and its own slot-local features."""
         batch, slots, feature_dim = candidate_features.shape
-        if (
-            isinstance(head, nn.Sequential)
-            and len(head) == 3
-            and isinstance(head[0], nn.Linear)
-            and isinstance(head[1], nn.ReLU)
-            and isinstance(head[2], nn.Linear)
-            and head[2].out_features == 1
-        ):
-            first = head[0]
-            context_dim = conditioned.shape[-1]
-            if first.in_features == context_dim + feature_dim:
-                # W[c, x] = W_context @ x + W_candidate @ candidate.
-                # The context projection is shared across all slots instead of
-                # being repeated in the flattened [batch * slots] GEMM.
-                context_projection = F.linear(
-                    conditioned, first.weight[:, :context_dim], first.bias
-                )
-                candidate_projection = F.linear(
-                    candidate_features, first.weight[:, context_dim:], None
-                )
-                hidden = head[1](
-                    context_projection.unsqueeze(1) + candidate_projection
-                )
-                return head[2](hidden).squeeze(-1)
-
         context = conditioned.unsqueeze(1).expand(-1, slots, -1)
         joined = torch.cat([context, candidate_features], dim=-1)
         return head(joined.reshape(batch * slots, -1)).reshape(batch, slots)
@@ -1345,39 +1320,15 @@ class TFTPolicy(nn.Module):
         if (selected_strategies < 0).any():
             raise ValueError("Composition selection requires the PPO-selected strategic posture.")
         candidate_embeddings = self.composition_candidate_encoder(candidate_features)
+        context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
         strategy_context = F.one_hot(
             selected_strategies, num_classes=len(STRATEGY_CHOICES)
-        ).to(dtype=recurrent_features.dtype)
-        first = self.composition_candidate_scorer[0]
-        context_dim = recurrent_features.shape[-1]
-        candidate_dim = candidate_embeddings.shape[-1]
-        strategy_dim = strategy_context.shape[-1]
-
-        # Factor the first scorer projection into row-shared context/strategy
-        # and slot-local candidate terms. This avoids repeating the recurrent
-        # state and selected posture for every candidate in the flattened GEMM.
-        context_projection = F.linear(
-            recurrent_features,
-            first.weight[:, :context_dim],
-            first.bias,
+        ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
+            -1, candidate_embeddings.shape[1], -1
         )
-        candidate_projection = F.linear(
-            candidate_embeddings,
-            first.weight[:, context_dim:context_dim + candidate_dim],
-            None,
-        )
-        strategy_projection = F.linear(
-            strategy_context,
-            first.weight[:, context_dim + candidate_dim:
-                          context_dim + candidate_dim + strategy_dim],
-            None,
-        )
-        hidden = self.composition_candidate_scorer[1](
-            context_projection.unsqueeze(1)
-            + candidate_projection
-            + strategy_projection.unsqueeze(1)
-        )
-        return self.composition_candidate_scorer[2](hidden).squeeze(-1)
+        return self.composition_candidate_scorer(
+            torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
+        ).squeeze(-1)
 
     def _sample_composition_actions(
         self, recurrent_features, candidate_features, candidate_mask, selected_strategies,
