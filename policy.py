@@ -269,7 +269,12 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
             composition_parameters + strategy_parameters,
         )
         if len(groups) != 1 or missing_names not in approved_suffixes:
-            raise ValueError("optimizer parameter ordering does not match the migrated policy")
+            raise ValueError(
+                "optimizer parameter ordering does not match the migrated policy: "
+                f"groups={len(groups)}, saved_parameters={len(parameter_ids)}, "
+                f"current_parameters={len(named_parameters)}, "
+                f"unmapped_current_parameters={missing_names!r}"
+            )
         next_identifier = max(parameter_ids, default=-1) + 1
         new_identifiers = list(range(next_identifier, next_identifier + len(missing_parameters)))
         groups[0]["params"].extend(new_identifiers)
@@ -277,7 +282,10 @@ def migrate_optimizer_state_dict(saved_state: Mapping, policy: nn.Module) -> dic
         for identifier in new_identifiers:
             state[identifier] = {}
     if len(parameter_ids) != len(named_parameters):
-        raise ValueError("optimizer parameter ordering does not match the migrated policy")
+        raise ValueError(
+            "optimizer parameter ordering does not match the migrated policy: "
+            f"saved_parameters={len(parameter_ids)}, current_parameters={len(named_parameters)}"
+        )
     expanded_name = "semantic_encoder.0.weight"
     for identifier, (name, parameter) in zip(parameter_ids, named_parameters):
         if name != expanded_name or identifier not in state:
