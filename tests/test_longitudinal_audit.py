@@ -196,7 +196,7 @@ def test_regression_detector_includes_strategy_collapse_and_economy_timeline():
         item = session(index, date=f"2026-12-{index:02d}")
         item["metrics"]["economy_gold_mean"] = 45 if index < 4 else 75
         item["metrics"]["strategy_entropy"] = 0.9 if index < 4 else 0.2
-        item["metrics"]["strategy_stability"] = 0.5 if index < 4 else 0.95
+        item["metrics"]["strategy_stability"] = 0.95 if index < 4 else 0.2
         item["metrics"]["economy_spend_mean"] = 12 if index < 4 else 3
         sessions.append(item)
     findings = build_longitudinal_audit(sessions)["groups"][0]["regressions"]
