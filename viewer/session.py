@@ -1277,6 +1277,7 @@ class ViewerSession:
                 "values": self.policy._neural_activation_profile(strategy_recurrent_features)[0],
             })
             sampled_strategies = previous_strategies.clone()
+            strategy_sample = None
             strategy_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
             strategy_entropy = torch.zeros_like(strategy_logprob)
             strategy_masks = torch.zeros(
@@ -1519,6 +1520,23 @@ class ViewerSession:
                     }
                     for item in diagnostics[0]
                 ],
+                "hierarchical_heads": [
+                    {
+                        "name": name,
+                        "probabilities": sample["probabilities"][0].detach().cpu().tolist(),
+                        "selected": int(sample["actions"][0].item()),
+                    }
+                    for name, sample in (
+                        ("strategy", strategy_sample),
+                    )
+                    if isinstance(sample, Mapping)
+                ] + [
+                    {
+                        "name": "composition",
+                        "probabilities": composition_probabilities[0].detach().cpu().tolist(),
+                        "selected": int(composition_actions[0].item()),
+                    }
+                ] if composition_decision_valid_value else [],
                 "selected_action": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
                 "value_estimate": float(value[0].item()),
             },
