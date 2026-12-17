@@ -211,7 +211,7 @@ def test_hierarchical_rollout_round_trips_through_contiguous_batches_without_pad
     assert abs(rows[(3, 1)]["strategy_novelty"] - 0.015) < 1e-6
 
 
-@pytest.mark.parametrize("boundary_reason", [5, 6])
+@pytest.mark.parametrize("boundary_reason", [5, 6, 7])
 def test_rollout_accepts_native_strategy_boundary_reason_codes(boundary_reason):
     rollout = RolloutBuffer(
         num_steps=1, num_envs=2, obs_dim=1, action_dim=len(ACTION_DIMS), device="cpu",
