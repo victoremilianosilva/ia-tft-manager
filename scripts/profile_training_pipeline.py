@@ -341,7 +341,7 @@ def instrument_native_batch_manager(vector_env, profiler):
     vector_env._batch_manager = proxy
     return proxy
 
-def install_instrumentation(profiler):
+def install_instrumentation(profiler, torch_profiler_holder=None):
     import numpy as np
     import torch
     import trainer as trainer_module
@@ -403,7 +403,18 @@ def install_instrumentation(profiler):
     # Separate recurrent minibatch construction from the PPO update. This timing
     # includes lazy generator consumption while PPO iterates the batches.
     wrap_if(RolloutBuffer, "get_recurrent_batches", "rollout.recurrent_batches")
-    wrap_if(PPOTrainer, "update", "ppo.update_total")
+
+    original_ppo_update = PPOTrainer.update
+
+    def profiled_ppo_update(self, *args, **kwargs):
+        with torch.profiler.record_function("tft.ppo.update"):
+            result = profiler.measure("ppo.update_total", original_ppo_update, self, *args, **kwargs)
+        active = (torch_profiler_holder or {}).get("active")
+        if active is not None:
+            active.step()
+        return result
+
+    PPOTrainer.update = profiled_ppo_update
     wrap_if(PPOTrainer, "compute_loss", "ppo.compute_loss")
     wrap_if(TFTPolicy, "encode", "policy.encode")
     wrap_if(TFTPolicy, "_candidate_features", "policy.candidate_features")
@@ -534,7 +545,9 @@ def install_instrumentation(profiler):
             if hasattr(item_state, "get"):
                 copied += tensor_nbytes(item_state.get("trait_ids"))
         profiler.count("rollout.tensor_bytes_copied", copied)
-        return profiler.measure("rollout.add", original_add, self, *args, **kwargs)
+
+        with torch.profiler.record_function("tft.rollout.add"):
+            return profiler.measure("rollout.add", original_add, self, *args, **kwargs)
 
     RolloutBuffer.add = profiled_rollout_add
 
@@ -542,10 +555,11 @@ def install_instrumentation(profiler):
     original_native_batch = getattr(LobbyVectorEnv, "native_ppo_input", None)
     if callable(original_native_batch):
         def profiled_native_batch(self, *args, **kwargs):
-            payload = profiler.measure(
-                "native.ppo_input.batch", original_native_batch,
-                self, *args, **kwargs
-            )
+            with torch.profiler.record_function("tft.native.ppo_input.batch"):
+                payload = profiler.measure(
+                    "native.ppo_input.batch", original_native_batch,
+                    self, *args, **kwargs
+                )
             if isinstance(payload, dict):
                 carriers = []
                 for name in (
@@ -632,6 +646,10 @@ def main():
                         choices=("default", "reduce-overhead", "max-autotune",
                                  "max-autotune-no-cudagraphs"),
                         default="default")
+    parser.add_argument("--torch-profiler", action="store_true",
+                        help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
+    parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
+                        help="Number of top PyTorch operators included in the detailed report.")
     args = parser.parse_args()
 
     # Set before policy import/construction and before profiler instrumentation.
@@ -646,6 +664,8 @@ def main():
         parser.error("updates, rollout-steps, batch-size and ppo-epochs must be > 0")
     if not args.lobbies or any(value <= 0 for value in args.lobbies):
         parser.error("--lobbies must contain positive values")
+    if args.torch_profiler_top_ops <= 0:
+        parser.error("--torch-profiler-top-ops must be > 0")
 
     output_dir = args.output_dir.expanduser().resolve()
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -660,7 +680,8 @@ def main():
     wall_start = time.perf_counter()
     reports = []
 
-    torch = install_instrumentation(profiler)
+    torch_profiler_holder = {'active': None}
+    torch = install_instrumentation(profiler, torch_profiler_holder)
     from trainer import Trainer
     from training_config import TrainingConfig
 
@@ -771,7 +792,74 @@ def main():
                 if trainer.device.type == "cuda":
                     torch.cuda.synchronize(trainer.device)
                 train_start = time.perf_counter()
-                trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
+                torch_profile_summary = None
+                if args.torch_profiler:
+                    activities = [torch.profiler.ProfilerActivity.CPU]
+                    if trainer.device.type == "cuda":
+                        activities.append(torch.profiler.ProfilerActivity.CUDA)
+                    warmup_updates = 1 if args.updates > 1 else 0
+                    active_updates = max(1, min(args.updates - warmup_updates, 2))
+                    with torch.profiler.profile(
+                        activities=activities,
+                        schedule=torch.profiler.schedule(
+                            wait=0, warmup=warmup_updates, active=active_updates, repeat=1
+                        ),
+                        record_shapes=True,
+                        profile_memory=True,
+                        with_stack=False,
+                    ) as torch_profile:
+                        torch_profiler_holder["active"] = torch_profile
+                        try:
+                            trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
+                        finally:
+                            torch_profiler_holder["active"] = None
+                    trace_path = run_dir / "torch-profiler.trace.json"
+                    torch_profile.export_chrome_trace(str(trace_path))
+                    averages = torch_profile.key_averages()
+                    operator_rows = []
+                    for event in sorted(
+                        averages,
+                        key=lambda item: float(getattr(item, "self_cpu_time_total", 0.0)),
+                        reverse=True,
+                    )[:args.torch_profiler_top_ops]:
+                        operator_rows.append({
+                            "operator": str(getattr(event, "key", "unknown")),
+                            "calls": int(getattr(event, "count", 0)),
+                            "self_cpu_time_us": round(float(getattr(event, "self_cpu_time_total", 0.0)), 3),
+                            "total_cpu_time_us": round(float(getattr(event, "cpu_time_total", 0.0)), 3),
+                            "self_device_time_us": round(float(getattr(
+                                event, "self_device_time_total",
+                                getattr(event, "self_cuda_time_total", 0.0)
+                            )), 3),
+                            "self_cpu_memory_bytes": int(getattr(event, "self_cpu_memory_usage", 0)),
+                            "self_device_memory_bytes": int(getattr(
+                                event, "self_device_memory_usage",
+                                getattr(event, "self_cuda_memory_usage", 0)
+                            )),
+                        })
+                    operator_path = run_dir / "torch-profiler-operators.json"
+                    operator_path.write_text(
+                        json.dumps(operator_rows, indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8",
+                    )
+                    table_path = run_dir / "torch-profiler-operators.txt"
+                    table_path.write_text(
+                        averages.table(
+                            sort_by="self_cpu_time_total",
+                            row_limit=args.torch_profiler_top_ops,
+                        ),
+                        encoding="utf-8",
+                    )
+                    torch_profile_summary = {
+                        "trace": str(trace_path),
+                        "operators_json": str(operator_path),
+                        "operators_table": str(table_path),
+                        "warmup_updates": warmup_updates,
+                        "active_updates": active_updates,
+                        "top_operators": operator_rows,
+                    }
+                else:
+                    trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
                 if trainer.device.type == "cuda":
                     torch.cuda.synchronize(trainer.device)
                 train_ms = (time.perf_counter() - train_start) * 1000.0
@@ -912,6 +1000,7 @@ def main():
                 "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
                 "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
                 "timings": profiler.report(),
+                "torch_profiler": torch_profile_summary,
                 "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
             })
@@ -961,6 +1050,8 @@ def main():
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
+            "torch_profiler_enabled": bool(args.torch_profiler),
+            "torch_profiler_top_ops": args.torch_profiler_top_ops if args.torch_profiler else None,
             "lobby_execution": "recorded-per-run",
         },
         "build": {
@@ -994,6 +1085,8 @@ def main():
             "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
             "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
             "three repeat-derived seeds are compared identically across all revisions",
+            "optional torch.profiler traces are bounded to warm-up plus at most two PPO updates per run and add measurement overhead",
+            "Chrome traces and operator summaries are local profiling artifacts and should not be committed",
         ],
     }
     report_path.parent.mkdir(parents=True, exist_ok=True)
