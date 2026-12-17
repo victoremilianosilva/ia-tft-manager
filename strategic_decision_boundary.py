@@ -178,12 +178,14 @@ def include_plan_revision_boundary(
         raise ValueError("Candidate invalidation must be an aligned bool tensor.")
     combined_valid = decision_valid | plan_transition | candidate_identity_invalidated
     combined_reason = torch.where(
-        candidate_identity_invalidated & (boundary_reason == STRATEGY_BOUNDARY_NONE),
+        candidate_identity_invalidated
+        & ~plan_transition
+        & (boundary_reason == STRATEGY_BOUNDARY_NONE),
         torch.full_like(boundary_reason, STRATEGY_BOUNDARY_COMPOSITION_CANDIDATE_INVALIDATED),
         boundary_reason,
     )
     combined_reason = torch.where(
-        plan_transition & (combined_reason == STRATEGY_BOUNDARY_NONE),
+        plan_transition & (boundary_reason == STRATEGY_BOUNDARY_NONE),
         torch.full_like(boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
         combined_reason,
     )
