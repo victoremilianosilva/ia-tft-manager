@@ -634,13 +634,13 @@ def main():
                         help="New, empty directory for this isolated run.")
     parser.add_argument("--report", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=20261124)
-    parser.add_argument("--repeats", type=int, default=3,
+    parser.add_argument("--repeats", type=int, default=1,
                         help="Independent deterministic seeds per lobby count.")
     parser.add_argument("--updates", type=int, default=2)
-    parser.add_argument("--lobbies", type=int, nargs="+", default=[1, 2, 4])
-    parser.add_argument("--rollout-steps", type=int, default=16)
-    parser.add_argument("--batch-size", type=int, default=256)
-    parser.add_argument("--ppo-epochs", type=int, default=4)
+    parser.add_argument("--lobbies", type=int, nargs="+", default=[1])
+    parser.add_argument("--rollout-steps", type=int, default=8)
+    parser.add_argument("--batch-size", type=int, default=128)
+    parser.add_argument("--ppo-epochs", type=int, default=2)
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu",
                         help="Execution device; use cuda on the NVIDIA gaming PC.")
     parser.add_argument("--no-compile-gru", action="store_true",
@@ -692,8 +692,17 @@ def main():
     from training_config import TrainingConfig
 
     seeds = [args.seed + repeat_index for repeat_index in range(args.repeats)]
+    expected_runs = args.repeats * len(args.lobbies)
     for repeat_index, run_seed in enumerate(seeds):
-        for lobby_count in args.lobbies:
+        for lobby_index, lobby_count in enumerate(args.lobbies):
+            run_number = repeat_index * len(args.lobbies) + lobby_index + 1
+            print(
+                f"PROFILE START: {run_number}/{expected_runs} "
+                f"repeat={repeat_index + 1}/{args.repeats} "
+                f"seed={run_seed} lobbies={lobby_count} "
+                f"updates={args.updates} rollout={args.rollout_steps}",
+                flush=True,
+            )
             profiler.reset_run()
             run_dir = output_dir / f"repeat-{repeat_index}-seed-{run_seed}" / f"lobbies-{lobby_count}"
             run_dir.mkdir(parents=True, exist_ok=True)
