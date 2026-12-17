@@ -2604,9 +2604,9 @@ class TFTPolicy(nn.Module):
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[buy_mask] += dist.log_prob(action_columns[1].index_select(0, buy_indices))
+            total_logprob = total_logprob.index_add(0, buy_indices, dist.log_prob(action_columns[1].index_select(0, buy_indices)))
             if compute_entropy:
-                total_entropy[buy_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, buy_indices, dist.entropy())
 
         # MOVE BENCH
         move_bench_mask = action_type == 3
@@ -2630,11 +2630,11 @@ class TFTPolicy(nn.Module):
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[move_bench_mask] += dist.log_prob(
-                selected_bench_slots
-            )
+            total_logprob = total_logprob.index_add(0, move_bench_indices, dist.log_prob(
+selected_bench_slots
+))
             if compute_entropy:
-                total_entropy[move_bench_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, move_bench_indices, dist.entropy())
 
             # Target condicionado ao slot selecionado no banco
             logits = self._bench_to_board_logits(
@@ -2663,11 +2663,11 @@ class TFTPolicy(nn.Module):
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[move_bench_mask] += dist.log_prob(
-                action_columns[3].index_select(0, move_bench_indices)
-            )
+            total_logprob = total_logprob.index_add(0, move_bench_indices, dist.log_prob(
+action_columns[3].index_select(0, move_bench_indices)
+))
             if compute_entropy:
-                total_entropy[move_bench_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, move_bench_indices, dist.entropy())
 
         # MOVE BOARD
         move_board_mask = action_type == 4
@@ -2680,11 +2680,11 @@ class TFTPolicy(nn.Module):
                 masks["board_source_mask"].index_select(0, move_board_indices)
             )
             dist = Categorical(logits=logits)
-            total_logprob[move_board_mask] += dist.log_prob(
-                action_columns[4].index_select(0, move_board_indices)
-            )
+            total_logprob = total_logprob.index_add(0, move_board_indices, dist.log_prob(
+action_columns[4].index_select(0, move_board_indices)
+))
             if compute_entropy:
-                total_entropy[move_board_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, move_board_indices, dist.entropy())
 
             # Target condicionado à origem selecionada
             source_action = action_columns[4].index_select(0, move_board_indices)
@@ -2725,11 +2725,11 @@ class TFTPolicy(nn.Module):
             )
 
             target_dist = Categorical(logits=target_logits)
-            total_logprob[move_board_mask] += target_dist.log_prob(
-                action_columns[5].index_select(0, move_board_indices)
-            )
+            total_logprob = total_logprob.index_add(0, move_board_indices, target_dist.log_prob(
+action_columns[5].index_select(0, move_board_indices)
+))
             if compute_entropy:
-                total_entropy[move_board_mask] += target_dist.entropy()
+                total_entropy = total_entropy.index_add(0, move_board_indices, target_dist.entropy())
 
         # EQUIP FROM INVENTORY
         equip_item_mask = action_type == 7
@@ -2747,9 +2747,9 @@ class TFTPolicy(nn.Module):
             )
             self._validate_selected_actions(item_index, inventory_mask, "item_inventory")
             dist = Categorical(logits=logits)
-            total_logprob[equip_item_mask] += dist.log_prob(item_index)
+            total_logprob = total_logprob.index_add(0, equip_item_indices, dist.log_prob(item_index))
             if compute_entropy:
-                total_entropy[equip_item_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, equip_item_indices, dist.entropy())
 
             target_index = action_columns[2].index_select(0, equip_item_indices).long()
             item_context = F.one_hot(item_index, num_classes=9).to(dtype=conditioned.dtype)
@@ -2771,9 +2771,9 @@ class TFTPolicy(nn.Module):
             )
             self._validate_selected_actions(target_index, target_mask, "item_target")
             target_dist = Categorical(logits=target_logits)
-            total_logprob[equip_item_mask] += target_dist.log_prob(target_index)
+            total_logprob = total_logprob.index_add(0, equip_item_indices, target_dist.log_prob(target_index))
             if compute_entropy:
-                total_entropy[equip_item_mask] += target_dist.entropy()
+                total_entropy = total_entropy.index_add(0, equip_item_indices, target_dist.entropy())
 
         # CRAFT AND EQUIP
         craft_item_mask = action_type == 8
@@ -2792,9 +2792,9 @@ class TFTPolicy(nn.Module):
             )
             self._validate_selected_actions(first_index, first_mask, "item_component_first")
             first_dist = Categorical(logits=first_logits)
-            total_logprob[craft_item_mask] += first_dist.log_prob(first_index)
+            total_logprob = total_logprob.index_add(0, craft_item_indices, first_dist.log_prob(first_index))
             if compute_entropy:
-                total_entropy[craft_item_mask] += first_dist.entropy()
+                total_entropy = total_entropy.index_add(0, craft_item_indices, first_dist.entropy())
 
             first_onehot = F.one_hot(first_index, num_classes=10).to(dtype=conditioned.dtype)
             second_logits = self._item_component_logits(
@@ -2807,9 +2807,9 @@ class TFTPolicy(nn.Module):
             second_logits = self._mask_logits(second_logits, second_mask)
             self._validate_selected_actions(second_index, second_mask, "item_component_second")
             second_dist = Categorical(logits=second_logits)
-            total_logprob[craft_item_mask] += second_dist.log_prob(second_index)
+            total_logprob = total_logprob.index_add(0, craft_item_indices, second_dist.log_prob(second_index))
             if compute_entropy:
-                total_entropy[craft_item_mask] += second_dist.entropy()
+                total_entropy = total_entropy.index_add(0, craft_item_indices, second_dist.entropy())
 
             second_onehot = F.one_hot(second_index, num_classes=10).to(dtype=conditioned.dtype)
             target_context = torch.cat([first_onehot, second_onehot], dim=-1)
@@ -2830,9 +2830,9 @@ class TFTPolicy(nn.Module):
             )
             self._validate_selected_actions(target_index, target_mask, "item_target")
             target_dist = Categorical(logits=target_logits)
-            total_logprob[craft_item_mask] += target_dist.log_prob(target_index)
+            total_logprob = total_logprob.index_add(0, craft_item_indices, target_dist.log_prob(target_index))
             if compute_entropy:
-                total_entropy[craft_item_mask] += target_dist.entropy()
+                total_entropy = total_entropy.index_add(0, craft_item_indices, target_dist.entropy())
 
         # SELL
         sell_mask = action_type == 5
@@ -2852,9 +2852,9 @@ class TFTPolicy(nn.Module):
             )
 
             dist = Categorical(logits=logits)
-            total_logprob[sell_mask] += dist.log_prob(action_columns[2].index_select(0, sell_indices))
+            total_logprob = total_logprob.index_add(0, sell_indices, dist.log_prob(action_columns[2].index_select(0, sell_indices)))
             if compute_entropy:
-                total_entropy[sell_mask] += dist.entropy()
+                total_entropy = total_entropy.index_add(0, sell_indices, dist.entropy())
 
         value = self._critic_value(action_hidden, masks)
         if return_recurrent_state:
