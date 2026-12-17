@@ -348,3 +348,46 @@ def test_recurrent_batches_flat_gather_preserves_all_carriers_and_partial_chunks
         (0, 0), (1, 0), (0, 2), (1, 2),
         (2, 1), (3, 1), (4, 0),
     }
+
+def test_batched_gru_input_projection_matches_cell_outputs_and_gradients(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    torch.manual_seed(41)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    reference = torch.nn.GRUCell(32, 32)
+    reference.load_state_dict(policy.recurrent_cell.state_dict())
+
+    encoded = torch.randn(5, 3, 32, requires_grad=True)
+    reference_encoded = encoded.detach().clone().requires_grad_(True)
+    initial = torch.randn(3, 32, requires_grad=True)
+    reference_initial = initial.detach().clone().requires_grad_(True)
+    episode_start = torch.tensor([
+        [False, False, False],
+        [False, True, False],
+        [False, False, False],
+        [True, False, True],
+        [False, False, False],
+    ])
+
+    actual = policy._run_recurrent_sequence(encoded, initial, episode_start)
+    hidden = reference_initial
+    expected_rows = []
+    for time_index in range(encoded.shape[0]):
+        hidden = hidden * (~episode_start[time_index]).to(encoded.dtype).unsqueeze(-1)
+        hidden = reference(reference_encoded[time_index], hidden)
+        expected_rows.append(hidden)
+    expected = torch.stack(expected_rows)
+
+    torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-5)
+    weights = torch.randn_like(actual)
+    (actual * weights).sum().backward()
+    (expected * weights).sum().backward()
+
+    torch.testing.assert_close(encoded.grad, reference_encoded.grad, atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(initial.grad, reference_initial.grad, atol=1e-6, rtol=1e-5)
+    for (_, actual_parameter), (_, expected_parameter) in zip(
+        policy.recurrent_cell.named_parameters(), reference.named_parameters()
+    ):
+        torch.testing.assert_close(
+            actual_parameter.grad, expected_parameter.grad, atol=1e-6, rtol=1e-5
+        )
+
