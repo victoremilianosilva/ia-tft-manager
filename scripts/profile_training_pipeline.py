@@ -637,7 +637,7 @@ def main():
     parser.add_argument("--repeats", type=int, default=1,
                         help="Independent deterministic seeds per lobby count.")
     parser.add_argument("--updates", type=int, default=2)
-    parser.add_argument("--lobbies", type=int, nargs="+", default=[1])
+    parser.add_argument("--lobbies", type=int, nargs="+", default=[1, 2, 4])
     parser.add_argument("--rollout-steps", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=128)
     parser.add_argument("--ppo-epochs", type=int, default=2)
