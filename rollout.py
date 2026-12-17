@@ -885,9 +885,8 @@ class RolloutBuffer:
             )
 
         if optimization_valid is None:
-            optimization_valid = torch.ones(
-                self.num_envs, dtype=torch.bool, device=self.device
-            )
+            optimization_valid = self.optimization_valid[self.ptr]
+            optimization_valid.fill_(True)
         else:
             optimization_valid = self._to_tensor(optimization_valid, dtype=torch.bool)
 
@@ -988,13 +987,12 @@ class RolloutBuffer:
         raw_candidate_features = semantic_state.get("composition_candidate_features")
         raw_candidate_mask = semantic_state.get("composition_candidate_mask")
         if raw_candidate_features is None and raw_candidate_mask is None:
-            candidate_features = torch.zeros(
-                (self.num_envs, 32, 16), dtype=torch.float32, device=self.device
-            )
-            candidate_mask = torch.zeros(
-                (self.num_envs, 32), dtype=torch.bool, device=self.device
-            )
+            # The destination row is already allocated; clear it in place
+            # instead of allocating temporary all-zero carriers every step.
+            self.composition_candidate_features[self.ptr].zero_()
+            self.composition_candidate_mask[self.ptr].zero_()
             candidate_identities = [[None for _ in range(32)] for _ in range(self.num_envs)]
+            candidate_features = candidate_mask = None
         else:
             candidate_features = self._to_tensor(raw_candidate_features, dtype=torch.float32)
             candidate_mask = self._to_tensor(raw_candidate_mask, dtype=torch.bool)
@@ -1013,8 +1011,9 @@ class RolloutBuffer:
                 or any(not isinstance(row, Sequence) or len(row) != 32 for row in candidate_identities)
             ):
                 raise ValueError("composition candidate identities are not aligned with rollout agents.")
-        self.composition_candidate_features[self.ptr].copy_(candidate_features)
-        self.composition_candidate_mask[self.ptr].copy_(candidate_mask)
+        if candidate_features is not None:
+            self.composition_candidate_features[self.ptr].copy_(candidate_features)
+            self.composition_candidate_mask[self.ptr].copy_(candidate_mask)
         self.composition_candidate_identities[self.ptr] = [
             list(row) for row in candidate_identities
         ]
@@ -1160,19 +1159,19 @@ class RolloutBuffer:
         self.dones[self.ptr].copy_(dones)
         self.values[self.ptr].copy_(values)
         if recurrent_state is None:
-            recurrent_state = torch.zeros(
-                (self.num_envs, self.recurrent_hidden_size), dtype=torch.float32, device=self.device
-            )
-        recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
-        if tuple(recurrent_state.shape) != (self.num_envs, self.recurrent_hidden_size):
-            raise ValueError(f"Recurrent state must have shape [num_agents, {self.recurrent_hidden_size}]")
-        self.recurrent_states[self.ptr].copy_(recurrent_state)
+            self.recurrent_states[self.ptr].zero_()
+        else:
+            recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
+            if tuple(recurrent_state.shape) != (self.num_envs, self.recurrent_hidden_size):
+                raise ValueError(f"Recurrent state must have shape [num_agents, {self.recurrent_hidden_size}]")
+            self.recurrent_states[self.ptr].copy_(recurrent_state)
         if episode_start is None:
-            episode_start = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
-        episode_start = self._to_tensor(episode_start, dtype=torch.bool)
-        if tuple(episode_start.shape) != (self.num_envs,):
-            raise ValueError("episode_start must have shape [num_agents]")
-        self.episode_starts[self.ptr].copy_(episode_start)
+            self.episode_starts[self.ptr].zero_()
+        else:
+            episode_start = self._to_tensor(episode_start, dtype=torch.bool)
+            if tuple(episode_start.shape) != (self.num_envs,):
+                raise ValueError("episode_start must have shape [num_agents]")
+            self.episode_starts[self.ptr].copy_(episode_start)
 
         # ============================================================
         # MÁSCARAS
@@ -1302,17 +1301,13 @@ class RolloutBuffer:
         """
 
         if isinstance(value, torch.Tensor):
+            # Avoid dispatching Tensor.to() for the common native path: the
+            # producer already supplies tensors on the rollout device/dtype.
+            if value.device == self.device and value.dtype == dtype:
+                return value
+            return value.to(device=self.device, dtype=dtype)
 
-            return value.to(
-                device=self.device,
-                dtype=dtype
-            )
-
-        return torch.as_tensor(
-            value,
-            dtype=dtype,
-            device=self.device
-        )
+        return torch.as_tensor(value, dtype=dtype, device=self.device)
 
     # =================================================================
     # VALIDATE
