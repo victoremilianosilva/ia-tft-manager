@@ -145,7 +145,8 @@ viewer/sessions/**/.audit_internal/
 # ============================================================
 # Detailed local performance profiling (PyTorch traces / reports)
 # ============================================================
-artifacts/profiles/
+# Relatórios resumidos em artifacts/profiles são versionáveis para análise.
+# Traces brutos e tabelas de operadores permanecem locais por serem volumosos.
 profiler_traces/
 *.trace.json
 torch-profiler-operators.json
