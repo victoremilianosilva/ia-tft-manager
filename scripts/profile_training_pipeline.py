@@ -628,7 +628,7 @@ def command_version(command):
         return None
 
 
-def summarize_profiler_stacks(events, operator_names, limit=5, max_frames=6):
+def summarize_profiler_stacks(events, operator_names, limit=10, max_frames=12):
     """Summarize stack-grouped PyTorch events for selected operators.
 
     Pass events from profiler.key_averages(group_by_stack_n=max_frames).
@@ -946,7 +946,7 @@ def main():
                     except Exception as exc:
                         export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
                     grouped_stack_events = (
-                        torch_profile.key_averages(group_by_stack_n=6)
+                        torch_profile.key_averages(group_by_stack_n=12)
                         if args.torch_profiler_with_stack else []
                     )
                     top_operator_stacks = summarize_profiler_stacks(
