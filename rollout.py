@@ -1925,6 +1925,25 @@ class RolloutBuffer:
             )
             self._recurrent_chunk_cache[cache_key] = descriptors
 
+        # Cache flattened views for the lifetime of this generator. The source
+        # buffers are time-major and contiguous, so flattening their first two
+        # dimensions is a view; each minibatch then performs one linear gather
+        # per carrier instead of a two-dimensional advanced-index operation.
+        flat_source_cache = {}
+
+        def sequence_tensor(source, flat_indices, output_length, batch_agents):
+            source_key = id(source)
+            flat_source = flat_source_cache.get(source_key)
+            if flat_source is None:
+                flat_source = source[:steps].reshape(
+                    steps * self.num_envs, *source.shape[2:]
+                )
+                flat_source_cache[source_key] = flat_source
+            gathered = flat_source.index_select(0, flat_indices)
+            return gathered.reshape(
+                output_length, batch_agents, *source.shape[2:]
+            )
+
         for length, all_agents, all_starts in descriptors:
             chunk_count = all_agents.numel()
             order = torch.randperm(chunk_count, device=self.device)
@@ -1934,15 +1953,21 @@ class RolloutBuffer:
                 selected = order[offset:offset + chunks_per_batch]
                 agents = all_agents.index_select(0, selected)
                 starts = all_starts.index_select(0, selected)
-                time_indices = starts.unsqueeze(0) + time_offsets
                 agent_indices = agents.unsqueeze(0).expand(length, -1)
+                flat_indices = (
+                    (starts.unsqueeze(0) + time_offsets) * self.num_envs
+                    + agent_indices
+                ).reshape(-1)
+                recurrent_indices = starts * self.num_envs + agents
                 identity_locators = torch.stack((starts, agents), dim=1).detach().cpu().tolist()
 
-                def sequence_tensor(source):
-                    return source[time_indices, agent_indices]
+                def gather(source):
+                    return sequence_tensor(
+                        source, flat_indices, length, agents.numel()
+                    )
 
-                semantic_numeric = sequence_tensor(self.semantic_numeric)
-                trait_ids = sequence_tensor(self.semantic_trait_ids)
+                semantic_numeric = gather(self.semantic_numeric)
+                trait_ids = gather(self.semantic_trait_ids)
                 flat_numeric = semantic_numeric.reshape(
                     length * agents.numel(), self.semantic_numeric_dim
                 )
@@ -1953,7 +1978,7 @@ class RolloutBuffer:
                 semantic = {
                     "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                     "numeric": semantic_numeric,
-                    "champion_ids": sequence_tensor(self.semantic_champion_ids),
+                    "champion_ids": gather(self.semantic_champion_ids),
                     "composition_candidate_features": sequence_tensor(
                         self.composition_candidate_features
                     ),
@@ -1966,7 +1991,7 @@ class RolloutBuffer:
                         if isinstance(value, torch.Tensor) and value.ndim > 0
                     },
                 }
-                packed = sequence_tensor(self._mask_buffer)
+                packed = gather(self._mask_buffer)
                 masks = {
                     name: packed[..., mask_offset:mask_offset + width].view(
                         length, agents.numel(), *self._mask_shapes[name]
@@ -1974,41 +1999,41 @@ class RolloutBuffer:
                     for name, (mask_offset, width) in self._mask_offsets.items()
                 }
                 yield {
-                    "obs": sequence_tensor(self.obs),
-                    "actions": sequence_tensor(self.actions),
-                    "logprobs": sequence_tensor(self.logprobs),
-                    "advantages": sequence_tensor(self.advantages),
-                    "returns": sequence_tensor(self.returns),
-                    "values": sequence_tensor(self.values),
-                    "recurrent_state": self.recurrent_states[starts, agents],
+                    "obs": gather(self.obs),
+                    "actions": gather(self.actions),
+                    "logprobs": gather(self.logprobs),
+                    "advantages": gather(self.advantages),
+                    "returns": gather(self.returns),
+                    "values": gather(self.values),
+                    "recurrent_state": sequence_tensor(self.recurrent_states, recurrent_indices, 1, agents.numel()).squeeze(0),
                     # Preserve source player identity after chunk selection/shuffling.
                     "agent_indices": agents,
-                    "episode_start": sequence_tensor(self.episode_starts),
-                    "loss_mask": sequence_tensor(self.optimization_valid),
-                    "strategy_actions": sequence_tensor(self.strategy_actions),
-                    "strategy_logprobs": sequence_tensor(self.strategy_logprobs),
-                    "strategy_logits": sequence_tensor(self.strategy_logits),
-                    "strategy_probabilities": sequence_tensor(self.strategy_probabilities),
-                    "strategy_masks": sequence_tensor(self.strategy_masks),
-                    "strategy_context": sequence_tensor(self.strategy_context),
-                    "strategy_novelty": sequence_tensor(self.strategy_novelty),
-                    "strategy_boundary_reason": sequence_tensor(self.strategy_boundary_reason),
-                    "strategy_decision_valid": sequence_tensor(self.strategy_decision_valid),
-                    "composition_actions": sequence_tensor(self.composition_actions),
-                    "composition_logprobs": sequence_tensor(self.composition_logprobs),
-                    "composition_logits": sequence_tensor(self.composition_logits),
-                    "composition_probabilities": sequence_tensor(self.composition_probabilities),
-                    "composition_decision_valid": sequence_tensor(self.composition_decision_valid),
-                    "active_composition_features": sequence_tensor(self.active_composition_features),
-                    "target_level_actions": sequence_tensor(self.target_level_actions),
-                    "target_level_logprobs": sequence_tensor(self.target_level_logprobs),
-                    "target_level_logits": sequence_tensor(self.target_level_logits),
-                    "target_level_probabilities": sequence_tensor(self.target_level_probabilities),
-                    "target_level_masks": sequence_tensor(self.target_level_masks),
-                    "target_level_decision_valid": sequence_tensor(self.target_level_decision_valid),
-                    "active_target_levels": sequence_tensor(self.active_target_levels),
-                    "active_strategies": sequence_tensor(self.active_strategies),
-                    "previous_strategies": sequence_tensor(self.previous_strategies),
+                    "episode_start": gather(self.episode_starts),
+                    "loss_mask": gather(self.optimization_valid),
+                    "strategy_actions": gather(self.strategy_actions),
+                    "strategy_logprobs": gather(self.strategy_logprobs),
+                    "strategy_logits": gather(self.strategy_logits),
+                    "strategy_probabilities": gather(self.strategy_probabilities),
+                    "strategy_masks": gather(self.strategy_masks),
+                    "strategy_context": gather(self.strategy_context),
+                    "strategy_novelty": gather(self.strategy_novelty),
+                    "strategy_boundary_reason": gather(self.strategy_boundary_reason),
+                    "strategy_decision_valid": gather(self.strategy_decision_valid),
+                    "composition_actions": gather(self.composition_actions),
+                    "composition_logprobs": gather(self.composition_logprobs),
+                    "composition_logits": gather(self.composition_logits),
+                    "composition_probabilities": gather(self.composition_probabilities),
+                    "composition_decision_valid": gather(self.composition_decision_valid),
+                    "active_composition_features": gather(self.active_composition_features),
+                    "target_level_actions": gather(self.target_level_actions),
+                    "target_level_logprobs": gather(self.target_level_logprobs),
+                    "target_level_logits": gather(self.target_level_logits),
+                    "target_level_probabilities": gather(self.target_level_probabilities),
+                    "target_level_masks": gather(self.target_level_masks),
+                    "target_level_decision_valid": gather(self.target_level_decision_valid),
+                    "active_target_levels": gather(self.active_target_levels),
+                    "active_strategies": gather(self.active_strategies),
+                    "previous_strategies": gather(self.previous_strategies),
                     "composition_plan_identities": [
                         [
                             self.composition_plan_identities[start_value + time_index][agent_value]
@@ -2016,12 +2041,12 @@ class RolloutBuffer:
                         ]
                         for time_index in range(length)
                     ],
-                    "composition_plan_versions": sequence_tensor(self.composition_plan_versions),
-                    "target_levels": sequence_tensor(self.target_levels),
-                    "plan_transition": sequence_tensor(self.plan_transition),
-                    "strategy_transition": sequence_tensor(self.strategy_transition),
-                    "strategy_advantages": sequence_tensor(self.strategy_advantages),
-                    "strategy_returns": sequence_tensor(self.strategy_returns),
+                    "composition_plan_versions": gather(self.composition_plan_versions),
+                    "target_levels": gather(self.target_levels),
+                    "plan_transition": gather(self.plan_transition),
+                    "strategy_transition": gather(self.strategy_transition),
+                    "strategy_advantages": gather(self.strategy_advantages),
+                    "strategy_returns": gather(self.strategy_returns),
                     "semantic_state": semantic,
                     "masks": masks,
                 }
