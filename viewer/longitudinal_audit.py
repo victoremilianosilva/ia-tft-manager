@@ -286,7 +286,7 @@ def _context_strategy_profiles(decisions: list[dict]) -> dict:
 
 def _context_adaptation(decisions: list[dict]) -> float | None:
     profiles = _context_profiles(decisions)
-    usable = [profile for context, profile in profiles.items() if context != "UNKNOWN" and profile.get("count", 0) >= 2]
+    usable = [profile for context, profile in profiles.items() if context != "UNKNOWN" and profile.get("count", 0) >= 1]
     if len(usable) < 2:
         return None
     # Mean pairwise total-variation distance between action distributions by context.
