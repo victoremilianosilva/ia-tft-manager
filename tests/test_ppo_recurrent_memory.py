@@ -5,6 +5,30 @@ from policy import TFTPolicy
 from rollout import RolloutBuffer
 
 
+def test_temporal_mapping_view_reuses_cursor_and_slices_nested_tensors():
+    from policy import _TemporalMappingView
+
+    time_steps = 3
+    cursor = [0]
+    source = {
+        "contract_id": "native-v9",
+        "numeric": torch.arange(time_steps * 2 * 4).reshape(time_steps, 2, 4),
+        "items": {
+            "trait_ids": torch.arange(time_steps * 2 * 3).reshape(time_steps, 2, 3),
+        },
+    }
+    view = _TemporalMappingView(source, cursor, time_steps)
+
+    for time_index in range(time_steps):
+        cursor[0] = time_index
+        torch.testing.assert_close(view["numeric"], source["numeric"][time_index])
+        torch.testing.assert_close(
+            view["items"]["trait_ids"], source["items"]["trait_ids"][time_index]
+        )
+        assert view["contract_id"] == "native-v9"
+        assert tuple(view) == ("contract_id", "numeric", "items")
+
+
 def test_policy_has_shared_gru_memory_for_actor_and_critic():
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     assert policy.recurrent_hidden_size == 32
