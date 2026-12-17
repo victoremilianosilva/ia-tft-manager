@@ -774,7 +774,6 @@ def main():
             trainer_optimizer = getattr(trainer, "optimizer", None)
             active_optimizer = ppo_optimizer or trainer_optimizer
             if active_optimizer is not None:
-                original_optimizer_step = active_optimizer.step
                 original_optimizer_zero_grad = active_optimizer.zero_grad
 
                 def timed_optimizer_zero_grad(*zero_args, **zero_kwargs):
@@ -1154,7 +1153,7 @@ def main():
             "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
             "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
             "three repeat-derived seeds are compared identically across all revisions",
-            "optional torch.profiler traces are bounded to warm-up plus at most two PPO updates per run and add measurement overhead",
+            "optional torch.profiler traces are bounded to warm-up plus one active PPO update per run; shape and memory recording are disabled to limit export overhead",
             "Chrome traces and operator summaries are local profiling artifacts and should not be committed",
         ],
     }
