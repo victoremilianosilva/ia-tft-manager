@@ -628,6 +628,35 @@ def command_version(command):
         return None
 
 
+def summarize_profiler_stacks(events, operator_names, limit=5, max_frames=6):
+    """Aggregate sampled source stacks for selected PyTorch profiler operators."""
+    totals = defaultdict(lambda: {"calls": 0, "self_cpu_time_us": 0.0})
+    for event in events:
+        name = str(getattr(event, "name", getattr(event, "key", "")))
+        if name not in operator_names:
+            continue
+        stack = getattr(event, "stack", None) or ()
+        if not stack:
+            continue
+        frames = tuple(str(frame) for frame in stack[:max_frames])
+        row = totals[(name, frames)]
+        row["calls"] += 1
+        row["self_cpu_time_us"] += float(
+            getattr(event, "self_cpu_time_total", 0.0) or 0.0
+        )
+    rows = [
+        {
+            "operator": name,
+            "calls": values["calls"],
+            "self_cpu_time_us": round(values["self_cpu_time_us"], 3),
+            "stack": list(frames),
+        }
+        for (name, frames), values in totals.items()
+    ]
+    rows.sort(key=lambda row: row["self_cpu_time_us"], reverse=True)
+    return rows[:limit]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True,
@@ -653,6 +682,8 @@ def main():
                         help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
     parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
                         help="Number of top PyTorch operators included in the detailed report.")
+    parser.add_argument("--torch-profiler-with-stack", action="store_true",
+                        help="Capture source stacks for operator attribution; requires --torch-profiler.")
     parser.add_argument("--trace-memory", action="store_true",
                         help="Enable expensive Python allocation tracing (tracemalloc).")
     args = parser.parse_args()
@@ -671,6 +702,8 @@ def main():
         parser.error("--lobbies must contain positive values")
     if args.torch_profiler_top_ops <= 0:
         parser.error("--torch-profiler-top-ops must be > 0")
+    if args.torch_profiler_with_stack and not args.torch_profiler:
+        parser.error("--torch-profiler-with-stack requires --torch-profiler")
 
     output_dir = args.output_dir.expanduser().resolve()
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -843,7 +876,7 @@ def main():
                         # can make export dominate the actual training run.
                         record_shapes=False,
                         profile_memory=False,
-                        with_stack=False,
+                        with_stack=args.torch_profiler_with_stack,
                     ) as torch_profile:
                         torch_profiler_holder["active"] = torch_profile
                         try:
@@ -897,6 +930,10 @@ def main():
                         )
                     except Exception as exc:
                         export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
+                    top_operator_stacks = summarize_profiler_stacks(
+                        torch_profile.events(),
+                        {row["operator"] for row in operator_rows},
+                    ) if args.torch_profiler_with_stack else []
                     torch_profile_summary = {
                         "trace": str(trace_path) if trace_path.exists() else None,
                         "operators_json": str(operator_path) if operator_path.exists() else None,
@@ -904,6 +941,8 @@ def main():
                         "warmup_updates": warmup_updates,
                         "active_updates": active_updates,
                         "top_operators": operator_rows,
+                        "top_operator_stacks": top_operator_stacks,
+                        "with_stack": bool(args.torch_profiler_with_stack),
                         "export_errors": export_errors,
                     }
                     if export_errors:
@@ -1142,6 +1181,7 @@ def main():
             "torch_profiler_enabled": bool(args.torch_profiler),
             "python_tracemalloc_enabled": bool(args.trace_memory),
             "torch_profiler_top_ops": args.torch_profiler_top_ops if args.torch_profiler else None,
+            "torch_profiler_with_stack": bool(args.torch_profiler_with_stack),
             "lobby_execution": "recorded-per-run",
         },
         "build": {
