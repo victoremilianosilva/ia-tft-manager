@@ -194,6 +194,10 @@ class NeuralObservatoryWidget(QWidget):
         self.status.setStyleSheet("color:#94a3b8;")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.hierarchical_status = QLabel("Estratégia / composição / nível: aguardando decisão.")
+        self.hierarchical_status.setWordWrap(True)
+        self.hierarchical_status.setStyleSheet("color:#cbd5e1;font-size:9pt;")
+        layout.addWidget(self.hierarchical_status)
         self.canvas = _NeuralCanvas(self)
         frame = QFrame()
         frame.setStyleSheet("QFrame { background:#0b1020; border:1px solid #293751; border-radius:10px; }")
@@ -217,8 +221,30 @@ class NeuralObservatoryWidget(QWidget):
                 f"ação {trace.get('selected_action', '—')} · valor estimado "
                 f"{float(trace.get('value_estimate', 0.0) or 0.0):.3f}"
             )
+            head_summaries = []
+            for head in trace.get("hierarchical_heads", []):
+                if not isinstance(head, dict):
+                    continue
+                probabilities = head.get("probabilities", [])
+                ranked = sorted(
+                    enumerate(probabilities),
+                    key=lambda pair: float(pair[1]),
+                    reverse=True,
+                )[:3]
+                head_summaries.append(
+                    f"{head.get('name')}: " + ", ".join(
+                        f"{index} ({float(probability):.0%})"
+                        for index, probability in ranked
+                    )
+                )
+            self.hierarchical_status.setText(
+                "Decisões hierárquicas · " + (
+                    " | ".join(head_summaries) if head_summaries else "sem nova decisão estratégica neste passo"
+                )
+            )
             self.canvas.set_trace(trace)
         else:
+            self.hierarchical_status.setText("Estratégia / composição / nível: sem dados nesta decisão.")
             self.status.setText(
                 f"Jogador {player_id + 1} · sem trace disponível. Inicie/avance a partida para capturar a próxima inferência."
             )
