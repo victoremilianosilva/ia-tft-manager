@@ -866,17 +866,33 @@ def main():
                         activities.append(torch.profiler.ProfilerActivity.CUDA)
                     warmup_updates = 1 if args.updates > 1 else 0
                     active_updates = 1
-                    with torch.profiler.profile(
-                        activities=activities,
-                        schedule=torch.profiler.schedule(
+                    profiler_kwargs = {
+                        "activities": activities,
+                        "schedule": torch.profiler.schedule(
                             wait=0, warmup=warmup_updates, active=active_updates, repeat=1
                         ),
                         # Shape and allocator tracking greatly inflate traces and
                         # can make export dominate the actual training run.
-                        record_shapes=False,
-                        profile_memory=False,
-                        with_stack=args.torch_profiler_with_stack,
-                    ) as torch_profile:
+                        "record_shapes": False,
+                        "profile_memory": False,
+                        "with_stack": args.torch_profiler_with_stack,
+                    }
+                    stack_capture_mode = "disabled"
+                    if args.torch_profiler_with_stack:
+                        experimental_config_type = getattr(
+                            getattr(torch, "_C", None), "_profiler", None
+                        )
+                        experimental_config_type = getattr(
+                            experimental_config_type, "_ExperimentalConfig", None
+                        )
+                        if experimental_config_type is not None:
+                            profiler_kwargs["experimental_config"] = (
+                                experimental_config_type(verbose=True)
+                            )
+                            stack_capture_mode = "verbose"
+                        else:
+                            stack_capture_mode = "with_stack_only_unsupported_verbose_config"
+                    with torch.profiler.profile(**profiler_kwargs) as torch_profile:
                         torch_profiler_holder["active"] = torch_profile
                         try:
                             trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
@@ -929,10 +945,18 @@ def main():
                         )
                     except Exception as exc:
                         export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
+                    grouped_stack_events = (
+                        torch_profile.key_averages(group_by_stack_n=6)
+                        if args.torch_profiler_with_stack else []
+                    )
                     top_operator_stacks = summarize_profiler_stacks(
-                        torch_profile.key_averages(group_by_stack_n=6),
+                        grouped_stack_events,
                         {row["operator"] for row in operator_rows},
                     ) if args.torch_profiler_with_stack else []
+                    stack_events_with_stack = sum(
+                        1 for event in grouped_stack_events
+                        if getattr(event, "stack", None)
+                    )
                     torch_profile_summary = {
                         "trace": str(trace_path) if trace_path.exists() else None,
                         "operators_json": str(operator_path) if operator_path.exists() else None,
@@ -942,6 +966,14 @@ def main():
                         "top_operators": operator_rows,
                         "top_operator_stacks": top_operator_stacks,
                         "with_stack": bool(args.torch_profiler_with_stack),
+                        "stack_capture_mode": stack_capture_mode,
+                        "stack_grouped_event_count": len(grouped_stack_events),
+                        "stack_grouped_events_with_stack": stack_events_with_stack,
+                        "stack_attribution_status": (
+                            "available" if top_operator_stacks else
+                            "no_stacks_recorded" if args.torch_profiler_with_stack else
+                            "disabled"
+                        ),
                         "export_errors": export_errors,
                     }
                     if export_errors:
