@@ -2,6 +2,7 @@ import torch
 
 from strategic_decision_boundary import (
     STRATEGY_BOUNDARY_ACCUMULATED_NOVELTY,
+    STRATEGY_BOUNDARY_COMPOSITION_CANDIDATE_INVALIDATED,
     STRATEGY_BOUNDARY_ENTITY_CHANGE,
     STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD,
     STRATEGY_BOUNDARY_INITIAL,
@@ -263,3 +264,25 @@ def test_each_additional_10_gold_surplus_band_reopens_economic_review():
 
     assert boundary.item()
     assert reason.item() == STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD
+
+
+
+def test_invalidated_composition_candidate_reopens_decision_without_plan_revision():
+    decision_valid = torch.tensor([False, False])
+    reasons = torch.tensor([STRATEGY_BOUNDARY_NONE, STRATEGY_BOUNDARY_ENTITY_CHANGE])
+    plan_transition = torch.tensor([False, False])
+    candidate_invalidated = torch.tensor([True, False])
+
+    updated_valid, updated_reasons = include_plan_revision_boundary(
+        decision_valid,
+        reasons,
+        plan_transition,
+        candidate_identity_invalidated=candidate_invalidated,
+    )
+
+    assert updated_valid.tolist() == [True, False]
+    assert updated_reasons.tolist() == [
+        STRATEGY_BOUNDARY_COMPOSITION_CANDIDATE_INVALIDATED,
+        STRATEGY_BOUNDARY_ENTITY_CHANGE,
+    ]
+    assert not plan_transition.any()
