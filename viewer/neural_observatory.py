@@ -248,6 +248,6 @@ class NeuralObservatoryWidget(QWidget):
         else:
             self.hierarchical_status.setText("Estratégia / composição / nível: sem dados nesta decisão.")
             self.status.setText(
-                f"Jogador {player_id + 1} · sem trace disponível. Inicie/avance a partida para capturar a próxima inferência."
+                f"Jogador {player_id + 1} · sem trace disponível. Marque a opção de captura no painel da sessão e avance a partida."
             )
             self.canvas.set_trace(None)
