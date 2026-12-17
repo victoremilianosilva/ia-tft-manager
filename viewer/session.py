@@ -531,6 +531,7 @@ class ViewerSession:
     def __init__(self):
         self.lobby: CppTFTLobbyWrapper | None = None
         self.policy: TFTPolicy | None = None
+        self.neural_observatory_enabled = False
         self.recurrent_states = torch.zeros((8, 512), dtype=torch.float32)
         self.recurrent_identity_by_player: list[tuple | None] = [None] * 8
         self._reset_strategy_tracking()
@@ -1264,18 +1265,25 @@ class ViewerSession:
         with torch.inference_mode():
             self.policy._validate_semantic_state_finite(semantic_state, obs)
             semantic_entities = self.policy._semantic_entity_features(semantic_state, obs)
-            encoded_features, neural_trace = self.policy.encode(
-                obs, semantic_state=semantic_state, semantic_entities=semantic_entities,
-                return_diagnostics=True,
-            )
+            if self.neural_observatory_enabled:
+                encoded_features, neural_trace = self.policy.encode(
+                    obs, semantic_state=semantic_state, semantic_entities=semantic_entities,
+                    return_diagnostics=True,
+                )
+            else:
+                encoded_features = self.policy.encode(
+                    obs, semantic_state=semantic_state, semantic_entities=semantic_entities
+                )
+                neural_trace = None
             initial_recurrent_state = self.recurrent_states[player_id:player_id + 1].to(obs.device)
             strategy_recurrent_features = self.policy.recurrent_cell(
                 encoded_features, initial_recurrent_state
             )
-            neural_trace["layers"].append({
-                "name": "recurrent_gru",
-                "values": self.policy._neural_activation_profile(strategy_recurrent_features)[0],
-            })
+            if neural_trace is not None:
+                neural_trace["layers"].append({
+                    "name": "recurrent_gru",
+                    "values": self.policy._neural_activation_profile(strategy_recurrent_features)[0],
+                })
             sampled_strategies = previous_strategies.clone()
             strategy_sample = None
             strategy_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
@@ -1488,24 +1496,25 @@ class ViewerSession:
             "target_level": target_level_decision,
         }
         hierarchical_heads = []
-        if isinstance(strategy_sample, Mapping):
-            hierarchical_heads.append({
-                "name": "strategy",
-                "probabilities": strategy_sample["probabilities"][0].detach().cpu().tolist(),
-                "selected": int(strategy_sample["actions"][0].item()),
-            })
-        if composition_decision_valid_value:
-            hierarchical_heads.append({
-                "name": "composition",
-                "probabilities": composition_probabilities[0].detach().cpu().tolist(),
-                "selected": int(composition_actions[0].item()),
-            })
-        if target_level_decision_valid_value:
-            hierarchical_heads.append({
-                "name": "target_level",
-                "probabilities": target_level_probabilities[0].detach().cpu().tolist(),
-                "selected": int(target_level_actions[0].item()),
-            })
+        if neural_trace is not None:
+            if isinstance(strategy_sample, Mapping):
+                hierarchical_heads.append({
+                    "name": "strategy",
+                    "probabilities": strategy_sample["probabilities"][0].detach().cpu().tolist(),
+                    "selected": int(strategy_sample["actions"][0].item()),
+                })
+            if composition_decision_valid_value:
+                hierarchical_heads.append({
+                    "name": "composition",
+                    "probabilities": composition_probabilities[0].detach().cpu().tolist(),
+                    "selected": int(composition_actions[0].item()),
+                })
+            if target_level_decision_valid_value:
+                hierarchical_heads.append({
+                    "name": "target_level",
+                    "probabilities": target_level_probabilities[0].detach().cpu().tolist(),
+                    "selected": int(target_level_actions[0].item()),
+                })
         diag = {
             "strategy_decision": strategy_decision,
             "composition_decision": composition_decision,
@@ -1529,7 +1538,9 @@ class ViewerSession:
             "policy_memory_contract": "tft.ppo.gru-memory.v1",
             "policy_memory_state_norm": float(next_recurrent_state[0].norm().item()),
             "policy_memory_reset_reason": memory_reset_reason,
-            "neural_trace": {
+        }
+        if neural_trace is not None:
+            diag["neural_trace"] = {
                 **neural_trace,
                 "action_heads": [
                     {
@@ -1542,8 +1553,7 @@ class ViewerSession:
                 "hierarchical_heads": hierarchical_heads,
                 "selected_action": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
                 "value_estimate": float(value[0].item()),
-            },
-        }
+            }
         viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
         viewer_only_player_context = next(
             (
