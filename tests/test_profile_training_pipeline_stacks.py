@@ -3,25 +3,23 @@ from types import SimpleNamespace
 from scripts.profile_training_pipeline import summarize_profiler_stacks
 
 
-def test_summarize_profiler_stacks_groups_operator_source_frames():
+def test_summarize_profiler_stacks_uses_grouped_operator_events():
     events = [
         SimpleNamespace(
-            name="aten::mm",
+            key="aten::mm",
+            count=2,
             stack=["policy.py:100", "trainer.py:200"],
-            self_cpu_time_total=12.5,
+            self_cpu_time_total=20.0,
         ),
         SimpleNamespace(
-            name="aten::mm",
-            stack=["policy.py:100", "trainer.py:200"],
-            self_cpu_time_total=7.5,
-        ),
-        SimpleNamespace(
-            name="aten::addmm",
+            key="aten::addmm",
+            count=1,
             stack=["policy.py:300"],
             self_cpu_time_total=4.0,
         ),
         SimpleNamespace(
-            name="aten::mm",
+            key="aten::mm",
+            count=1,
             stack=["unrelated.py:1"],
             self_cpu_time_total=100.0,
         ),
@@ -48,7 +46,8 @@ def test_summarize_profiler_stacks_groups_operator_source_frames():
 def test_summarize_profiler_stacks_ignores_events_without_stack():
     events = [
         SimpleNamespace(
-            name="aten::copy_",
+            key="aten::copy_",
+            count=3,
             stack=[],
             self_cpu_time_total=3.0,
         )
