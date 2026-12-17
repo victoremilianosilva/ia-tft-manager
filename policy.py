@@ -38,6 +38,40 @@ from semantic_observation import (
 )
 
 
+class _TemporalMappingView(Mapping):
+    """Reusable read-only mapping that exposes one timestep without rebuilding dicts."""
+
+    def __init__(self, source, index_ref, time_steps):
+        self._index_ref = index_ref
+        self._time_steps = time_steps
+        self._values = {
+            key: (
+                _TemporalMappingView(value, index_ref, time_steps)
+                if isinstance(value, Mapping)
+                else value
+            )
+            for key, value in source.items()
+        }
+
+    def __getitem__(self, key):
+        value = self._values[key]
+        if isinstance(value, _TemporalMappingView):
+            return value
+        if (
+            isinstance(value, torch.Tensor)
+            and value.ndim > 0
+            and value.shape[0] == self._time_steps
+        ):
+            return value[self._index_ref[0]]
+        return value
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
+
 def _semantic_encoder_numeric_layout(global_features, item_offset):
     intent_indices = tuple(
         global_features + slot * SEMANTIC_ENTITY_FEATURES + SEMANTIC_INTENT_FEATURE_INDEX
@@ -2350,18 +2384,27 @@ class TFTPolicy(nn.Module):
 
             logprobs, entropies, values, recurrent_features = [], [], [], []
             hidden_state = recurrent_state
-            for time_index in range(time_steps):
-                semantic_step = {
+            # Reuse mapping wrappers across timesteps. The cursor changes only
+            # the tensor slice exposed by each view; validation and the
+            # autoregressive action heads still execute in temporal order.
+            temporal_index = [0]
+            semantic_step = _TemporalMappingView(
+                {
                     "contract_id": semantic_state["contract_id"],
-                    "numeric": semantic_state["numeric"][time_index],
-                    "champion_ids": semantic_state["champion_ids"][time_index],
+                    "numeric": semantic_state["numeric"],
+                    "champion_ids": semantic_state["champion_ids"],
                     "items": {
-                        name: value[time_index]
+                        name: value
                         for name, value in semantic_state["items"].items()
                         if isinstance(value, torch.Tensor) and value.ndim > 0
                     },
-                }
-                masks_step = {name: value[time_index] for name, value in masks.items()}
+                },
+                temporal_index,
+                time_steps,
+            )
+            masks_step = _TemporalMappingView(masks, temporal_index, time_steps)
+            for time_index in range(time_steps):
+                temporal_index[0] = time_index
                 lp, ent, val, hidden_state = self._evaluate_actions_single(
                     obs[time_index], actions[time_index], masks_step,
                     semantic_state=semantic_step,
