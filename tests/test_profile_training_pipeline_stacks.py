@@ -54,3 +54,21 @@ def test_summarize_profiler_stacks_ignores_events_without_stack():
     ]
 
     assert summarize_profiler_stacks(events, {"aten::copy_"}) == []
+
+
+
+def test_summarize_profiler_stacks_keeps_deeper_module_context():
+    stack = [f"frame_{index}" for index in range(12)]
+    events = [
+        SimpleNamespace(
+            key="aten::mm",
+            count=1,
+            stack=stack,
+            self_cpu_time_total=1.0,
+        )
+    ]
+
+    rows = summarize_profiler_stacks(events, {"aten::mm"})
+
+    assert len(rows) == 1
+    assert rows[0]["stack"] == stack
