@@ -72,3 +72,25 @@ def test_summarize_profiler_stacks_keeps_deeper_module_context():
 
     assert len(rows) == 1
     assert rows[0]["stack"] == stack
+
+
+def test_summarize_profiler_stacks_can_retain_all_selected_operator_groups():
+    events = [
+        SimpleNamespace(
+            key=f"aten::op_{index}",
+            count=1,
+            stack=[f"policy.py:{index}"],
+            self_cpu_time_total=float(20 - index),
+        )
+        for index in range(12)
+    ]
+
+    rows = summarize_profiler_stacks(
+        events,
+        {f"aten::op_{index}" for index in range(12)},
+        limit=40,
+    )
+
+    assert len(rows) == 12
+    assert rows[0]["operator"] == "aten::op_0"
+    assert rows[-1]["operator"] == "aten::op_11"
