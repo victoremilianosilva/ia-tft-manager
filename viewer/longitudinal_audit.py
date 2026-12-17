@@ -310,7 +310,6 @@ def _aggregate(sessions: list[dict]) -> dict:
     transitions, decision_count = 0, 0
     evaluator_matches, evaluator_eligible = 0, 0
     context_action_profiles, context_strategy_profiles = defaultdict(Counter), defaultdict(Counter)
-    checkpoint_metrics, seed_metrics = defaultdict(list), defaultdict(list)
     stability_values, adaptation_values = [], []
     for decision in decisions:
         action_counts.update(_mapping(decision.get("action_distribution")).get("counts", {}))
@@ -488,9 +487,6 @@ def format_longitudinal_markdown(report: dict) -> str:
             f"- Estabilidade estratégica média: {aggregate.get('strategy_stability_mean')}",
             f"- Adaptação contextual (distância TV entre perfis): {aggregate.get('context_adaptation_mean')}",
             "- Perfis por contexto (ações/estratégias) são exibidos no JSON do relatório para inspeção.",
-            f"- Estabilidade estratégica média: {aggregate.get('strategy_stability_mean')}",
-            f"- Adaptação contextual (distância TV entre perfis): {aggregate.get('context_adaptation_mean')}",
-            "- Perfis por contexto (ações/estratégias) são exibidos no JSON do relatório para inspeção.",
             "",
             "### Candidatos a regressão / mudança de distribuição",
             "",
@@ -506,16 +502,6 @@ def format_longitudinal_markdown(report: dict) -> str:
                     "Candidato, não conclusão causal."
                 )
         lines.append("")
-    for label, comparisons in (("Comparações por checkpoint", report.get("checkpoint_comparisons", [])),
-                              ("Comparações por seed", report.get("seed_comparisons", []))):
-        if comparisons:
-            lines.extend([f"## {label}", "", "| Identificador | Partidas | Colocação média | Entropia estratégica |", "|---|---:|---:|---:|"])
-            for item in comparisons:
-                aggregate = _mapping(item.get("aggregate"))
-                placement = _mapping(_mapping(aggregate.get("metrics")).get("placement")).get("mean")
-                entropy = _mapping(aggregate.get("strategy_diversity")).get("normalized_entropy")
-                lines.append(f"| {item.get('value')} | {item.get('match_count')} | {placement} | {entropy} |")
-            lines.append("")
     for label, comparisons in (("Comparações por checkpoint", report.get("checkpoint_comparisons", [])),
                               ("Comparações por seed", report.get("seed_comparisons", []))):
         if comparisons:
