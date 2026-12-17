@@ -1264,13 +1264,18 @@ class ViewerSession:
         with torch.inference_mode():
             self.policy._validate_semantic_state_finite(semantic_state, obs)
             semantic_entities = self.policy._semantic_entity_features(semantic_state, obs)
-            encoded_features = self.policy.encode(
-                obs, semantic_state=semantic_state, semantic_entities=semantic_entities
+            encoded_features, neural_trace = self.policy.encode(
+                obs, semantic_state=semantic_state, semantic_entities=semantic_entities,
+                return_diagnostics=True,
             )
             initial_recurrent_state = self.recurrent_states[player_id:player_id + 1].to(obs.device)
             strategy_recurrent_features = self.policy.recurrent_cell(
                 encoded_features, initial_recurrent_state
             )
+            neural_trace["layers"].append({
+                "name": "recurrent_gru",
+                "values": self.policy._neural_activation_profile(strategy_recurrent_features)[0],
+            })
             sampled_strategies = previous_strategies.clone()
             strategy_logprob = torch.zeros(1, dtype=torch.float32, device=obs.device)
             strategy_entropy = torch.zeros_like(strategy_logprob)
@@ -1504,6 +1509,19 @@ class ViewerSession:
             "policy_memory_contract": "tft.ppo.gru-memory.v1",
             "policy_memory_state_norm": float(next_recurrent_state[0].norm().item()),
             "policy_memory_reset_reason": memory_reset_reason,
+            "neural_trace": {
+                **neural_trace,
+                "action_heads": [
+                    {
+                        "name": item.get("head"),
+                        "probabilities": item.get("probabilities", []),
+                        "selected": item.get("selected"),
+                    }
+                    for item in diagnostics[0]
+                ],
+                "selected_action": ACTION_NAMES.get(action[0], f"UNKNOWN_{action[0]}"),
+                "value_estimate": float(value[0].item()),
+            },
         }
         viewer_players = self.audit_snapshot.get("players", []) if isinstance(self.audit_snapshot, dict) else []
         viewer_only_player_context = next(
