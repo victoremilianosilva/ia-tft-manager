@@ -26,6 +26,7 @@ STRATEGY_BOUNDARY_PLAN_REVISION = 5
 # Crossing 50 gold and each additional 10-gold surplus band reopen PPO
 # strategic arbitration; neither event forces spending.
 STRATEGY_BOUNDARY_GOLD_INVESTMENT_THRESHOLD = 6
+STRATEGY_BOUNDARY_COMPOSITION_CANDIDATE_INVALIDATED = 7
 STRATEGY_GOLD_FEATURE_INDEX = 5
 STRATEGY_GOLD_NORMALIZER = 200
 STRATEGY_GOLD_INVESTMENT_THRESHOLD = 50
@@ -149,6 +150,8 @@ def include_plan_revision_boundary(
     decision_valid: torch.Tensor,
     boundary_reason: torch.Tensor,
     plan_transition: torch.Tensor,
+    *,
+    candidate_identity_invalidated: torch.Tensor | None = None,
 ):
     """Reopen strategic arbitration when the native composition plan is revised."""
     if (
@@ -164,11 +167,25 @@ def include_plan_revision_boundary(
         or boundary_reason.device != decision_valid.device
     ):
         raise ValueError("Plan revision boundary inputs must be aligned bool/long tensors.")
-    combined_valid = decision_valid | plan_transition
+    if candidate_identity_invalidated is None:
+        candidate_identity_invalidated = torch.zeros_like(plan_transition)
+    if (
+        not isinstance(candidate_identity_invalidated, torch.Tensor)
+        or candidate_identity_invalidated.dtype != torch.bool
+        or tuple(candidate_identity_invalidated.shape) != tuple(decision_valid.shape)
+        or candidate_identity_invalidated.device != decision_valid.device
+    ):
+        raise ValueError("Candidate invalidation must be an aligned bool tensor.")
+    combined_valid = decision_valid | plan_transition | candidate_identity_invalidated
     combined_reason = torch.where(
-        plan_transition & (boundary_reason == STRATEGY_BOUNDARY_NONE),
-        torch.full_like(boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
+        candidate_identity_invalidated & (boundary_reason == STRATEGY_BOUNDARY_NONE),
+        torch.full_like(boundary_reason, STRATEGY_BOUNDARY_COMPOSITION_CANDIDATE_INVALIDATED),
         boundary_reason,
+    )
+    combined_reason = torch.where(
+        plan_transition & (combined_reason == STRATEGY_BOUNDARY_NONE),
+        torch.full_like(boundary_reason, STRATEGY_BOUNDARY_PLAN_REVISION),
+        combined_reason,
     )
     return combined_valid, combined_reason
 
