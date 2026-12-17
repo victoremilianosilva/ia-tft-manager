@@ -785,13 +785,23 @@ def main():
 
                 active_optimizer.zero_grad = timed_optimizer_zero_grad
 
-                def timed_optimizer_step(*step_args, **step_kwargs):
-                    return profiler.measure(
-                        "optimizer.step", original_optimizer_step,
-                        *step_args, **step_kwargs
-                    )
+                # Use optimizer hooks instead of replacing optimizer.step().
+                # Replacing step after scheduler construction triggers PyTorch's
+                # scheduler-order warning and can interfere with optimizer wrappers.
+                if hasattr(active_optimizer, "register_step_pre_hook") and hasattr(active_optimizer, "register_step_post_hook"):
+                    optimizer_step_started = []
 
-                active_optimizer.step = timed_optimizer_step
+                    def optimizer_step_pre_hook(optimizer, step_args, step_kwargs):
+                        optimizer_step_started.append(time.perf_counter())
+
+                    def optimizer_step_post_hook(optimizer, step_args, step_kwargs):
+                        if optimizer_step_started:
+                            elapsed = (time.perf_counter() - optimizer_step_started.pop()) * 1000.0
+                            profiler.samples["optimizer.step"].append(elapsed)
+                            profiler.calls["optimizer.step"] += 1
+
+                    active_optimizer.register_step_pre_hook(optimizer_step_pre_hook)
+                    active_optimizer.register_step_post_hook(optimizer_step_post_hook)
 
             initial_policy_state_sha256 = state_dict_sha256(trainer.policy.state_dict())
             batch_manager = getattr(trainer.vec_env, "_batch_manager", None)
@@ -810,14 +820,16 @@ def main():
                     if trainer.device.type == "cuda":
                         activities.append(torch.profiler.ProfilerActivity.CUDA)
                     warmup_updates = 1 if args.updates > 1 else 0
-                    active_updates = max(1, min(args.updates - warmup_updates, 2))
+                    active_updates = 1
                     with torch.profiler.profile(
                         activities=activities,
                         schedule=torch.profiler.schedule(
                             wait=0, warmup=warmup_updates, active=active_updates, repeat=1
                         ),
-                        record_shapes=True,
-                        profile_memory=True,
+                        # Shape and allocator tracking greatly inflate traces and
+                        # can make export dominate the actual training run.
+                        record_shapes=False,
+                        profile_memory=False,
                         with_stack=False,
                     ) as torch_profile:
                         torch_profiler_holder["active"] = torch_profile
@@ -826,7 +838,8 @@ def main():
                         finally:
                             torch_profiler_holder["active"] = None
                     trace_path = run_dir / "torch-profiler.trace.json"
-                    torch_profile.export_chrome_trace(str(trace_path))
+                    operator_path = run_dir / "torch-profiler-operators.json"
+                    table_path = run_dir / "torch-profiler-operators.txt"
                     averages = torch_profile.key_averages()
                     operator_rows = []
                     for event in sorted(
@@ -849,27 +862,40 @@ def main():
                                 getattr(event, "self_cuda_memory_usage", 0)
                             )),
                         })
-                    operator_path = run_dir / "torch-profiler-operators.json"
-                    operator_path.write_text(
-                        json.dumps(operator_rows, indent=2, ensure_ascii=False) + "\n",
-                        encoding="utf-8",
-                    )
-                    table_path = run_dir / "torch-profiler-operators.txt"
-                    table_path.write_text(
-                        averages.table(
-                            sort_by="self_cpu_time_total",
-                            row_limit=args.torch_profiler_top_ops,
-                        ),
-                        encoding="utf-8",
-                    )
+                    export_errors = []
+                    try:
+                        torch_profile.export_chrome_trace(str(trace_path))
+                    except Exception as exc:
+                        export_errors.append(f"chrome_trace: {type(exc).__name__}: {exc}")
+                    try:
+                        operator_path.write_text(
+                            json.dumps(operator_rows, indent=2, ensure_ascii=False) + "\n",
+                            encoding="utf-8",
+                        )
+                    except Exception as exc:
+                        export_errors.append(f"operators_json: {type(exc).__name__}: {exc}")
+                    try:
+                        table_path.write_text(
+                            averages.table(
+                                sort_by="self_cpu_time_total",
+                                row_limit=args.torch_profiler_top_ops,
+                            ),
+                            encoding="utf-8",
+                        )
+                    except Exception as exc:
+                        export_errors.append(f"operators_table: {type(exc).__name__}: {exc}")
                     torch_profile_summary = {
-                        "trace": str(trace_path),
-                        "operators_json": str(operator_path),
-                        "operators_table": str(table_path),
+                        "trace": str(trace_path) if trace_path.exists() else None,
+                        "operators_json": str(operator_path) if operator_path.exists() else None,
+                        "operators_table": str(table_path) if table_path.exists() else None,
                         "warmup_updates": warmup_updates,
                         "active_updates": active_updates,
                         "top_operators": operator_rows,
+                        "export_errors": export_errors,
                     }
+                    if export_errors:
+                        print("WARNING: PyTorch profiler export was incomplete: " + "; ".join(export_errors),
+                              file=sys.stderr, flush=True)
                 else:
                     trainer.train(total_updates=args.updates, rollout_steps=args.rollout_steps)
                 if trainer.device.type == "cuda":
@@ -1016,6 +1042,37 @@ def main():
                 "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
             })
+
+            # Persist completed runs immediately. If a later lobby crashes or the
+            # user interrupts the process, completed measurements remain usable.
+            progress_path = output_dir / "profile.progress.json"
+            progress_payload = {
+                "schema_version": 1,
+                "status": "running",
+                "completed_runs": len(reports),
+                "expected_runs": args.repeats * len(args.lobbies),
+                "configuration": {
+                    "seed": args.seed,
+                    "seeds": seeds,
+                    "repeats": args.repeats,
+                    "updates": args.updates,
+                    "lobby_counts": args.lobbies,
+                    "rollout_steps": args.rollout_steps,
+                    "batch_size": args.batch_size,
+                    "ppo_epochs": args.ppo_epochs,
+                    "device": args.device,
+                    "torch_profiler_enabled": bool(args.torch_profiler),
+                },
+                "runs": reports,
+            }
+            progress_path.write_text(
+                json.dumps(progress_payload, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(
+                f"PROFILE PROGRESS: {len(reports)}/{args.repeats * len(args.lobbies)} runs saved -> {progress_path}",
+                flush=True,
+            )
 
     wall_ms = (time.perf_counter() - wall_start) * 1000.0
     cpu_ms = (time.process_time() - cpu_before) * 1000.0
