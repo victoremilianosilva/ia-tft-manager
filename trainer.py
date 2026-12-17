@@ -539,6 +539,10 @@ class Trainer:
             eps=self.config.adam_eps,
             betas=(self.config.adam_beta1, self.config.adam_beta2),
             weight_decay=self.config.weight_decay,
+            # Explicitly enable the multi-tensor path on CPU as well as CUDA.
+            # The Adam equations and checkpoint state remain unchanged; this
+            # only batches per-parameter optimizer operations.
+            foreach=True,
         )
         if checkpoint is not None:
             self.optimizer.load_state_dict(
