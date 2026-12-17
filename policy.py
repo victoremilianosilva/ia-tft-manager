@@ -2614,8 +2614,11 @@ class TFTPolicy(nn.Module):
         move_bench_mask = action_type == 3
         move_bench_indices = torch.nonzero(move_bench_mask, as_tuple=True)[0]
         if move_bench_indices.numel() > 0:
+            # Reuse the differentiable gather across both conditional heads.
+            conditioned_move_bench = conditioned.index_select(0, move_bench_indices)
+
             # Bench source
-            logits = self.bench_head(conditioned.index_select(0, move_bench_indices))
+            logits = self.bench_head(conditioned_move_bench)
 
             source_mask = self._require_mask(
                 masks, "bench_move_source_mask"
@@ -2642,7 +2645,7 @@ class TFTPolicy(nn.Module):
 
             # Target condicionado ao slot selecionado no banco
             logits = self._bench_to_board_logits(
-                conditioned.index_select(0, move_bench_indices),
+                conditioned_move_bench,
                 selected_bench_slots,
                 bench_candidate_features.index_select(0, move_bench_indices),
             )
@@ -2679,8 +2682,11 @@ class TFTPolicy(nn.Module):
         move_board_mask = action_type == 4
         move_board_indices = torch.nonzero(move_board_mask, as_tuple=True)[0]
         if move_board_indices.numel() > 0:
+            # Reuse the differentiable gather for source and target heads.
+            conditioned_move_board = conditioned.index_select(0, move_board_indices)
+
             # Source
-            logits = self.board_source_head(conditioned.index_select(0, move_board_indices))
+            logits = self.board_source_head(conditioned_move_board)
             logits = self._mask_logits(
                 logits,
                 masks["board_source_mask"].index_select(0, move_board_indices)
@@ -2710,7 +2716,7 @@ class TFTPolicy(nn.Module):
             ).float()
 
             target_input = torch.cat(
-                [conditioned.index_select(0, move_board_indices), source_onehot],
+                [conditioned_move_board, source_onehot],
                 dim=-1
             )
             target_logits = self.board_move_target_head(target_input)
