@@ -48,6 +48,8 @@ class _NeuralCanvas(QWidget):
     def set_trace(self, trace):
         if not isinstance(trace, dict) or trace.get("contract_id") != "tft.ppo.neural-activation-trace.v1":
             self._target = []
+            self._current = []
+            self._action_probabilities = []
             self._selected_action = "No live activation trace"
             self.update()
             return
