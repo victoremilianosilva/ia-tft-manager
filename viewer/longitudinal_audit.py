@@ -22,8 +22,11 @@ SUMMARY_FILENAMES = (
     "audit_behavioral_report.json",
 )
 METRIC_FIELDS = (
-    "placement", "survival_round", "board_strength", "ending_gold",
-    "purchases", "pair_count", "reward_total", "evaluator_match_rate",
+    "placement", "survival_round", "board_strength", "ending_gold", "purchases",
+    "pair_count", "reward_total", "evaluator_match_rate", "ending_hp",
+    "economy_gold_mean", "economy_spend_mean", "economy_level_mean",
+    "economy_reroll_mean", "composition_changes", "strategy_entropy",
+    "action_entropy", "context_adaptation_score", "strategy_stability",
 )
 
 
@@ -154,6 +157,15 @@ def _extract_summary(payload: dict, manifest: dict, run_dir: Path, source_path: 
     strategies = [str(item.get("strategy") or "UNKNOWN") for item in valid_decisions]
     contexts = [str(item.get("context") or item.get("strategic_context") or "UNKNOWN")
                 for item in valid_decisions]
+    economy = [item for item in outcomes if any(key in item for key in ("gold", "economy_gold", "spend", "xp", "level", "rerolls"))]
+    def timeline_mean(*keys):
+        values = [_number(next((item.get(key) for key in keys if key in item), None)) for item in economy]
+        values = [value for value in values if value is not None]
+        return mean(values) if values else None
+    composition_values = [str(item.get("composition") or item.get("composition_id") or "") for item in player_outcomes]
+    composition_values = [value for value in composition_values if value]
+    composition_changes = sum(left != right for left, right in zip(composition_values, composition_values[1:]))
+    strategy_dist, action_dist, context_dist = _distribution(strategies), _distribution(actions), _distribution(contexts)
     evaluator = _mapping(payload.get("action_evaluator_decision_metrics"))
     matched = _number(evaluator.get("matched_action_count"))
     ppo_count = _number(evaluator.get("ppo_action_count"))
@@ -184,12 +196,26 @@ def _extract_summary(payload: dict, manifest: dict, run_dir: Path, source_path: 
             "reward_total": explicit_or("reward_total", sum(rewards) if rewards else None),
             "evaluator_match_rate": explicit_or("evaluator_match_rate", evaluator_rate),
             "ending_hp": explicit_or("ending_hp", mean(hp_values) if hp_values else None),
+            "economy_gold_mean": explicit_or("economy_gold_mean", timeline_mean("gold", "economy_gold")),
+            "economy_spend_mean": explicit_or("economy_spend_mean", timeline_mean("spend", "gold_spent")),
+            "economy_level_mean": explicit_or("economy_level_mean", timeline_mean("level", "player_level")),
+            "economy_reroll_mean": explicit_or("economy_reroll_mean", timeline_mean("rerolls", "reroll_count")),
+            "composition_changes": explicit_or("composition_changes", composition_changes if composition_values else None),
+            "strategy_entropy": strategy_dist.get("normalized_entropy"),
+            "action_entropy": action_dist.get("normalized_entropy"),
+            "context_adaptation_score": explicit_or("context_adaptation_score", _context_adaptation(valid_decisions)),
+            "strategy_stability": explicit_or("strategy_stability", _strategy_stability(strategies)),
         },
         "decision_quality": {
             "decision_count": len(valid_decisions),
             "action_distribution": _distribution(actions),
             "strategy_distribution": _distribution(strategies),
-            "context_distribution": _distribution(contexts),
+            "context_distribution": context_dist,
+            "context_action_profiles": _context_profiles(valid_decisions),
+            "context_strategy_profiles": _context_strategy_profiles(valid_decisions),
+            "strategy_stability": _strategy_stability(strategies),
+            "action_stability": _strategy_stability(actions),
+            "composition_distribution": _distribution(composition_values),
             "strategy_transitions": sum(
                 1 for left, right in zip(strategies, strategies[1:]) if left != right
             ),
@@ -234,6 +260,46 @@ def load_sessions(root: str | Path) -> tuple[list[dict], list[dict]]:
     return sessions, diagnostics
 
 
+def _strategy_stability(values: list[str]) -> float | None:
+    if len(values) < 2:
+        return None
+    return round(1.0 - sum(a != b for a, b in zip(values, values[1:])) / (len(values) - 1), 6)
+
+
+def _context_profiles(decisions: list[dict]) -> dict:
+    profiles = defaultdict(Counter)
+    for item in decisions:
+        context = str(item.get("context") or item.get("strategic_context") or "UNKNOWN")
+        action = str(item.get("action_name") or item.get("action") or "UNKNOWN")
+        profiles[context][action] += 1
+    return {context: _distribution_from_counts(counts) for context, counts in sorted(profiles.items())}
+
+
+def _context_strategy_profiles(decisions: list[dict]) -> dict:
+    profiles = defaultdict(Counter)
+    for item in decisions:
+        context = str(item.get("context") or item.get("strategic_context") or "UNKNOWN")
+        strategy = str(item.get("strategy") or "UNKNOWN")
+        profiles[context][strategy] += 1
+    return {context: _distribution_from_counts(counts) for context, counts in sorted(profiles.items())}
+
+
+def _context_adaptation(decisions: list[dict]) -> float | None:
+    profiles = _context_profiles(decisions)
+    usable = [profile for context, profile in profiles.items() if context != "UNKNOWN" and profile.get("count", 0) >= 2]
+    if len(usable) < 2:
+        return None
+    # Mean pairwise total-variation distance between action distributions by context.
+    distances = []
+    for index, left in enumerate(usable):
+        for right in usable[index + 1:]:
+            lc, rc = left["counts"], right["counts"]
+            lt, rt = sum(lc.values()), sum(rc.values())
+            keys = set(lc) | set(rc)
+            distances.append(0.5 * sum(abs(lc.get(k, 0) / lt - rc.get(k, 0) / rt) for k in keys))
+    return round(mean(distances), 6) if distances else None
+
+
 def _aggregate(sessions: list[dict]) -> dict:
     metrics = {}
     for field in (*METRIC_FIELDS, "ending_hp"):
@@ -243,10 +309,19 @@ def _aggregate(sessions: list[dict]) -> dict:
     action_counts, strategy_counts, context_counts = Counter(), Counter(), Counter()
     transitions, decision_count = 0, 0
     evaluator_matches, evaluator_eligible = 0, 0
+    context_action_profiles, context_strategy_profiles = defaultdict(Counter), defaultdict(Counter)
+    checkpoint_metrics, seed_metrics = defaultdict(list), defaultdict(list)
+    stability_values, adaptation_values = [], []
     for decision in decisions:
         action_counts.update(_mapping(decision.get("action_distribution")).get("counts", {}))
         strategy_counts.update(_mapping(decision.get("strategy_distribution")).get("counts", {}))
         context_counts.update(_mapping(decision.get("context_distribution")).get("counts", {}))
+        for context, profile in _mapping(decision.get("context_action_profiles")).items():
+            context_action_profiles[context].update(_mapping(profile).get("counts", {}))
+        for context, profile in _mapping(decision.get("context_strategy_profiles")).items():
+            context_strategy_profiles[context].update(_mapping(profile).get("counts", {}))
+        if decision.get("strategy_stability") is not None: stability_values.append(float(decision["strategy_stability"]))
+        if decision.get("context_adaptation_score") is not None: adaptation_values.append(float(decision["context_adaptation_score"]))
         transitions += int(decision.get("strategy_transitions") or 0)
         decision_count += int(decision.get("decision_count") or 0)
         if decision.get("evaluator_matched") is not None and decision.get("evaluator_eligible") is not None:
@@ -388,6 +463,9 @@ def format_longitudinal_markdown(report: dict) -> str:
             f"- Diversidade de ações (entropia): {_mapping(aggregate.get('action_diversity')).get('entropy_bits')}",
             f"- Taxa de transição estratégica: {_mapping(aggregate.get('strategy_transition_rate')).get('rate')}",
             f"- Concordância PPO × Evaluator: {_mapping(aggregate.get('evaluator_match_rate')).get('rate')}",
+            f"- Estabilidade estratégica média: {aggregate.get('strategy_stability_mean')}",
+            f"- Adaptação contextual (distância TV entre perfis): {aggregate.get('context_adaptation_mean')}",
+            "- Perfis por contexto (ações/estratégias) são exibidos no JSON do relatório para inspeção.",
             "",
             "### Candidatos a regressão / mudança de distribuição",
             "",
@@ -403,6 +481,16 @@ def format_longitudinal_markdown(report: dict) -> str:
                     "Candidato, não conclusão causal."
                 )
         lines.append("")
+    for label, comparisons in (("Comparações por checkpoint", report.get("checkpoint_comparisons", [])),
+                              ("Comparações por seed", report.get("seed_comparisons", []))):
+        if comparisons:
+            lines.extend([f"## {label}", "", "| Identificador | Partidas | Colocação média | Entropia estratégica |", "|---|---:|---:|---:|"])
+            for item in comparisons:
+                aggregate = _mapping(item.get("aggregate"))
+                placement = _mapping(_mapping(aggregate.get("metrics")).get("placement")).get("mean")
+                entropy = _mapping(aggregate.get("strategy_diversity")).get("normalized_entropy")
+                lines.append(f"| {item.get('value')} | {item.get('match_count')} | {placement} | {entropy} |")
+            lines.append("")
     if report.get("excluded_sessions"):
         lines.extend(["## Sessões não comparáveis", ""])
         for item in report["excluded_sessions"]:
