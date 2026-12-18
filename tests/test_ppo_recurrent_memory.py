@@ -349,6 +349,86 @@ def test_recurrent_batches_flat_gather_preserves_all_carriers_and_partial_chunks
         (2, 1), (3, 1), (4, 0),
     }
 
+def test_recurrent_sequence_compile_is_opt_in_and_preserves_eager_default(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    monkeypatch.delenv("TFT_GRU_SEQUENCE_COMPILE", raising=False)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    assert policy.recurrent_sequence_compile_enabled is False
+    assert policy._compiled_recurrent_sequence is None
+
+
+def test_recurrent_sequence_compile_matches_eager_outputs_and_gradients(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE", "1")
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE_MODE", "default")
+    compile_calls = []
+
+    def fake_compile(function, **kwargs):
+        compile_calls.append(kwargs)
+        return function
+
+    monkeypatch.setattr(torch, "compile", fake_compile)
+    torch.manual_seed(47)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    encoded = torch.randn(5, 3, 32, requires_grad=True)
+    initial = torch.randn(3, 32, requires_grad=True)
+    starts = torch.tensor([
+        [False, False, False],
+        [False, True, False],
+        [False, False, False],
+        [True, False, True],
+        [False, False, False],
+    ])
+    actual = policy._run_recurrent_sequence(encoded, initial, starts)
+    actual_weights = torch.randn_like(actual)
+    (actual * actual_weights).sum().backward()
+    assert len(compile_calls) == 1
+    assert compile_calls == [{"mode": "default"}]
+    assert encoded.grad is not None and initial.grad is not None
+
+    eager_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    eager_policy.load_state_dict(policy.state_dict())
+    expected_encoded = encoded.detach().clone().requires_grad_(True)
+    expected_initial = initial.detach().clone().requires_grad_(True)
+    expected = eager_policy._run_recurrent_sequence(
+        expected_encoded, expected_initial, starts
+    )
+    (expected * actual_weights).sum().backward()
+    torch.testing.assert_close(actual, expected, atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(encoded.grad, expected_encoded.grad, atol=1e-6, rtol=1e-5)
+    torch.testing.assert_close(initial.grad, expected_initial.grad, atol=1e-6, rtol=1e-5)
+    for (_, actual_parameter), (_, expected_parameter) in zip(
+        policy.recurrent_cell.named_parameters(),
+        eager_policy.recurrent_cell.named_parameters(),
+    ):
+        torch.testing.assert_close(
+            actual_parameter.grad, expected_parameter.grad, atol=1e-6, rtol=1e-5
+        )
+
+
+def test_recurrent_sequence_compile_failure_falls_back_to_eager(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE", "1")
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+
+    def fail_compile(*args, **kwargs):
+        raise RuntimeError("synthetic compiler failure")
+
+    monkeypatch.setattr(torch, "compile", fail_compile)
+    encoded = torch.randn(3, 2, 32)
+    initial = torch.randn(2, 32)
+    starts = torch.zeros(3, 2, dtype=torch.bool)
+    actual = policy._run_recurrent_sequence(encoded, initial, starts)
+    expected = _manual_gru_sequence(
+        encoded, initial, starts,
+        policy.recurrent_cell.weight_ih, policy.recurrent_cell.weight_hh,
+        policy.recurrent_cell.bias_ih, policy.recurrent_cell.bias_hh,
+    )
+    torch.testing.assert_close(actual, expected)
+    assert policy._recurrent_sequence_compile_failed is True
+    assert policy._compiled_recurrent_sequence is None
+
+
 def test_batched_gru_input_projection_matches_cell_outputs_and_gradients(monkeypatch):
     monkeypatch.setenv("TFT_GRU_COMPILE", "0")
     torch.manual_seed(41)
