@@ -186,7 +186,10 @@ def main():
         f"threads={torch.get_num_threads()} warmup={args.warmup} "
         f"iterations={args.iterations}"
     )
-    for options, densities in ((32, (0.25, 0.50, 0.75, 1.0)), (10, (0.40, 0.70, 1.0))):
+    for options, densities in (
+        (32, (0.25, 0.50, 0.75, 0.80, 0.90, 0.95, 0.98, 1.0)),
+        (10, (0.40, 0.70, 0.90, 1.0)),
+    ):
         for index, density in enumerate(densities):
             _benchmark_case(
                 batch=32, options=options, density=density, args=args,
