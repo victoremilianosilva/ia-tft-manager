@@ -8,8 +8,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+# Ensure project-root modules (for example trainer.py) are importable when
+# this entrypoint is launched as `python scripts/train_main.py` on Windows.
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 CHECKPOINT_PATH = PROJECT_ROOT / "native_ppo_checkpoint.pt"
 RUNS_ROOT = PROJECT_ROOT / "training_runs"
 
