@@ -993,10 +993,12 @@ class TFTPolicy(nn.Module):
 
     def _critic_value(self, features, masks):
         """Estimate value from state features plus the independent exact-mask side input."""
+        # Native mask validation guarantees bool tensors on the observation
+        # device. Concatenate in bool and cast once, preserving contract order.
         mask_features = torch.cat([
-            masks[name].reshape(masks[name].shape[0], -1).to(dtype=features.dtype)
+            masks[name].reshape(masks[name].shape[0], -1)
             for name in MASK_SHAPES
-        ], dim=-1)
+        ], dim=-1).to(dtype=features.dtype)
         if mask_features.shape[-1] != CRITIC_MASK_FEATURE_DIM:
             raise ValueError(
                 f"Critic mask feature size mismatch: {mask_features.shape[-1]} != "
@@ -1426,6 +1428,10 @@ class TFTPolicy(nn.Module):
             raise ValueError("Target-level candidates require float32 semantic numeric [batch, features].")
         current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
         level_values = torch.arange(1, 11, dtype=torch.long, device=numeric.device)
+        level_values_float = torch.arange(
+            1, 11, dtype=numeric.dtype, device=numeric.device
+        )
+        current_levels_float = current_levels.to(dtype=numeric.dtype)
         candidate_mask = level_values.unsqueeze(0) >= current_levels.unsqueeze(-1)
         candidate_mask &= (
             (current_levels >= 1) & (current_levels <= 10)
@@ -1433,10 +1439,10 @@ class TFTPolicy(nn.Module):
 
         batch_size = numeric.shape[0]
         candidates = numeric.new_zeros((batch_size, 10, 16))
-        candidates[:, :, 0] = level_values.to(numeric.dtype).unsqueeze(0) / 10.0
+        candidates[:, :, 0] = level_values_float.unsqueeze(0) / 10.0
         candidates[:, :, 1] = (
-            level_values.unsqueeze(0) - current_levels.unsqueeze(-1)
-        ).to(numeric.dtype) / 10.0
+            level_values_float.unsqueeze(0) - current_levels_float.unsqueeze(-1)
+        ) / 10.0
         # Native planner target level is evidence, not a PPO label. Keep it as
         # one candidate feature so PPO can retain or override it contextually.
         candidates[:, :, 2] = (numeric[:, 71] * numeric[:, 70]).unsqueeze(-1)
