@@ -47,20 +47,23 @@ if (-not (Test-Path $vcvars64)) {
 }
 
 # Carrega o ambiente MSVC e ativa a venv sem exigir Developer Command Prompt.
+# A exportação para arquivo evita perder variáveis quando o PowerShell captura
+# a saída de "set" de um processo cmd.exe.
 $tempBootstrap = Join-Path $env:TEMP ("tft_build_env_{0}.cmd" -f [guid]::NewGuid().ToString("N"))
+$tempEnvironmentFile = Join-Path $env:TEMP ("tft_build_vars_{0}.txt" -f [guid]::NewGuid().ToString("N"))
 $bootstrapContent = @"
 @echo off
 call "$vcvars64" >nul
 if errorlevel 1 exit /b %errorlevel%
 call "$activateBat"
 if errorlevel 1 exit /b %errorlevel%
-set
+chcp 65001 >nul
+set > "$tempEnvironmentFile"
 "@
 
 try {
     Set-Content -LiteralPath $tempBootstrap -Value $bootstrapContent -Encoding ASCII
-    $quotedBootstrap = '"' + $tempBootstrap + '"'
-    $environmentLines = & $env:ComSpec /d /c $quotedBootstrap 2>&1
+    & $env:ComSpec /d /c ('"' + $tempBootstrap + '"')
     $environmentExitCode = $LASTEXITCODE
 }
 finally {
@@ -69,8 +72,17 @@ finally {
     }
 }
 
-if ($environmentExitCode -ne 0) {
+if ($environmentExitCode -ne 0 -or -not (Test-Path $tempEnvironmentFile)) {
     Stop-Build "Falha ao inicializar o ambiente MSVC/venv (código $environmentExitCode)."
+}
+
+try {
+    $environmentLines = Get-Content -LiteralPath $tempEnvironmentFile -Encoding UTF8
+}
+finally {
+    if (Test-Path $tempEnvironmentFile) {
+        Remove-Item -LiteralPath $tempEnvironmentFile -Force
+    }
 }
 
 foreach ($line in $environmentLines) {
