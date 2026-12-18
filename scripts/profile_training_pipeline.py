@@ -403,6 +403,27 @@ class NativeCallProxy:
         setattr(self._target, name, value)
 
 
+def recurrent_sequence_compile_report(policy):
+    """Report requested and actually selected recurrent sequence replay path."""
+    requested = bool(getattr(policy, "recurrent_sequence_compile_enabled", False))
+    failed = bool(getattr(policy, "_recurrent_sequence_compile_failed", False))
+    compiled_callable = getattr(policy, "_compiled_recurrent_sequence", None) is not None
+    if not requested:
+        effective_path = "eager_disabled"
+    elif failed:
+        effective_path = "eager_fallback"
+    elif compiled_callable:
+        effective_path = "compiled"
+    else:
+        effective_path = "requested_not_exercised"
+    return {
+        "requested": requested,
+        "compile_failed": failed,
+        "compiled_callable_initialized": compiled_callable,
+        "effective_path": effective_path,
+    }
+
+
 def git_revision():
     configured = os.environ.get("TFT_PROFILE_REVISION")
     if configured:
@@ -913,6 +934,12 @@ def main():
                         choices=("default", "reduce-overhead", "max-autotune",
                                  "max-autotune-no-cudagraphs"),
                         default="default")
+    parser.add_argument("--sequence-compile", action="store_true",
+                        help="Opt in to torch.compile for recurrent sequence replay.")
+    parser.add_argument("--sequence-compile-mode",
+                        choices=("default", "reduce-overhead", "max-autotune",
+                                 "max-autotune-no-cudagraphs"),
+                        default="default")
     parser.add_argument("--torch-profiler", action="store_true",
                         help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
     parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
@@ -926,6 +953,8 @@ def main():
     # Set before policy import/construction and before profiler instrumentation.
     os.environ["TFT_GRU_COMPILE"] = "0" if args.no_compile_gru else "1"
     os.environ["TFT_GRU_COMPILE_MODE"] = args.gru_compile_mode
+    os.environ["TFT_GRU_SEQUENCE_COMPILE"] = "1" if args.sequence_compile else "0"
+    os.environ["TFT_GRU_SEQUENCE_COMPILE_MODE"] = args.sequence_compile_mode
 
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
         parser.error("--seed and repeat-derived seeds must fit uint32")
@@ -1001,6 +1030,8 @@ def main():
                 "TFT_PPO_DEVICE": args.device,
                 "TFT_GRU_COMPILE": "0" if args.no_compile_gru else "1",
                 "TFT_GRU_COMPILE_MODE": args.gru_compile_mode,
+                "TFT_GRU_SEQUENCE_COMPILE": "1" if args.sequence_compile else "0",
+                "TFT_GRU_SEQUENCE_COMPILE_MODE": args.sequence_compile_mode,
                 "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
                 "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
@@ -1292,6 +1323,7 @@ def main():
                     "inclusive policy.evaluate_actions and ppo.update timings."
                 )
 
+            sequence_compile_profile = recurrent_sequence_compile_report(trainer.policy)
             reports.append({
                 "repeat": repeat_index,
                 "seed": run_seed,
@@ -1375,6 +1407,7 @@ def main():
                 "device": str(trainer.device),
                 "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
                 "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
+                "recurrent_sequence_compile": sequence_compile_profile,
                 "timings": profiler.report(),
                 "composition_candidate_mask_profile": (
                     profiler.composition_candidate_mask_report()
@@ -1462,6 +1495,8 @@ def main():
             "device": args.device,
             "gru_compile_enabled": not bool(args.no_compile_gru),
             "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
+            "recurrent_sequence_compile_enabled": bool(args.sequence_compile),
+            "recurrent_sequence_compile_mode": args.sequence_compile_mode if args.sequence_compile else None,
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
@@ -1491,7 +1526,9 @@ def main():
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
             "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
-            "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
+            "GRUCell compilation is controlled independently by --no-compile-gru/TFT_GRU_COMPILE; recurrent sequence replay compilation is opt-in via --sequence-compile/TFT_GRU_SEQUENCE_COMPILE and each run records requested, initialized, failed and effective path state",
+            "sequence-compile reports compiled only when the compiled callable was initialized and no fallback was recorded; requested_not_exercised means the replay path was not reached during the measured training run",
+            "torch.compile includes lazy compilation cost on first invocation; compare cold-start cost separately from warmed steady-state updates",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
