@@ -1,6 +1,8 @@
 from types import SimpleNamespace
 
-from scripts.profile_training_pipeline import summarize_profiler_stacks
+import torch
+
+from scripts.profile_training_pipeline import Profiler, summarize_profiler_stacks
 
 
 def test_summarize_profiler_stacks_uses_grouped_operator_events():
@@ -126,3 +128,47 @@ def test_copy_operator_stacks_are_not_lost_behind_global_top_n():
             "stack": ["policy.py:1415", "policy.py:2361"],
         }
     ]
+
+
+def test_composition_candidate_flow_report_tracks_each_pipeline_stage():
+    profiler = Profiler()
+    profiler.composition_candidate_input_samples = [
+        (8, 2, 2, 5, (2, 3), torch.tensor(3)),
+        (8, 1, 1, 1, (1,), torch.tensor(1)),
+    ]
+    profiler.strategy_decision_row_samples = [4, 2]
+    profiler.composition_sampler_samples = [
+        (3, torch.tensor(5), 96, 32),
+    ]
+
+    report = profiler.composition_candidate_flow_report()
+
+    assert report == {
+        "projection_batches": 2,
+        "player_rows": 16,
+        "sidecar_sets_present": 3,
+        "sidecar_sets_valid": 3,
+        "candidate_options_total": 6,
+        "candidate_option_count_distribution": {
+            "options_1": 1,
+            "options_2": 1,
+            "options_3": 1,
+        },
+        "semantic_mask_rows_with_candidates": 4,
+        "strategy_decision_batches": 2,
+        "strategy_decision_rows": 6,
+        "composition_decision_batches": 1,
+        "composition_decision_rows": 3,
+        "composition_sampler_candidate_slots": 96,
+        "composition_sampler_legal_candidates": 5,
+    }
+
+
+def test_composition_candidate_flow_report_handles_no_observed_candidates():
+    report = Profiler().composition_candidate_flow_report()
+
+    assert report["projection_batches"] == 0
+    assert report["sidecar_sets_present"] == 0
+    assert report["semantic_mask_rows_with_candidates"] == 0
+    assert report["strategy_decision_rows"] == 0
+    assert report["composition_decision_rows"] == 0
