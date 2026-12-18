@@ -2640,7 +2640,7 @@ class TFTPolicy(nn.Module):
 
         # Type
         type_logits = self.type_head(action_hidden)
-        type_logits = self._add_shop_opportunity_to_buy_logit(
+        type_logits, shop_opportunity_logits = self._add_shop_opportunity_to_buy_logit(
             type_logits, action_hidden, shop_candidate_features, masks
         )
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
