@@ -47,6 +47,9 @@ class Profiler:
         self.functional_rows = 0
         self.native_hash_rows = []
         self.rollout_buffer = None
+        # Detached scalar counts are transferred to CPU only when the run report
+        # is finalized, avoiding a per-decision CUDA synchronization.
+        self.composition_candidate_mask_samples = []
         self.started = time.perf_counter()
 
     def digest_text(self, name, value):
@@ -142,6 +145,70 @@ class Profiler:
     def report(self):
         return {name: self.summarize(values)
                 for name, values in sorted(self.samples.items())}
+
+    def composition_candidate_mask_report(self):
+        samples = self.composition_candidate_mask_samples
+        if not samples:
+            return {
+                "calls": 0,
+                "candidate_count": 0,
+                "legal_candidate_count": 0,
+                "weighted_legal_density_pct": None,
+                "mean_call_density_pct": None,
+                "median_call_density_pct": None,
+                "p95_call_density_pct": None,
+                "compact_path_calls": 0,
+                "dense_path_calls": 0,
+                "density_buckets": {},
+            }
+
+        import torch
+
+        legal_counts = torch.stack([sample[0] for sample in samples]).cpu().tolist()
+        totals = [sample[1] for sample in samples]
+        densities = [
+            100.0 * legal / total for legal, total in zip(legal_counts, totals)
+        ]
+        ordered = sorted(densities)
+
+        def percentile(values, q):
+            return values[min(len(values) - 1, round((len(values) - 1) * q))]
+
+        buckets = {
+            "lt_50_pct": 0,
+            "50_to_75_pct": 0,
+            "75_to_90_pct": 0,
+            "90_to_95_pct": 0,
+            "gte_95_pct": 0,
+        }
+        for density in densities:
+            if density < 50.0:
+                buckets["lt_50_pct"] += 1
+            elif density < 75.0:
+                buckets["50_to_75_pct"] += 1
+            elif density < 90.0:
+                buckets["75_to_90_pct"] += 1
+            elif density < 95.0:
+                buckets["90_to_95_pct"] += 1
+            else:
+                buckets["gte_95_pct"] += 1
+
+        total_candidates = sum(totals)
+        total_legal = sum(legal_counts)
+        return {
+            "calls": len(samples),
+            "candidate_count": int(total_candidates),
+            "legal_candidate_count": int(total_legal),
+            "weighted_legal_density_pct": round(
+                100.0 * total_legal / total_candidates, 3
+            ) if total_candidates else None,
+            "mean_call_density_pct": round(statistics.fmean(densities), 3),
+            "median_call_density_pct": round(statistics.median(densities), 3),
+            "p95_call_density_pct": round(percentile(ordered, 0.95), 3),
+            "compact_path_calls": sum(density < 95.0 for density in densities),
+            "dense_path_calls": sum(density >= 95.0 for density in densities),
+            "density_buckets": buckets,
+        }
 
     def recurrent_report(self):
         forward = self.summarize(
@@ -493,6 +560,29 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
             "policy.get_action_with_diagnostics")
     wrap_if(TFTPolicy, "get_value", "policy.get_value")
     wrap_if(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+
+    original_composition_candidate_logits = TFTPolicy._composition_candidate_logits
+
+    def profiled_composition_candidate_logits(self, *args, **kwargs):
+        candidate_mask = kwargs.get("candidate_mask")
+        if candidate_mask is None and len(args) >= 4:
+            candidate_mask = args[3]
+        if (
+            isinstance(candidate_mask, torch.Tensor)
+            and candidate_mask.dtype == torch.bool
+        ):
+            profiler.composition_candidate_mask_samples.append(
+                (candidate_mask.detach().sum(), int(candidate_mask.numel()))
+            )
+        return profiler.measure(
+            "policy.composition_candidate_logits",
+            original_composition_candidate_logits,
+            self,
+            *args,
+            **kwargs,
+        )
+
+    TFTPolicy._composition_candidate_logits = profiled_composition_candidate_logits
     wrap_if(trainer_module.Trainer, "_actions_to_native_batch",
             "actions.prepare_native_batch")
 
@@ -1140,6 +1230,9 @@ def main():
                 "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
                 "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
                 "timings": profiler.report(),
+                "composition_candidate_mask_profile": (
+                    profiler.composition_candidate_mask_report()
+                ),
                 "torch_profiler": torch_profile_summary,
                 "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
