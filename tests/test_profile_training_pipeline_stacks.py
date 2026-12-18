@@ -94,3 +94,35 @@ def test_summarize_profiler_stacks_can_retain_all_selected_operator_groups():
     assert len(rows) == 12
     assert rows[0]["operator"] == "aten::op_0"
     assert rows[-1]["operator"] == "aten::op_11"
+
+
+
+def test_copy_operator_stacks_are_not_lost_behind_global_top_n():
+    events = [
+        SimpleNamespace(
+            key=f"aten::op_{index}",
+            count=1,
+            stack=[f"other.py:{index}"],
+            self_cpu_time_total=float(100 - index),
+        )
+        for index in range(60)
+    ]
+    events.append(
+        SimpleNamespace(
+            key="aten::copy_",
+            count=400,
+            stack=["policy.py:1415", "policy.py:2361"],
+            self_cpu_time_total=1.8,
+        )
+    )
+
+    rows = summarize_profiler_stacks(events, {"aten::copy_"}, limit=50)
+
+    assert rows == [
+        {
+            "operator": "aten::copy_",
+            "calls": 400,
+            "self_cpu_time_us": 1.8,
+            "stack": ["policy.py:1415", "policy.py:2361"],
+        }
+    ]
