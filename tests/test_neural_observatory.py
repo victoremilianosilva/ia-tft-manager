@@ -56,3 +56,25 @@ def test_neural_observatory_marks_missing_trace_instead_of_fabricating_values():
     assert widget.canvas._target == []
     widget.close()
     app.processEvents()
+
+
+def test_neural_observatory_distinguishes_sampled_and_stale_traces():
+    app = QApplication.instance() or QApplication([])
+    widget = NeuralObservatoryWidget()
+    widget.set_decision(0, {"neural_trace_status": "sampled_out"})
+    assert "omitida pela amostragem" in widget.status.text()
+
+    trace = {
+        "contract_id": "tft.ppo.neural-activation-trace.v1",
+        "source": "native_ppo_forward_pass",
+        "captured_at_unix": 1.0,
+        "layers": [
+            {"name": name, "values": [0.1, -0.2, 0.3] * 8}
+            for name in ("board_cnn", "semantic_encoder", "fusion", "encoded", "recurrent_gru")
+        ],
+    }
+    widget.set_decision(0, {"player_decision_sequence": 43, "neural_trace": trace})
+    widget._refresh_trace_freshness()
+    assert "trace desatualizado" in widget.status.text()
+    widget.close()
+    app.processEvents()
