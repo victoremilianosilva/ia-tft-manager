@@ -164,50 +164,75 @@ class Profiler:
 
         import torch
 
-        legal_counts = torch.stack([sample[0] for sample in samples]).cpu().tolist()
-        totals = [sample[1] for sample in samples]
-        densities = [
-            100.0 * legal / total for legal, total in zip(legal_counts, totals)
-        ]
-        ordered = sorted(densities)
+        def summarize(group):
+            if not group:
+                return {
+                    "calls": 0,
+                    "candidate_count": 0,
+                    "legal_candidate_count": 0,
+                    "weighted_legal_density_pct": None,
+                    "mean_call_density_pct": None,
+                    "median_call_density_pct": None,
+                    "p95_call_density_pct": None,
+                    "compact_path_calls": 0,
+                    "dense_path_calls": 0,
+                    "density_buckets": {},
+                }
+            legal_counts = torch.stack([sample[0] for sample in group]).cpu().tolist()
+            totals = [sample[1] for sample in group]
+            densities = [
+                100.0 * legal / total for legal, total in zip(legal_counts, totals)
+            ]
+            ordered = sorted(densities)
 
-        def percentile(values, q):
-            return values[min(len(values) - 1, round((len(values) - 1) * q))]
+            def percentile(values, q):
+                return values[min(len(values) - 1, round((len(values) - 1) * q))]
 
-        buckets = {
-            "lt_50_pct": 0,
-            "50_to_75_pct": 0,
-            "75_to_90_pct": 0,
-            "90_to_95_pct": 0,
-            "gte_95_pct": 0,
-        }
-        for density in densities:
-            if density < 50.0:
-                buckets["lt_50_pct"] += 1
-            elif density < 75.0:
-                buckets["50_to_75_pct"] += 1
-            elif density < 90.0:
-                buckets["75_to_90_pct"] += 1
-            elif density < 95.0:
-                buckets["90_to_95_pct"] += 1
-            else:
-                buckets["gte_95_pct"] += 1
+            buckets = {
+                "lt_50_pct": 0,
+                "50_to_75_pct": 0,
+                "75_to_90_pct": 0,
+                "90_to_95_pct": 0,
+                "gte_95_pct": 0,
+            }
+            for density in densities:
+                if density < 50.0:
+                    buckets["lt_50_pct"] += 1
+                elif density < 75.0:
+                    buckets["50_to_75_pct"] += 1
+                elif density < 90.0:
+                    buckets["75_to_90_pct"] += 1
+                elif density < 95.0:
+                    buckets["90_to_95_pct"] += 1
+                else:
+                    buckets["gte_95_pct"] += 1
 
-        total_candidates = sum(totals)
-        total_legal = sum(legal_counts)
+            total_candidates = sum(totals)
+            total_legal = sum(legal_counts)
+            return {
+                "calls": len(group),
+                "candidate_count": int(total_candidates),
+                "legal_candidate_count": int(total_legal),
+                "weighted_legal_density_pct": round(
+                    100.0 * total_legal / total_candidates, 3
+                ) if total_candidates else None,
+                "mean_call_density_pct": round(statistics.fmean(densities), 3),
+                "median_call_density_pct": round(statistics.median(densities), 3),
+                "p95_call_density_pct": round(percentile(ordered, 0.95), 3),
+                "compact_path_calls": sum(density < 95.0 for density in densities),
+                "dense_path_calls": sum(density >= 95.0 for density in densities),
+                "density_buckets": buckets,
+            }
+
+        grouped = {}
+        for option_count in sorted({sample[2] for sample in samples}):
+            label = f"options_{option_count}"
+            grouped[label] = summarize([
+                sample for sample in samples if sample[2] == option_count
+            ])
         return {
-            "calls": len(samples),
-            "candidate_count": int(total_candidates),
-            "legal_candidate_count": int(total_legal),
-            "weighted_legal_density_pct": round(
-                100.0 * total_legal / total_candidates, 3
-            ) if total_candidates else None,
-            "mean_call_density_pct": round(statistics.fmean(densities), 3),
-            "median_call_density_pct": round(statistics.median(densities), 3),
-            "p95_call_density_pct": round(percentile(ordered, 0.95), 3),
-            "compact_path_calls": sum(density < 95.0 for density in densities),
-            "dense_path_calls": sum(density >= 95.0 for density in densities),
-            "density_buckets": buckets,
+            "overall": summarize(samples),
+            "by_option_count": grouped,
         }
 
     def recurrent_report(self):
@@ -572,7 +597,11 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
             and candidate_mask.dtype == torch.bool
         ):
             profiler.composition_candidate_mask_samples.append(
-                (candidate_mask.detach().sum(), int(candidate_mask.numel()))
+                (
+                    candidate_mask.detach().sum(),
+                    int(candidate_mask.numel()),
+                    int(candidate_mask.shape[-1]),
+                )
             )
         return profiler.measure(
             "policy.composition_candidate_logits",
