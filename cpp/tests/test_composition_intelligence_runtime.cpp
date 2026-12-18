@@ -132,8 +132,28 @@ void shadow_runtime_uses_native_core_and_item_evidence_without_legacy_strategy()
         }) != prioritized_core->reasons.end());
 }
 
+void begin_cycle_retains_only_the_current_native_composition_candidate_set() {
+    CompositionIntelligencePlayerRuntime runtime;
+    nlohmann::json candidate_set = {
+        {"schema_version", 1},
+        {"match_id", 901},
+        {"player_id", 3},
+        {"round", 12},
+        {"source_sequence", 44},
+        {"valid", true},
+        {"has_options", true},
+        {"options", nlohmann::json::array({{{"composition_identity", "native:trait-a"}}})}
+    };
+
+    runtime.begin_cycle(901, 3, 12, true, false, candidate_set);
+    assert(runtime.composition_candidate_set == candidate_set);
+    assert(!runtime.composition_candidate_set_json_for(901, 3, 12, 44).empty());
+    assert(runtime.composition_candidate_set_json_for(901, 3, 12, 43).empty());
+}
+
 int main() {
     shadow_runtime_uses_native_core_and_item_evidence_without_legacy_strategy();
+    begin_cycle_retains_only_the_current_native_composition_candidate_set();
 
     CompositionIntelligencePlayerRuntime player_a;
     CompositionIntelligencePlayerRuntime player_b;
