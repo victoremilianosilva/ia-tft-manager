@@ -86,6 +86,26 @@ def test_diagnostics_do_not_consume_extra_rng_in_stochastic_mode():
         assert torch.equal(expected, actual)
 
 
+def test_neural_activation_trace_uses_same_encode_forward_and_is_bounded():
+    policy, obs, _masks, semantic_state = _fixture()
+    entities = policy._semantic_entity_features(semantic_state, obs)
+    with torch.inference_mode():
+        normal = policy.encode(obs, semantic_state=semantic_state, semantic_entities=entities)
+        diagnostic, trace = policy.encode(
+            obs, semantic_state=semantic_state, semantic_entities=entities,
+            return_diagnostics=True,
+        )
+    assert torch.equal(normal, diagnostic)
+    assert trace["contract_id"] == "tft.ppo.neural-activation-trace.v1"
+    assert trace["source"] == "native_ppo_forward_pass"
+    assert [layer["name"] for layer in trace["layers"]] == [
+        "board_cnn", "semantic_encoder", "fusion", "encoded"
+    ]
+    for layer in trace["layers"]:
+        assert len(layer["values"]) == 24
+        assert all(-1.0 <= value <= 1.0 for value in layer["values"])
+
+
 def test_viewer_requires_current_critic_mask_checkpoint_identity():
     import pytest
     from action_contract import build_critic_mask_input_checkpoint_contract
