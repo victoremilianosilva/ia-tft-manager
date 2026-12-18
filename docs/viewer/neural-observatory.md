@@ -23,6 +23,8 @@ Each activation vector is adaptively pooled to at most 24 signed values and pass
 - Telemetry does not mutate model parameters, consume RNG, change masks, alter probabilities, override PPO actions, or feed Evaluator output back into PPO.
 - The activation trace contract is `tft.ppo.neural-activation-trace.v1`.
 - The payload is bounded and intended for live diagnostics, not a replacement for full model introspection or a scientific explanation of individual neuron semantics.
+- The Viewer exposes a sampling interval (`1/N` decisions); use larger N values to reduce diagnostic CPU and serialization overhead. The default is every decision.
+- Every trace carries a capture timestamp. The widget marks a trace as stale after five seconds without a newer sampled decision, and distinguishes a decision skipped by sampling from a missing trace.
 
 ## Interpretation
 
