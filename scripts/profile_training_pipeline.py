@@ -867,14 +867,18 @@ def summarize_profiler_stacks(events, operator_names, limit=10, max_frames=12):
         stack = getattr(event, "stack", None) or ()
         if not stack:
             continue
-        # This report attributes PPO work to its policy/trainer call sites.
-        # Ignore unrelated framework or auxiliary stacks even when they emit
-        # one of the selected operators.
-        if not any(
-            "policy.py" in str(frame).replace("\\", "/").lower()
-            or "trainer.py" in str(frame).replace("\\", "/").lower()
-            for frame in stack
-        ):
+        # Exclude stacks that identify a concrete Python source file outside
+        # the PPO policy/trainer, but keep opaque/deep frames when the profiler
+        # backend does not expose source-file context.
+        normalized_stack = [
+            str(frame).replace("\\", "/").lower() for frame in stack
+        ]
+        has_source_context = any(".py" in frame for frame in normalized_stack)
+        has_ppo_context = any(
+            "policy.py" in frame or "trainer.py" in frame
+            for frame in normalized_stack
+        )
+        if has_source_context and not has_ppo_context:
             continue
         rows.append({
             "operator": name,
