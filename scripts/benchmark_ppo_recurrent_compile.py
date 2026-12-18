@@ -323,8 +323,8 @@ def parse_positive_list(value: str, name: str) -> list[int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--sequence-lengths", default="8,16")
-    parser.add_argument("--batch-sizes", default="8,16")
+    parser.add_argument("--sequence-lengths", default="16")
+    parser.add_argument("--batch-sizes", default="32")
     parser.add_argument("--hidden-size", type=int, default=512)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--repetitions", type=int, default=20)
