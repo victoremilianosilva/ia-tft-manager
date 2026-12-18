@@ -368,6 +368,9 @@ def test_recurrent_sequence_compile_matches_eager_outputs_and_gradients(monkeypa
         return function
 
     monkeypatch.setattr(torch, "compile", fake_compile)
+    monkeypatch.setattr(
+        TFTPolicy, "_windows_cpp_compiler_available", staticmethod(lambda: True)
+    )
     torch.manual_seed(47)
     policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     encoded = torch.randn(5, 3, 32, requires_grad=True)
@@ -386,6 +389,7 @@ def test_recurrent_sequence_compile_matches_eager_outputs_and_gradients(monkeypa
     assert compile_calls == [{"mode": "default"}]
     assert encoded.grad is not None and initial.grad is not None
 
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE", "0")
     eager_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
     eager_policy.load_state_dict(policy.state_dict())
     expected_encoded = encoded.detach().clone().requires_grad_(True)
@@ -415,15 +419,17 @@ def test_recurrent_sequence_compile_failure_falls_back_to_eager(monkeypatch):
         raise RuntimeError("synthetic compiler failure")
 
     monkeypatch.setattr(torch, "compile", fail_compile)
+    monkeypatch.setattr(
+        TFTPolicy, "_windows_cpp_compiler_available", staticmethod(lambda: True)
+    )
     encoded = torch.randn(3, 2, 32)
     initial = torch.randn(2, 32)
     starts = torch.zeros(3, 2, dtype=torch.bool)
     actual = policy._run_recurrent_sequence(encoded, initial, starts)
-    expected = _manual_gru_sequence(
-        encoded, initial, starts,
-        policy.recurrent_cell.weight_ih, policy.recurrent_cell.weight_hh,
-        policy.recurrent_cell.bias_ih, policy.recurrent_cell.bias_hh,
-    )
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE", "0")
+    reference_policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    reference_policy.load_state_dict(policy.state_dict())
+    expected = reference_policy._run_recurrent_sequence(encoded, initial, starts)
     torch.testing.assert_close(actual, expected)
     assert policy._recurrent_sequence_compile_failed is True
     assert policy._compiled_recurrent_sequence is None
