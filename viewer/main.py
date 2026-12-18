@@ -27,6 +27,7 @@ from viewer.board_geometry import frontline_rows_from_state, slot_to_coordinates
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
 from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
+from viewer.neural_observatory import NeuralObservatoryWidget
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
@@ -737,6 +738,9 @@ class ViewerWindow(QMainWindow):
         self.deterministic.setChecked(True)
         self.record = QCheckBox("Salvar logs JSON por jogador")
         self.record.setChecked(True)
+        self.neural_trace_checkbox = QCheckBox("Capturar ativações reais do PPO (Neural Observatory)")
+        self.neural_trace_checkbox.setChecked(False)
+        self.neural_trace_checkbox.toggled.connect(self._set_neural_observatory_enabled)
         self.output_dir = QLineEdit(str(ROOT / "viewer" / "sessions"))
         self.output_dir.setMinimumWidth(0)
         output_browse = QPushButton("Pasta…")
@@ -755,6 +759,7 @@ class ViewerWindow(QMainWindow):
         form.addWidget(QLabel("Pasta de gravação"), 2, 0)
         form.addWidget(self.output_dir, 2, 1, 1, 4)
         form.addWidget(output_browse, 2, 5)
+        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 6)
         for column in (1, 2, 3, 4):
             form.setColumnStretch(column, 1 if column < 4 else 0)
         layout.addWidget(config)
@@ -935,6 +940,8 @@ class ViewerWindow(QMainWindow):
         self.tabs.addTab(self.composition_diagnostics, "Composition Intelligence")
         self.decision_context_panel = DecisionContextPanel(self)
         self.tabs.addTab(self.decision_context_panel, "Contexto exato da IA")
+        self.neural_observatory = NeuralObservatoryWidget(self)
+        self.tabs.addTab(self.neural_observatory, "Neural Observatory")
         self.tabs.currentChanged.connect(self._on_main_tab_changed)
         # Player details are now opened in a modal from the player card.
         # Keep the legacy widgets alive for snapshot updates, but remove the fixed bottom panel.
@@ -1082,6 +1089,19 @@ class ViewerWindow(QMainWindow):
         self._audit_window.show()
         self._audit_window.raise_()
         self._audit_window.activateWindow()
+
+    def _set_neural_observatory_enabled(self, enabled: bool):
+        self.session.neural_observatory_enabled = bool(enabled)
+        if not enabled:
+            for decision in self.session.last_policy:
+                if isinstance(decision, dict):
+                    decision.pop("neural_trace", None)
+            if hasattr(self, "neural_observatory"):
+                self.neural_observatory.set_decision(self.selected_player, None)
+        self._log(
+            "Captura de ativações PPO habilitada no Viewer."
+            if enabled else "Captura de ativações PPO desabilitada."
+        )
 
     def _choose_checkpoint(self):
         path, _ = QFileDialog.getOpenFileName(self, "Selecionar checkpoint PPO", str(ROOT), "Checkpoints (*.pth *.pt *.ckpt);;Todos os arquivos (*)")
@@ -1573,6 +1593,13 @@ class ViewerWindow(QMainWindow):
         self._render_selected_player()
         self._render_combat()
         self._refresh_log_view()
+        policy_rows = getattr(self.session, "last_policy", [])
+        selected_decision = (
+            policy_rows[self.selected_player]
+            if self.selected_player < len(policy_rows) and isinstance(policy_rows[self.selected_player], dict)
+            else None
+        )
+        self.neural_observatory.set_decision(self.selected_player, selected_decision)
         if self.tabs.currentWidget() is self.decision_context_panel:
             self.decision_context_panel.refresh(self.session, self.selected_player)
 
