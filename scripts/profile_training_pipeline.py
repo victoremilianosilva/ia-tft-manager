@@ -957,6 +957,15 @@ def main():
                         # aten::copy_ even when PyTorch had captured their stacks.
                         limit=max(10, args.torch_profiler_top_ops),
                     ) if args.torch_profiler_with_stack else []
+                    # Keep copy attribution independent from the global top-N
+                    # ranking. High-frequency copy_ events can be omitted from the
+                    # global stack list even when their aggregate operator row is
+                    # prominent (as happened in the eager PPO profile).
+                    copy_operator_stacks = summarize_profiler_stacks(
+                        grouped_stack_events,
+                        {"aten::copy_"},
+                        limit=50,
+                    ) if args.torch_profiler_with_stack else []
                     stack_events_with_stack = sum(
                         1 for event in grouped_stack_events
                         if getattr(event, "stack", None)
@@ -969,6 +978,7 @@ def main():
                         "active_updates": active_updates,
                         "top_operators": operator_rows,
                         "top_operator_stacks": top_operator_stacks,
+                        "copy_operator_stacks": copy_operator_stacks,
                         "with_stack": bool(args.torch_profiler_with_stack),
                         "stack_capture_mode": stack_capture_mode,
                         "stack_grouped_event_count": len(grouped_stack_events),
