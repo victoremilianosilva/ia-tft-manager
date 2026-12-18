@@ -1586,13 +1586,52 @@ class TFTPolicy(nn.Module):
             or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
         ):
             raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
-        candidates, candidate_mask = self._target_level_candidate_features(semantic_state)
-        indices = active_target_levels.clamp(min=1, max=10) - 1
-        selected = candidates.gather(
-            1, indices.view(-1, 1, 1).expand(-1, 1, 16)
-        ).squeeze(1)
-        known_target = (active_target_levels >= 1) & candidate_mask.any(dim=-1)
-        return selected * known_target.to(selected.dtype).unsqueeze(-1)
+        # Compute only the selected level's features. Building the full [B, 10, 16]
+        # candidate tensor and gathering one row duplicated scalar features and XP
+        # projection work in both inference and recurrent PPO replay.
+        current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
+        selected_levels = active_target_levels.clamp(min=1, max=10)
+        selected_level_float = selected_levels.to(dtype=numeric.dtype)
+        current_levels_float = current_levels.to(dtype=numeric.dtype)
+
+        selected = numeric.new_zeros((numeric.shape[0], 16))
+        selected[:, 0] = selected_level_float / 10.0
+        selected[:, 1] = (selected_level_float - current_levels_float) / 10.0
+        selected[:, 2] = numeric[:, 71] * numeric[:, 70]
+        selected[:, 3] = numeric[:, 5]
+        selected[:, 4] = numeric[:, 0]
+        selected[:, 5] = numeric[:, 7]
+        selected[:, 6] = numeric[:, 8]
+        selected[:, 7] = numeric[:, 9]
+        selected[:, 8] = numeric[:, 10]
+        selected[:, 9] = numeric[:, 11]
+        selected[:, 10] = numeric[:, 15]
+        selected[:, 11] = numeric[:, 17]
+        selected[:, 12] = numeric[:, 70]
+
+        xp_prefix = numeric.new_tensor(_TARGET_LEVEL_XP_PREFIX)
+        current_xp = torch.round(numeric[:, 7] * 10.0).to(dtype=torch.long)
+        current_gold = torch.round(numeric[:, 5] * 200.0).to(dtype=torch.long)
+        target_prefix = xp_prefix.index_select(0, selected_levels)
+        current_prefix = xp_prefix.index_select(0, current_levels.clamp(1, 10))
+        xp_needed = (
+            target_prefix - current_prefix - current_xp
+        ).clamp_min(0.0)
+        xp_purchases = torch.ceil(xp_needed / float(_TARGET_LEVEL_XP_PER_BUY))
+        projected_gold_cost = xp_purchases * float(_TARGET_LEVEL_GOLD_PER_BUY)
+        selected[:, 13] = projected_gold_cost / 200.0
+        selected[:, 14] = (
+            current_gold.to(numeric.dtype) - projected_gold_cost
+        ) / 200.0
+        selected[:, 15] = 2.0
+
+        known_target = (active_target_levels >= 1) & (
+            (current_levels >= 1) & (current_levels <= 10)
+        )
+        selected = selected * known_target.to(selected.dtype).unsqueeze(-1)
+        if not torch.isfinite(selected).all():
+            raise ValueError("Active target-level features contain NaN or infinity.")
+        return selected
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
