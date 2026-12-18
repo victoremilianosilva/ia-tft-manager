@@ -166,41 +166,6 @@ def clone_leaf(tensor: torch.Tensor) -> torch.Tensor:
     return tensor.detach().clone().requires_grad_(True)
 
 
-def parity_check(
-    reference: tuple[torch.Tensor, torch.Tensor, nn.GRUCell],
-    candidate_fn: Callable,
-    candidate_cell: nn.GRUCell,
-    encoded: torch.Tensor,
-    initial: torch.Tensor,
-    starts: torch.Tensor,
-    weights: torch.Tensor,
-    tolerance: float,
-) -> dict[str, float]:
-    ref_output, ref_loss, ref_cell = reference
-    del ref_loss
-    candidate_cell.zero_grad(set_to_none=True)
-    x = clone_leaf(encoded)
-    h = clone_leaf(initial)
-    output = candidate_fn(x, h, starts)
-    torch.testing.assert_close(output, ref_output, atol=tolerance, rtol=tolerance)
-    (output * weights).sum().backward()
-
-    # Reference gradients are populated by the caller before this function.
-    input_diff = float((x.grad - reference[1]).abs().max().item())
-    initial_diff = float((h.grad - reference[2]).abs().max().item())
-    parameter_diffs = []
-    for (_, parameter), (_, ref_gradient) in zip(
-        candidate_cell.named_parameters(), reference[3]
-    ):
-        parameter_diffs.append(float((parameter.grad - ref_gradient).abs().max().item()))
-    return {
-        "output_max_abs": float((output.detach() - ref_output.detach()).abs().max().item()),
-        "input_gradient_max_abs": input_diff,
-        "initial_state_gradient_max_abs": initial_diff,
-        "parameter_gradient_max_abs": max(parameter_diffs, default=0.0),
-    }
-
-
 def run_timing(
     fn: Callable,
     cell: nn.GRUCell,
@@ -294,10 +259,16 @@ def benchmark_case(
             sync(device)
             started = time.perf_counter()
             first_output = fn(x, h, starts)
+            first_loss = (first_output * weights).sum() / first_output.numel()
+            first_loss.backward()
             sync(device)
+            # Includes lazy forward AND backward graph compilation on first use.
             compile_ms = round((time.perf_counter() - started) * 1000.0, 4)
-            if not torch.isfinite(first_output).all():
-                raise RuntimeError(f"{name} produced non-finite output during compile warmup")
+            if (not torch.isfinite(first_output).all()
+                    or x.grad is None or h.grad is None
+                    or not torch.isfinite(x.grad).all()
+                    or not torch.isfinite(h.grad).all()):
+                raise RuntimeError(f"{name} produced invalid output/gradients during compile warmup")
 
         cell.zero_grad(set_to_none=True)
         check_x, check_h = clone_leaf(encoded), clone_leaf(initial)
