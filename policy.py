@@ -2450,7 +2450,7 @@ class TFTPolicy(nn.Module):
                 temporal_index[0] = time_index
                 lp, ent, val, hidden_state = self._evaluate_actions_single(
                     obs[time_index], actions[time_index], masks_step,
-                    action_columns=tuple(column[time_index] for column in actions.unbind(dim=2)),
+                    action_columns=tuple(column[time_index] for column in action_columns_sequence),
                     semantic_state=semantic_step,
                     validate_semantic_finite=False,
                     compute_entropy=compute_entropy,
