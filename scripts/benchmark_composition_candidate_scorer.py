@@ -112,12 +112,21 @@ def _run_once(policy, recurrent, candidates, strategies, mask, compact):
 
 def _median_ms(policy, inputs, mask, compact, warmup, iterations):
     recurrent, candidates, strategies, _ = inputs
+    def synchronize_if_cuda():
+        if recurrent.device.type == "cuda":
+            torch.cuda.synchronize(recurrent.device)
+
     for _ in range(warmup):
         _run_once(policy, recurrent, candidates, strategies, mask, compact)
+    synchronize_if_cuda()
     samples = []
     for _ in range(iterations):
+        # CUDA kernels are asynchronous; synchronize both boundaries so the
+        # wall-clock sample includes the complete forward + backward workload.
+        synchronize_if_cuda()
         start = time.perf_counter()
         _run_once(policy, recurrent, candidates, strategies, mask, compact)
+        synchronize_if_cuda()
         samples.append((time.perf_counter() - start) * 1000.0)
     return statistics.median(samples)
 
