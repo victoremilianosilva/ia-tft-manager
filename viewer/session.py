@@ -1268,7 +1268,7 @@ class ViewerSession:
             semantic_entities = self.policy._semantic_entity_features(semantic_state, obs)
             sample_every = max(1, int(self.neural_observatory_sample_every_n_decisions))
             sample_this_decision = (
-                self.neural_observatory_enabled and self.step_count % sample_every == 0
+                self.neural_observatory_enabled and int(player_sequences[player_id]) % sample_every == 0
             )
             if sample_this_decision:
                 encoded_features, neural_trace = self.policy.encode(
