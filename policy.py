@@ -38,6 +38,26 @@ from semantic_observation import (
 )
 
 
+def _manual_gru_sequence(encoded_sequence, recurrent_state, episode_start, weight_ih, weight_hh, bias_ih, bias_hh):
+    """Pure tensor implementation of the PPO recurrent sequence replay."""
+    input_gates = F.linear(encoded_sequence, weight_ih, bias_ih)
+    hidden = recurrent_state
+    outputs = []
+    for time_index in range(encoded_sequence.shape[0]):
+        hidden = hidden * (~episode_start[time_index]).to(
+            dtype=encoded_sequence.dtype
+        ).unsqueeze(-1)
+        hidden_gates = F.linear(hidden, weight_hh, bias_hh)
+        input_reset, input_update, input_new = input_gates[time_index].chunk(3, dim=-1)
+        hidden_reset, hidden_update, hidden_new = hidden_gates.chunk(3, dim=-1)
+        reset_gate = torch.sigmoid(input_reset + hidden_reset)
+        update_gate = torch.sigmoid(input_update + hidden_update)
+        new_gate = torch.tanh(input_new + reset_gate * hidden_new)
+        hidden = new_gate + update_gate * (hidden - new_gate)
+        outputs.append(hidden)
+    return torch.stack(outputs, dim=0)
+
+
 class _TemporalMappingView(Mapping):
     """Reusable read-only mapping that exposes one timestep without rebuilding dicts."""
 
@@ -476,6 +496,11 @@ class TFTPolicy(nn.Module):
         self.recurrent_hidden_size = int(hidden_size)
         self.recurrent_cell = nn.GRUCell(hidden_size, hidden_size)
         self.recurrent_compile_enabled = self._configure_recurrent_compile()
+        # Full-sequence compilation is opt-in: the measured cold compile took
+        # ~154s on the target Windows CPU, so it must never surprise training.
+        self.recurrent_sequence_compile_enabled = self._read_recurrent_sequence_compile_flag()
+        self._compiled_recurrent_sequence = None
+        self._recurrent_sequence_compile_failed = False
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
         # Native semantic state is an independent, versioned side input. A
@@ -587,13 +612,19 @@ class TFTPolicy(nn.Module):
         compile_module(mode=mode)
         return True
 
-    def _run_recurrent_sequence(self, encoded_sequence, recurrent_state, episode_start):
-        """Replay GRUCell over time while batching the input-side projection.
+    @staticmethod
+    def _read_recurrent_sequence_compile_flag():
+        raw = os.environ.get("TFT_GRU_SEQUENCE_COMPILE", "0").strip().lower()
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off", ""}:
+            return False
+        raise ValueError(
+            "TFT_GRU_SEQUENCE_COMPILE must be one of 1/0, true/false, yes/no or on/off."
+        )
 
-        The recurrent hidden projection remains sequential for exact BPTT semantics,
-        but the input projection is independent across timesteps and can be computed
-        in one batched linear operation.
-        """
+    def _run_recurrent_sequence(self, encoded_sequence, recurrent_state, episode_start):
+        """Replay the exact GRU sequence, optionally using a lazy compiled graph."""
         if encoded_sequence.ndim != 3:
             raise ValueError("Recurrent sequence input must be [time, agents, features].")
         time_steps, agents = encoded_sequence.shape[:2]
@@ -604,26 +635,52 @@ class TFTPolicy(nn.Module):
             raise ValueError("Recurrent sequence episode_start must be [time, agents].")
 
         cell = self.recurrent_cell
-        input_gates = F.linear(
-            encoded_sequence, cell.weight_ih, cell.bias_ih
+        args = (
+            encoded_sequence, recurrent_state, episode_start,
+            cell.weight_ih, cell.weight_hh, cell.bias_ih, cell.bias_hh,
         )
-        hidden = recurrent_state
-        outputs = []
-        for time_index in range(time_steps):
-            hidden = hidden * (~episode_start[time_index]).to(
-                dtype=encoded_sequence.dtype
-            ).unsqueeze(-1)
-            hidden_gates = F.linear(
-                hidden, cell.weight_hh, cell.bias_hh
-            )
-            input_reset, input_update, input_new = input_gates[time_index].chunk(3, dim=-1)
-            hidden_reset, hidden_update, hidden_new = hidden_gates.chunk(3, dim=-1)
-            reset_gate = torch.sigmoid(input_reset + hidden_reset)
-            update_gate = torch.sigmoid(input_update + hidden_update)
-            new_gate = torch.tanh(input_new + reset_gate * hidden_new)
-            hidden = new_gate + update_gate * (hidden - new_gate)
-            outputs.append(hidden)
-        return torch.stack(outputs, dim=0)
+        if self.recurrent_sequence_compile_enabled and not self._recurrent_sequence_compile_failed:
+            if self._compiled_recurrent_sequence is None:
+                mode = os.environ.get("TFT_GRU_SEQUENCE_COMPILE_MODE", "default").strip().lower()
+                supported_modes = {
+                    "default", "reduce-overhead", "max-autotune",
+                    "max-autotune-no-cudagraphs",
+                }
+                if mode not in supported_modes:
+                    raise ValueError(
+                        "TFT_GRU_SEQUENCE_COMPILE_MODE must be one of: "
+                        + ", ".join(sorted(supported_modes))
+                    )
+                if not self._windows_cpp_compiler_available():
+                    self._recurrent_sequence_compile_failed = True
+                    print(
+                        "⚠️ TFT_GRU_SEQUENCE_COMPILE habilitado, mas cl.exe não está no PATH; "
+                        "usando replay eager nesta execução."
+                    )
+                else:
+                    try:
+                        self._compiled_recurrent_sequence = torch.compile(
+                            _manual_gru_sequence, mode=mode
+                        )
+                    except Exception as exc:
+                        self._recurrent_sequence_compile_failed = True
+                        print(
+                            "⚠️ Não foi possível preparar a compilação da sequência GRU; "
+                            f"usando eager. Motivo: {type(exc).__name__}: {exc}"
+                        )
+            if self._compiled_recurrent_sequence is not None:
+                try:
+                    return self._compiled_recurrent_sequence(*args)
+                except Exception as exc:
+                    # A failed compiled invocation has not returned an output, so
+                    # replay the same inputs through the reference eager function.
+                    self._compiled_recurrent_sequence = None
+                    self._recurrent_sequence_compile_failed = True
+                    print(
+                        "⚠️ Falha no replay compilado da sequência GRU; "
+                        f"desativando-o e usando eager. Motivo: {type(exc).__name__}: {exc}"
+                    )
+        return _manual_gru_sequence(*args)
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
         """Encode only the identity-bound native semantic-state v9 projection."""
