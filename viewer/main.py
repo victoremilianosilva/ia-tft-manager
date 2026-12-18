@@ -741,6 +741,11 @@ class ViewerWindow(QMainWindow):
         self.neural_trace_checkbox = QCheckBox("Capturar ativações reais do PPO (Neural Observatory)")
         self.neural_trace_checkbox.setChecked(False)
         self.neural_trace_checkbox.toggled.connect(self._set_neural_observatory_enabled)
+        self.neural_sample_every = QSpinBox()
+        self.neural_sample_every.setRange(1, 100)
+        self.neural_sample_every.setValue(1)
+        self.neural_sample_every.setToolTip("Captura uma em cada N decisões do Viewer.")
+        self.neural_sample_every.valueChanged.connect(self._set_neural_observatory_sampling)
         self.output_dir = QLineEdit(str(ROOT / "viewer" / "sessions"))
         self.output_dir.setMinimumWidth(0)
         output_browse = QPushButton("Pasta…")
@@ -759,7 +764,9 @@ class ViewerWindow(QMainWindow):
         form.addWidget(QLabel("Pasta de gravação"), 2, 0)
         form.addWidget(self.output_dir, 2, 1, 1, 4)
         form.addWidget(output_browse, 2, 5)
-        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 6)
+        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 3)
+        form.addWidget(QLabel("Amostragem (1/N decisões)"), 3, 3)
+        form.addWidget(self.neural_sample_every, 3, 4)
         for column in (1, 2, 3, 4):
             form.setColumnStretch(column, 1 if column < 4 else 0)
         layout.addWidget(config)
@@ -1102,6 +1109,10 @@ class ViewerWindow(QMainWindow):
             "Captura de ativações PPO habilitada no Viewer."
             if enabled else "Captura de ativações PPO desabilitada."
         )
+
+    def _set_neural_observatory_sampling(self, every_n: int):
+        self.session.neural_observatory_sample_every_n_decisions = max(1, int(every_n))
+        self._log(f"Neural Observatory: capturando 1 a cada {int(every_n)} decisões.")
 
     def _choose_checkpoint(self):
         path, _ = QFileDialog.getOpenFileName(self, "Selecionar checkpoint PPO", str(ROOT), "Checkpoints (*.pth *.pt *.ckpt);;Todos os arquivos (*)")
