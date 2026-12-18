@@ -2332,6 +2332,12 @@ class TFTPolicy(nn.Module):
                     "on the observation device."
                 )
             flat_actions = actions.reshape(time_steps * agents, 6)
+            # Unbind the action record once for the full sequence. Each timestep
+            # consumes views from these columns instead of repeating unbind in the
+            # autoregressive replay helper.
+            action_columns_sequence = tuple(
+                column.unbind(dim=0) for column in actions.unbind(dim=2)
+            )
             if active_strategies is not None and (
                 not isinstance(active_strategies, torch.Tensor)
                 or active_strategies.dtype != torch.long
@@ -2444,6 +2450,7 @@ class TFTPolicy(nn.Module):
                 temporal_index[0] = time_index
                 lp, ent, val, hidden_state = self._evaluate_actions_single(
                     obs[time_index], actions[time_index], masks_step,
+                    action_columns=tuple(column[time_index] for column in actions.unbind(dim=2)),
                     semantic_state=semantic_step,
                     validate_semantic_finite=False,
                     compute_entropy=compute_entropy,
@@ -2467,7 +2474,8 @@ class TFTPolicy(nn.Module):
                 logprobs.append(lp)
                 entropies.append(ent)
                 values.append(val)
-                recurrent_features.append(hidden_state)
+                if return_recurrent_features:
+                    recurrent_features.append(hidden_state)
             result = (torch.stack(logprobs), torch.stack(entropies), torch.stack(values))
             if return_recurrent_features:
                 features = torch.stack(recurrent_features)
@@ -2494,7 +2502,7 @@ class TFTPolicy(nn.Module):
         return_recurrent_state=False, semantic_entities=None, encoded_features=None,
         candidate_features=None, item_features=None, inputs_validated=False,
         active_strategies=None, active_composition_features=None, active_target_levels=None,
-        recurrent_output=None,
+        recurrent_output=None, action_columns=None,
     ):
         if not inputs_validated:
             masks = self._validate_mask_bundle(obs, masks)
@@ -2567,7 +2575,8 @@ class TFTPolicy(nn.Module):
         )
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
         type_dist = Categorical(logits=type_logits)
-        action_columns = actions.unbind(dim=1)
+        if action_columns is None:
+            action_columns = actions.unbind(dim=1)
         action_type = action_columns[0]
 
         # 🛡️ Validar se o tipo escolhido é permitido
