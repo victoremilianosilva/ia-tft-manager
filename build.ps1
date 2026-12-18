@@ -20,19 +20,44 @@ Write-Host "============================================" -ForegroundColor Cyan
 Write-Host "       TFT AI - BUILD NATIVO C++" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 
-if (-not (Test-Path $pythonExe)) { Stop-Build "A venv não foi encontrada em '$venvRoot'." }
-if (-not (Test-Path $activateBat)) { Stop-Build "Ativador da venv não encontrado: '$activateBat'." }
+if (-not (Test-Path $pythonExe)) { Stop-Build "A venv nao foi encontrada em '$venvRoot'." }
+if (-not (Test-Path $activateBat)) { Stop-Build "Ativador da venv nao encontrado: '$activateBat'." }
 if (-not (Test-Path $cppRoot)) { Stop-Build "Diretório C++ não encontrado: '$cppRoot'." }
 if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { Stop-Build "CMake não foi encontrado no PATH." }
 if (-not (Test-Path $vswhere)) { Stop-Build "vswhere.exe não foi encontrado. Instale Visual Studio Build Tools." }
 
-$vsInstall = (& $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1)
-if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($vsInstall)) {
-    Stop-Build "Nenhuma instalação do Visual Studio com MSVC C++ foi encontrada."
+$vsInstall = $null
+$vsDevCmd = $null
+$msvcRoot = $null
+
+# Nao filtre pelo ID de componente do vswhere: algumas versoes do Build Tools
+# reportam o MSVC instalado mesmo quando esse filtro nao retorna a instancia.
+$vsInstallCandidates = @(& $vswhere -all -products '*' -property installationPath)
+$vswhereExitCode = $LASTEXITCODE
+if ($vswhereExitCode -ne 0 -or $vsInstallCandidates.Count -eq 0) {
+    Stop-Build "vswhere nao encontrou nenhuma instalacao do Visual Studio Build Tools."
 }
 
-$vsDevCmd = Join-Path $vsInstall "Common7\Tools\VsDevCmd.bat"
-if (-not (Test-Path $vsDevCmd)) { Stop-Build "VsDevCmd.bat não foi encontrado em '$vsInstall'." }
+foreach ($candidate in $vsInstallCandidates) {
+    if ([string]::IsNullOrWhiteSpace($candidate)) { continue }
+    $candidateMsvcRoot = Join-Path $candidate "VC\Tools\MSVC"
+    $candidateVsDevCmd = Join-Path $candidate "Common7\Tools\VsDevCmd.bat"
+    if ((Test-Path $candidateMsvcRoot) -and (Test-Path $candidateVsDevCmd)) {
+        $candidateCompiler = Get-ChildItem $candidateMsvcRoot -Filter cl.exe -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName.Contains("\bin\Hostx64\x64\cl.exe") } |
+            Select-Object -First 1
+        if ($candidateCompiler) {
+            $vsInstall = $candidate
+            $vsDevCmd = $candidateVsDevCmd
+            $msvcRoot = $candidateMsvcRoot
+            break
+        }
+    }
+}
+
+if (-not $vsInstall) {
+    Stop-Build "Visual Studio foi localizado, mas nenhuma instancia possui VsDevCmd.bat e o compilador MSVC x64."
+}
 
 # Inicializa o ambiente oficial do Visual Studio e ativa a venv no mesmo cmd.exe.
 $tempBootstrap = Join-Path $env:TEMP ("tft_build_env_{0}.cmd" -f [guid]::NewGuid().ToString("N"))
@@ -56,7 +81,7 @@ finally {
 }
 
 if ($environmentExitCode -ne 0 -or -not (Test-Path $tempEnvironmentFile)) {
-    Stop-Build "Falha ao inicializar o ambiente MSVC/venv (código $environmentExitCode)."
+    Stop-Build "Falha ao inicializar o ambiente MSVC/venv (codigo $environmentExitCode)."
 }
 
 try {
@@ -89,7 +114,7 @@ if (-not $compilerCommand) {
     }
 }
 if (-not $compilerCommand) {
-    Stop-Build "MSVC foi encontrado em '$vsInstall', mas cl.exe não ficou disponível no PATH após VsDevCmd. Verifique a instalação do Windows SDK e do MSVC."
+    Stop-Build "MSVC foi encontrado em '$vsInstall', mas cl.exe não ficou disponivel no PATH apos VsDevCmd. Verifique a instalacao do Windows SDK e do MSVC."
 }
 
 $activePython = Get-Command python -ErrorAction SilentlyContinue
@@ -117,7 +142,7 @@ New-Item -ItemType Directory -Path $buildRoot -Force | Out-Null
 Write-Host ""
 Write-Host "[1/2] Configurando CMake (Visual Studio x64)..." -ForegroundColor Cyan
 & cmake -S $cppRoot -B $buildRoot -A x64 "-DPython_EXECUTABLE=$pythonForCmake" "-DPYBIND11_PYTHON_EXECUTABLE=$pythonForCmake" "-Dpybind11_DIR=$pybindCmakeDir"
-if ($LASTEXITCODE -ne 0) { Stop-Build "A configuração do CMake falhou." $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) { Stop-Build "A configuracao do CMake falhou." $LASTEXITCODE }
 
 Write-Host ""
 Write-Host "[2/2] Compilando configuração Release..." -ForegroundColor Cyan
@@ -125,5 +150,5 @@ Write-Host "[2/2] Compilando configuração Release..." -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { Stop-Build "A compilação C++ falhou." $LASTEXITCODE }
 
 Write-Host ""
-Write-Host "BUILD C++ CONCLUÍDO COM SUCESSO!" -ForegroundColor Green
+Write-Host "BUILD C++ CONCLUIDO COM SUCESSO!" -ForegroundColor Green
 Write-Host "Saída: $buildRoot"
