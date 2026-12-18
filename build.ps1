@@ -22,9 +22,9 @@ Write-Host "============================================" -ForegroundColor Cyan
 
 if (-not (Test-Path $pythonExe)) { Stop-Build "A venv nao foi encontrada em '$venvRoot'." }
 if (-not (Test-Path $activateBat)) { Stop-Build "Ativador da venv nao encontrado: '$activateBat'." }
-if (-not (Test-Path $cppRoot)) { Stop-Build "Diretório C++ não encontrado: '$cppRoot'." }
-if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { Stop-Build "CMake não foi encontrado no PATH." }
-if (-not (Test-Path $vswhere)) { Stop-Build "vswhere.exe não foi encontrado. Instale Visual Studio Build Tools." }
+if (-not (Test-Path $cppRoot)) { Stop-Build "Diretorio C++ nao encontrado: '$cppRoot'." }
+if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { Stop-Build "CMake nao foi encontrado no PATH." }
+if (-not (Test-Path $vswhere)) { Stop-Build "vswhere.exe nao foi encontrado. Instale Visual Studio Build Tools." }
 
 $vsInstall = $null
 $vsDevCmd = $null
@@ -100,7 +100,7 @@ foreach ($line in $environmentLines) {
     }
 }
 
-# Verificação e fallback: localiza o compilador x64 caso o PATH não tenha sido importado.
+# Verificacao e fallback: localiza o compilador x64 caso o PATH nao tenha sido importado.
 $compilerCommand = Get-Command cl.exe -CommandType Application -ErrorAction SilentlyContinue
 if (-not $compilerCommand) {
     $msvcRoot = Join-Path $vsInstall "VC\Tools\MSVC"
@@ -114,18 +114,18 @@ if (-not $compilerCommand) {
     }
 }
 if (-not $compilerCommand) {
-    Stop-Build "MSVC foi encontrado em '$vsInstall', mas cl.exe não ficou disponivel no PATH apos VsDevCmd. Verifique a instalacao do Windows SDK e do MSVC."
+    Stop-Build "MSVC foi encontrado em '$vsInstall', mas cl.exe nao ficou disponivel no PATH apos VsDevCmd. Verifique a instalacao do Windows SDK e do MSVC."
 }
 
 $activePython = Get-Command python -ErrorAction SilentlyContinue
-if (-not $activePython) { Stop-Build "Python não foi encontrado depois da ativação da venv." }
+if (-not $activePython) { Stop-Build "Python nao foi encontrado depois da ativacao da venv." }
 python -c "import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)"
-if ($LASTEXITCODE -ne 0) { Stop-Build "A venv não foi ativada corretamente." }
+if ($LASTEXITCODE -ne 0) { Stop-Build "A venv nao foi ativada corretamente." }
 
 $pythonForCmake = (python -c "import sys; print(sys.executable)").Trim()
 $pybindCmakeDir = (python -m pybind11 --cmakedir 2>$null)
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($pybindCmakeDir -join ""))) {
-    Stop-Build "pybind11 não está instalado na venv. Execute: python -m pip install pybind11"
+    Stop-Build "pybind11 nao esta instalado na venv. Execute: python -m pip install pybind11"
 }
 $pybindCmakeDir = ($pybindCmakeDir | Select-Object -Last 1).Trim()
 
@@ -145,10 +145,10 @@ Write-Host "[1/2] Configurando CMake (Visual Studio x64)..." -ForegroundColor Cy
 if ($LASTEXITCODE -ne 0) { Stop-Build "A configuracao do CMake falhou." $LASTEXITCODE }
 
 Write-Host ""
-Write-Host "[2/2] Compilando configuração Release..." -ForegroundColor Cyan
+Write-Host "[2/2] Compilando configuracao Release..." -ForegroundColor Cyan
 & cmake --build $buildRoot --config Release --parallel
-if ($LASTEXITCODE -ne 0) { Stop-Build "A compilação C++ falhou." $LASTEXITCODE }
+if ($LASTEXITCODE -ne 0) { Stop-Build "A compilacao C++ falhou." $LASTEXITCODE }
 
 Write-Host ""
 Write-Host "BUILD C++ CONCLUIDO COM SUCESSO!" -ForegroundColor Green
-Write-Host "Saída: $buildRoot"
+Write-Host "Saida: $buildRoot"
