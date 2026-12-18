@@ -959,7 +959,7 @@ class TFTPolicy(nn.Module):
         log-probabilities remain consistent with the current policy.
         """
         if masks is None:
-            return type_logits
+            return type_logits, None
         batch_size = action_features.shape[0]
         buy_type = torch.zeros(batch_size, dtype=torch.long, device=action_features.device)
         buy_onehot = F.one_hot(
@@ -989,7 +989,10 @@ class TFTPolicy(nn.Module):
         )
         adjusted = type_logits.clone()
         adjusted[:, 0] = adjusted[:, 0] + shop_opportunity_value
-        return adjusted
+        # BUY slot scoring uses the same BUY-conditioned candidates. Return the
+        # differentiable logits so callers can reuse them instead of running the
+        # identical shop_head projection a second time.
+        return adjusted, shop_opportunity_logits
 
     def _critic_value(self, features, masks):
         """Estimate value from state features plus the independent exact-mask side input."""
@@ -1799,7 +1802,7 @@ class TFTPolicy(nn.Module):
 
         # --- Action type ---
         type_logits = self.type_head(action_features)
-        type_logits = self._add_shop_opportunity_to_buy_logit(
+        type_logits, shop_opportunity_logits = self._add_shop_opportunity_to_buy_logit(
             type_logits, action_features, shop_candidate_features, masks
         )
         if masks is not None:
@@ -1836,8 +1839,12 @@ class TFTPolicy(nn.Module):
         # --- BUY ---
         buy_mask = action_type == 0
         if buy_mask.any():
-            logits = self._candidate_logits(
-                self.shop_head, conditioned[buy_mask], shop_candidate_features[buy_mask]
+            logits = (
+                shop_opportunity_logits[buy_mask]
+                if shop_opportunity_logits is not None
+                else self._candidate_logits(
+                    self.shop_head, conditioned[buy_mask], shop_candidate_features[buy_mask]
+                )
             )
             if masks is not None:
                 logits = self._mask_logits(logits, masks["shop_mask"][buy_mask])
@@ -2662,10 +2669,14 @@ class TFTPolicy(nn.Module):
         buy_mask = action_type == 0
         buy_indices = torch.nonzero(buy_mask, as_tuple=True)[0]
         if buy_indices.numel() > 0:
-            logits = self._candidate_logits(
-                self.shop_head,
-                conditioned.index_select(0, buy_indices),
-                shop_candidate_features.index_select(0, buy_indices),
+            logits = (
+                shop_opportunity_logits.index_select(0, buy_indices)
+                if shop_opportunity_logits is not None
+                else self._candidate_logits(
+                    self.shop_head,
+                    conditioned.index_select(0, buy_indices),
+                    shop_candidate_features.index_select(0, buy_indices),
+                )
             )
             shop_mask = masks["shop_mask"].index_select(0, buy_indices)
             logits = self._mask_logits(logits, shop_mask)
