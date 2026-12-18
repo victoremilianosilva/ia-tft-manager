@@ -223,7 +223,7 @@ def run_timing(
 def benchmark_case(
     *, sequence_length: int, batch_size: int, hidden_size: int,
     device: torch.device, warmup: int, repetitions: int, seed: int,
-    compile_mode: str, tolerance: float,
+    compile_mode: str, tolerance: float, parameter_gradient_tolerance: float,
 ) -> dict:
     encoded, initial, starts, weights = make_inputs(
         sequence_length=sequence_length, batch_size=batch_size,
@@ -281,13 +281,19 @@ def benchmark_case(
             float((parameter.grad - ref_grad).abs().max().item())
             for (_, parameter), (_, ref_grad) in zip(cell.named_parameters(), ref_gradients)
         ]
+        parameter_gradient_diff = max(param_diffs, default=0.0)
+        non_parameter_diff = max(output_diff, input_diff, initial_diff)
         parity = {
             "output_max_abs": output_diff,
             "input_gradient_max_abs": input_diff,
             "initial_state_gradient_max_abs": initial_diff,
-            "parameter_gradient_max_abs": max(param_diffs, default=0.0),
-            "tolerance": tolerance,
-            "passed": max(output_diff, input_diff, initial_diff, *param_diffs) <= tolerance,
+            "parameter_gradient_max_abs": parameter_gradient_diff,
+            "output_and_input_gradient_tolerance": tolerance,
+            "parameter_gradient_tolerance": parameter_gradient_tolerance,
+            "passed": (
+                non_parameter_diff <= tolerance
+                and parameter_gradient_diff <= parameter_gradient_tolerance
+            ),
         }
         if not parity["passed"]:
             raise RuntimeError(f"{name} failed numerical/gradient parity: {parity}")
@@ -333,14 +339,17 @@ def main() -> int:
                         choices=("default", "reduce-overhead", "max-autotune",
                                  "max-autotune-no-cudagraphs"))
     parser.add_argument("--seed", type=int, default=20261218)
-    parser.add_argument("--tolerance", type=float, default=1e-5)
+    parser.add_argument("--tolerance", type=float, default=1e-5,
+                        help="Absolute tolerance for outputs and input/state gradients")
+    parser.add_argument("--parameter-gradient-tolerance", type=float, default=5e-5,
+                        help="Absolute tolerance for parameter gradients; GRUCell and explicit gate equations use different accumulation kernels")
     parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
 
     if args.hidden_size <= 0 or args.warmup < 1 or args.repetitions < 3:
         parser.error("hidden-size must be positive, warmup >= 1, repetitions >= 3")
-    if args.tolerance <= 0:
-        parser.error("--tolerance must be positive")
+    if args.tolerance <= 0 or args.parameter_gradient_tolerance <= 0:
+        parser.error("all parity tolerances must be positive")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable")
     device = torch.device(args.device)
@@ -357,6 +366,7 @@ def main() -> int:
                 warmup=args.warmup, repetitions=args.repetitions,
                 seed=args.seed + sequence_length * 1009 + batch_size,
                 compile_mode=args.compile_mode, tolerance=args.tolerance,
+                parameter_gradient_tolerance=args.parameter_gradient_tolerance,
             ))
 
     report = {
