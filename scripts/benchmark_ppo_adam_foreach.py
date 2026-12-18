@@ -129,7 +129,7 @@ def main() -> int:
     if device.type == "cuda":
         torch.cuda.manual_seed_all(args.seed)
 
-    base = TFTPolicy(1, [7, 5, 9, 28, 28, 28]).to(device)
+    base = TFTPolicy(1, [9, 5, 9, 28, 28, 28]).to(device)
     single_model = copy.deepcopy(base)
     foreach_model = copy.deepcopy(base)
 
