@@ -92,6 +92,8 @@ A configuração também pode ser controlada por variáveis de ambiente:
 | --- | --- | --- |
 | `TFT_GRU_COMPILE` | `1` | `0` desativa a compilação; `1` habilita. Também aceita `true/false`, `yes/no` e `on/off`. |
 | `TFT_GRU_COMPILE_MODE` | `default` | Modo passado ao `nn.Module.compile()`. |
+| `TFT_GRU_SEQUENCE_COMPILE` | `0` | `1` habilita a compilação lazy do replay recorrente completo usado no PPO; desligado por padrão. |
+| `TFT_GRU_SEQUENCE_COMPILE_MODE` | `default` | Modo passado a `torch.compile()` para o replay recorrente completo. |
 
 Para desativar a compilação em uma sessão CMD:
 
@@ -104,5 +106,21 @@ Para voltar ao padrão compilado:
 ```cmd
 set TFT_GRU_COMPILE=1
 ```
+
+O replay recorrente completo usado no treinamento PPO é controlado separadamente, pois o benchmark mediu um custo de compilação inicial alto (cerca de 154 segundos no CPU Windows testado). Ele continua em eager por padrão.
+
+Para habilitar experimentalmente:
+
+```cmd
+set TFT_GRU_SEQUENCE_COMPILE=1
+```
+
+Para voltar ao caminho eager:
+
+```cmd
+set TFT_GRU_SEQUENCE_COMPILE=0
+```
+
+Se a compilação da sequência falhar na preparação ou na primeira execução, a policy desativa esse caminho para a instância atual e repete a chamada em eager. Essa opção não altera pesos, nomes do state dict, otimizador ou formato dos checkpoints.
 
 A alteração vale para os processos iniciados naquele terminal. O argumento `--no-compile-gru` do profiler também desativa a compilação para aquela execução.
