@@ -1,0 +1,1737 @@
+{
+  "schema_version": 2,
+  "benchmark": "tft.native-ppo-cutover.full-training-profile",
+  "created_at_utc": "2026-12-18T11:47:40.578469+00:00",
+  "revision": "63d6086504a975ac197fe3b894f45613dfc37c91",
+  "system": {
+    "platform": "Windows-10-10.0.26200-SP0",
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "processor": "AMD64 Family 23 Model 24 Stepping 1, AuthenticAMD",
+    "logical_cpu_count": 8,
+    "runner_os": null,
+    "runner_arch": null,
+    "runner_image_os": null,
+    "runner_image_version": null,
+    "torch": "2.15.0+cpu",
+    "torch_cuda_version": null,
+    "cuda_available": false,
+    "cuda_device_name": null,
+    "numpy": "2.4.6"
+  },
+  "configuration": {
+    "seed": 20261218,
+    "seeds": [
+      20261218
+    ],
+    "repeats": 1,
+    "updates": 2,
+    "lobby_counts": [
+      1
+    ],
+    "players_per_lobby": 8,
+    "rollout_steps": 8,
+    "batch_size": 128,
+    "ppo_epochs": 2,
+    "device": "cpu",
+    "gru_compile_enabled": false,
+    "gru_compile_mode": null,
+    "ppo_enabled": true,
+    "semantic_batch_enabled": true,
+    "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
+    "torch_profiler_enabled": true,
+    "python_tracemalloc_enabled": false,
+    "torch_profiler_top_ops": 40,
+    "torch_profiler_with_stack": true,
+    "lobby_execution": "recorded-per-run"
+  },
+  "build": {
+    "build_type": "Release",
+    "cmake": "cmake version 4.5.1",
+    "cxx_compiler": null
+  },
+  "runs": [
+    {
+      "repeat": 0,
+      "seed": 20261218,
+      "lobbies": 1,
+      "players": 8,
+      "worker_count": 1,
+      "effective_config": {
+        "learning_rate": 0.0003,
+        "min_learning_rate": 5e-05,
+        "lr_schedule_updates": 1000,
+        "adam_eps": 1e-05,
+        "adam_beta1": 0.9,
+        "adam_beta2": 0.999,
+        "weight_decay": 0.0,
+        "clip_coef": 0.2,
+        "entropy_coef_initial": 0.02,
+        "entropy_coef_final": 0.005,
+        "entropy_decay_rate": 2.0,
+        "entropy_schedule_updates": 1000,
+        "vf_coef": 0.5,
+        "max_grad_norm": 0.5,
+        "target_kl": 0.02,
+        "batch_size": 128,
+        "ppo_epochs": 2,
+        "rollout_steps": 8,
+        "gamma": 0.99,
+        "gae_lambda": 0.95,
+        "num_lobbies": 1,
+        "total_updates": 2,
+        "seed": 20261218
+      },
+      "lobby_execution": "native-sequential",
+      "initial_policy_state_sha256": "0c1f08b0d1d2fa276fd2eb5988aa819d8c201b145b607ad53cff58a5232b6188",
+      "final_policy_state_sha256": "f9df3d28104a768bb8d6ea7d9b8b44bd58ea7d591f04121981ccd6aa6cb23f7d",
+      "functional_rows": 16,
+      "functional_trace": {
+        "actions": {
+          "sha256": "d72b5703a539bd6b88b88593d5e9f5d80c1dade12a182b00c58ad8fa1b6d8693",
+          "items": 1
+        },
+        "advantages": {
+          "sha256": "418901141235fecc91ab4718daa1467078324e1fb25fb0a2a7396b34cc17fdc2",
+          "items": 1
+        },
+        "dones": {
+          "sha256": "9e00e696c6dc753efe6e048a05b440c45bada5dc4001213c4962d51ac2876de8",
+          "items": 1
+        },
+        "logprobs": {
+          "sha256": "8fbcc1bdf0a7767d95e3b973f70deee76977486532e0376e5a38498ef789e248",
+          "items": 1
+        },
+        "masks": {
+          "sha256": "150466028b6b30ec62c4437d695f3f443ca6973966711728e473c453b8908a3b",
+          "items": 24
+        },
+        "native.decision_hashes": {
+          "sha256": "15afc7025e619497e3cb9efd864435adef36a62d4c18bf15ce6e919d3357e4a3",
+          "items": 128
+        },
+        "native.next_hashes": {
+          "sha256": "3d36fdc64a49562f50018e7e0c3ebe9a56335046cd1bada41b3b450873ff6879",
+          "items": 128
+        },
+        "native.semantic.contract_hash": {
+          "sha256": "d370232e6dd8175ebf1ee5f410c7218eca781ce5bff738b0feba497251f78a23",
+          "items": 32
+        },
+        "obs": {
+          "sha256": "065724e5c918a8eeaa8cb3d63f489842c47abdd45c725479268fa17ebfba2b1a",
+          "items": 1
+        },
+        "optimization_valid": {
+          "sha256": "ad0175784c379cdab74dce064914d7addca4a6fbb42574914129339772c2a2d0",
+          "items": 1
+        },
+        "returns": {
+          "sha256": "56f79269d25b33907be625f47d043cc0bea7e4056e9d359ecf095e987653410a",
+          "items": 1
+        },
+        "rewards": {
+          "sha256": "affb0f6ff8dc29fa78fcf47a222de9e107ac80b5f0c49edf72826e3bc5548dd1",
+          "items": 1
+        },
+        "semantic.champion_ids": {
+          "sha256": "b9e0a022b8224834eb89be475a8d7893cf3e53c5eb45a91ea9c98fc21634c034",
+          "items": 1
+        },
+        "semantic.numeric": {
+          "sha256": "5bfa6fd7cc9ded1870df8934c896ef752e03767b942231e7bec1b67516d6453b",
+          "items": 1
+        },
+        "semantic.trait_ids": {
+          "sha256": "c5f3c4bd3c226f7d41a653b37582470dab649d1ec9ce928ec2a39567e36df6d9",
+          "items": 1
+        },
+        "trajectory_valid": {
+          "sha256": "6d1ac7739277682cda6173a3b987db2d374d83534e1ba93f071394e67c118870",
+          "items": 1
+        },
+        "values": {
+          "sha256": "36607ebe634d3ca217a0d7cb2386f0067529dc31623185ab44207dfd0fdd22fa",
+          "items": 1
+        }
+      },
+      "decisions": 128,
+      "initialization_ms": 5656.612,
+      "training_wall_ms": 36869.908,
+      "mean_step_ms": 2304.369,
+      "player_decisions_per_second": 3.472,
+      "process_cpu_ms": 45828.125,
+      "rss_before_bytes": null,
+      "rss_after_bytes": null,
+      "rss_delta_bytes": null,
+      "native_heap_used_before_bytes": null,
+      "native_heap_used_after_bytes": null,
+      "native_heap_used_delta_bytes": null,
+      "python_tracemalloc_enabled": false,
+      "python_tracemalloc_current_delta_bytes": null,
+      "python_tracemalloc_peak_bytes": null,
+      "python_live_traced_blocks": null,
+      "rollout_tensor_bytes_copied": 4721408,
+      "native_transport_buffer_count": 181,
+      "native_transport_buffer_bytes": 5009712,
+      "native_strategic_profile_metrics": {
+        "available": true,
+        "enabled": true,
+        "totals": {
+          "calls": 152,
+          "total_nanoseconds": 912200,
+          "before_calls": 128,
+          "before_nanoseconds": 792900,
+          "after_calls": 24,
+          "after_nanoseconds": 119300,
+          "candidate_evaluations": 201,
+          "trait_recalculations": 152
+        },
+        "per_lobby": [
+          {
+            "lobby_index": 0,
+            "calls": 152,
+            "total_nanoseconds": 912200,
+            "before_calls": 128,
+            "before_nanoseconds": 792900,
+            "after_calls": 24,
+            "after_nanoseconds": 119300,
+            "candidate_evaluations": 201,
+            "trait_recalculations": 152
+          }
+        ]
+      },
+      "run_dir": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\ppo_matrix_768_e2e_eager\\repeat-0-seed-20261218\\lobbies-1",
+      "device": "cpu",
+      "gru_compile_enabled": false,
+      "gru_compile_mode": null,
+      "timings": {
+        "actions.prepare_native_batch": {
+          "calls": 16,
+          "total_ms": 2.341,
+          "mean_ms": 0.146,
+          "median_ms": 0.143,
+          "p95_ms": 0.202,
+          "p99_ms": 0.238,
+          "min_ms": 0.105,
+          "max_ms": 0.238
+        },
+        "audit.temporal_attribution": {
+          "calls": 16,
+          "total_ms": 18.144,
+          "mean_ms": 1.134,
+          "median_ms": 0.859,
+          "p95_ms": 1.251,
+          "p99_ms": 5.247,
+          "min_ms": 0.564,
+          "max_ms": 5.247
+        },
+        "binding.close": {
+          "calls": 2,
+          "total_ms": 0.563,
+          "mean_ms": 0.281,
+          "median_ms": 0.281,
+          "p95_ms": 0.48,
+          "p99_ms": 0.48,
+          "min_ms": 0.083,
+          "max_ms": 0.48
+        },
+        "binding.reset": {
+          "calls": 1,
+          "total_ms": 4.186,
+          "mean_ms": 4.186,
+          "median_ms": 4.186,
+          "p95_ms": 4.186,
+          "p99_ms": 4.186,
+          "min_ms": 4.186,
+          "max_ms": 4.186
+        },
+        "binding.step_array_autoreset": {
+          "calls": 16,
+          "total_ms": 230.798,
+          "mean_ms": 14.425,
+          "median_ms": 12.733,
+          "p95_ms": 17.792,
+          "p99_ms": 33.42,
+          "min_ms": 11.415,
+          "max_ms": 33.42
+        },
+        "native.ppo_input.adapt": {
+          "calls": 17,
+          "total_ms": 250.411,
+          "mean_ms": 14.73,
+          "median_ms": 11.248,
+          "p95_ms": 17.191,
+          "p99_ms": 57.754,
+          "min_ms": 10.499,
+          "max_ms": 57.754
+        },
+        "native.ppo_input.batch": {
+          "calls": 17,
+          "total_ms": 187.734,
+          "mean_ms": 11.043,
+          "median_ms": 10.891,
+          "p95_ms": 12.477,
+          "p99_ms": 12.575,
+          "min_ms": 9.885,
+          "max_ms": 12.575
+        },
+        "native.ppo_input.project": {
+          "calls": 17,
+          "total_ms": 248.792,
+          "mean_ms": 14.635,
+          "median_ms": 11.143,
+          "p95_ms": 17.081,
+          "p99_ms": 57.707,
+          "min_ms": 10.432,
+          "max_ms": 57.707
+        },
+        "native.strategic_profile.after": {
+          "calls": 24,
+          "total_ms": 0.119,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.007,
+          "p99_ms": 0.007,
+          "min_ms": 0.003,
+          "max_ms": 0.007
+        },
+        "native.strategic_profile.before": {
+          "calls": 128,
+          "total_ms": 0.793,
+          "mean_ms": 0.006,
+          "median_ms": 0.006,
+          "p95_ms": 0.011,
+          "p99_ms": 0.011,
+          "min_ms": 0.004,
+          "max_ms": 0.011
+        },
+        "native.strategic_profile.capture": {
+          "calls": 152,
+          "total_ms": 0.912,
+          "mean_ms": 0.006,
+          "median_ms": 0.005,
+          "p95_ms": 0.009,
+          "p99_ms": 0.01,
+          "min_ms": 0.004,
+          "max_ms": 0.01
+        },
+        "optimizer.step": {
+          "calls": 4,
+          "total_ms": 244.815,
+          "mean_ms": 61.204,
+          "median_ms": 54.266,
+          "p95_ms": 91.86,
+          "p99_ms": 91.86,
+          "min_ms": 44.423,
+          "max_ms": 91.86
+        },
+        "optimizer.zero_grad": {
+          "calls": 4,
+          "total_ms": 1.868,
+          "mean_ms": 0.467,
+          "median_ms": 0.362,
+          "p95_ms": 0.871,
+          "p99_ms": 0.871,
+          "min_ms": 0.272,
+          "max_ms": 0.871
+        },
+        "policy.candidate_features": {
+          "calls": 20,
+          "total_ms": 3.695,
+          "mean_ms": 0.185,
+          "median_ms": 0.192,
+          "p95_ms": 0.255,
+          "p99_ms": 0.265,
+          "min_ms": 0.123,
+          "max_ms": 0.265
+        },
+        "policy.critic_value": {
+          "calls": 50,
+          "total_ms": 48.031,
+          "mean_ms": 0.961,
+          "median_ms": 0.843,
+          "p95_ms": 1.589,
+          "p99_ms": 1.763,
+          "min_ms": 0.458,
+          "max_ms": 1.763
+        },
+        "policy.encode": {
+          "calls": 22,
+          "total_ms": 255.445,
+          "mean_ms": 11.611,
+          "median_ms": 5.259,
+          "p95_ms": 18.969,
+          "p99_ms": 117.775,
+          "min_ms": 3.677,
+          "max_ms": 117.775
+        },
+        "policy.evaluate_actions": {
+          "calls": 4,
+          "total_ms": 497.106,
+          "mean_ms": 124.277,
+          "median_ms": 128.241,
+          "p95_ms": 146.269,
+          "p99_ms": 146.269,
+          "min_ms": 94.354,
+          "max_ms": 146.269
+        },
+        "policy.get_value": {
+          "calls": 2,
+          "total_ms": 22.097,
+          "mean_ms": 11.049,
+          "median_ms": 11.049,
+          "p95_ms": 12.082,
+          "p99_ms": 12.082,
+          "min_ms": 10.016,
+          "max_ms": 12.082
+        },
+        "policy.gru_cell": {
+          "calls": 18,
+          "total_ms": 45.319,
+          "mean_ms": 2.518,
+          "median_ms": 1.776,
+          "p95_ms": 3.277,
+          "p99_ms": 12.83,
+          "min_ms": 1.153,
+          "max_ms": 12.83
+        },
+        "policy.gru_cell_forward_no_grad": {
+          "calls": 18,
+          "total_ms": 45.319,
+          "mean_ms": 2.518,
+          "median_ms": 1.776,
+          "p95_ms": 3.277,
+          "p99_ms": 12.83,
+          "min_ms": 1.153,
+          "max_ms": 12.83
+        },
+        "policy.item_state_features": {
+          "calls": 20,
+          "total_ms": 1.368,
+          "mean_ms": 0.068,
+          "median_ms": 0.075,
+          "p95_ms": 0.09,
+          "p99_ms": 0.102,
+          "min_ms": 0.041,
+          "max_ms": 0.102
+        },
+        "ppo.compute_loss": {
+          "calls": 4,
+          "total_ms": 595.635,
+          "mean_ms": 148.909,
+          "median_ms": 157.217,
+          "p95_ms": 171.926,
+          "p99_ms": 171.926,
+          "min_ms": 109.274,
+          "max_ms": 171.926
+        },
+        "ppo.update_total": {
+          "calls": 2,
+          "total_ms": 1539.938,
+          "mean_ms": 769.969,
+          "median_ms": 769.969,
+          "p95_ms": 802.203,
+          "p99_ms": 802.203,
+          "min_ms": 737.735,
+          "max_ms": 802.203
+        },
+        "python.deepcopy": {
+          "calls": 196,
+          "total_ms": 0.329,
+          "mean_ms": 0.002,
+          "median_ms": 0.001,
+          "p95_ms": 0.003,
+          "p99_ms": 0.01,
+          "min_ms": 0.001,
+          "max_ms": 0.018
+        },
+        "rollout.add": {
+          "calls": 16,
+          "total_ms": 85.05,
+          "mean_ms": 5.316,
+          "median_ms": 5.406,
+          "p95_ms": 7.782,
+          "p99_ms": 11.198,
+          "min_ms": 3.069,
+          "max_ms": 11.198
+        },
+        "rollout.gae": {
+          "calls": 2,
+          "total_ms": 12.748,
+          "mean_ms": 6.374,
+          "median_ms": 6.374,
+          "p95_ms": 8.85,
+          "p99_ms": 8.85,
+          "min_ms": 3.897,
+          "max_ms": 8.85
+        },
+        "rollout.normalize_advantages": {
+          "calls": 2,
+          "total_ms": 5.073,
+          "mean_ms": 2.536,
+          "median_ms": 2.536,
+          "p95_ms": 3.746,
+          "p99_ms": 3.746,
+          "min_ms": 1.327,
+          "max_ms": 3.746
+        },
+        "rollout.recurrent_batches": {
+          "calls": 4,
+          "total_ms": 0.019,
+          "mean_ms": 0.005,
+          "median_ms": 0.005,
+          "p95_ms": 0.007,
+          "p99_ms": 0.007,
+          "min_ms": 0.003,
+          "max_ms": 0.007
+        },
+        "vector.initialize": {
+          "calls": 1,
+          "total_ms": 0.135,
+          "mean_ms": 0.135,
+          "median_ms": 0.135,
+          "p95_ms": 0.135,
+          "p99_ms": 0.135,
+          "min_ms": 0.135,
+          "max_ms": 0.135
+        },
+        "vector.reset_total": {
+          "calls": 1,
+          "total_ms": 4.267,
+          "mean_ms": 4.267,
+          "median_ms": 4.267,
+          "p95_ms": 4.267,
+          "p99_ms": 4.267,
+          "min_ms": 4.267,
+          "max_ms": 4.267
+        },
+        "vector.step_total": {
+          "calls": 16,
+          "total_ms": 235.482,
+          "mean_ms": 14.718,
+          "median_ms": 12.959,
+          "p95_ms": 18.103,
+          "p99_ms": 33.755,
+          "min_ms": 11.7,
+          "max_ms": 33.755
+        },
+        "wrapper.initialize": {
+          "calls": 1,
+          "total_ms": 0.06,
+          "mean_ms": 0.06,
+          "median_ms": 0.06,
+          "p95_ms": 0.06,
+          "p99_ms": 0.06,
+          "min_ms": 0.06,
+          "max_ms": 0.06
+        }
+      },
+      "torch_profiler": {
+        "trace": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\ppo_matrix_768_e2e_eager\\repeat-0-seed-20261218\\lobbies-1\\torch-profiler.trace.json",
+        "operators_json": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\ppo_matrix_768_e2e_eager\\repeat-0-seed-20261218\\lobbies-1\\torch-profiler-operators.json",
+        "operators_table": "C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\artifacts\\profiles\\ppo_matrix_768_e2e_eager\\repeat-0-seed-20261218\\lobbies-1\\torch-profiler-operators.txt",
+        "warmup_updates": 1,
+        "active_updates": 1,
+        "top_operators": [
+          {
+            "operator": "ProfilerStep*",
+            "calls": 1,
+            "self_cpu_time_us": 825479.9,
+            "total_cpu_time_us": 1607410.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 403,
+            "self_cpu_time_us": 103931.6,
+            "total_cpu_time_us": 104203.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 392,
+            "self_cpu_time_us": 90802.0,
+            "total_cpu_time_us": 96630.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::copy_",
+            "calls": 5351,
+            "self_cpu_time_us": 27236.5,
+            "total_cpu_time_us": 27236.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::select",
+            "calls": 4213,
+            "self_cpu_time_us": 20351.8,
+            "total_cpu_time_us": 25251.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::add_",
+            "calls": 1027,
+            "self_cpu_time_us": 20187.3,
+            "total_cpu_time_us": 23365.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::_to_copy",
+            "calls": 3046,
+            "self_cpu_time_us": 19238.0,
+            "total_cpu_time_us": 38246.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::div",
+            "calls": 556,
+            "self_cpu_time_us": 19087.5,
+            "total_cpu_time_us": 25418.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sqrt",
+            "calls": 96,
+            "self_cpu_time_us": 18202.8,
+            "total_cpu_time_us": 18202.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "autograd::engine::evaluate_function: AddmmBackward0",
+            "calls": 208,
+            "self_cpu_time_us": 16516.4,
+            "total_cpu_time_us": 137323.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::as_strided",
+            "calls": 12310,
+            "self_cpu_time_us": 15683.5,
+            "total_cpu_time_us": 15683.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addcdiv_",
+            "calls": 96,
+            "self_cpu_time_us": 14777.7,
+            "total_cpu_time_us": 14777.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mul",
+            "calls": 1278,
+            "self_cpu_time_us": 14565.4,
+            "total_cpu_time_us": 18050.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mul_",
+            "calls": 210,
+            "self_cpu_time_us": 14127.8,
+            "total_cpu_time_us": 15464.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sum",
+            "calls": 708,
+            "self_cpu_time_us": 12473.7,
+            "total_cpu_time_us": 15617.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::unsqueeze",
+            "calls": 2087,
+            "self_cpu_time_us": 12302.1,
+            "total_cpu_time_us": 14709.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::all",
+            "calls": 728,
+            "self_cpu_time_us": 10172.8,
+            "total_cpu_time_us": 12204.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::lerp_",
+            "calls": 96,
+            "self_cpu_time_us": 9885.1,
+            "total_cpu_time_us": 9885.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::addcmul_",
+            "calls": 96,
+            "self_cpu_time_us": 9471.8,
+            "total_cpu_time_us": 9471.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::any",
+            "calls": 675,
+            "self_cpu_time_us": 8962.6,
+            "total_cpu_time_us": 10854.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::to",
+            "calls": 4694,
+            "self_cpu_time_us": 8739.1,
+            "total_cpu_time_us": 46985.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::index_select",
+            "calls": 555,
+            "self_cpu_time_us": 8725.7,
+            "total_cpu_time_us": 12172.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::mkldnn_convolution",
+            "calls": 22,
+            "self_cpu_time_us": 8566.3,
+            "total_cpu_time_us": 8807.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::abs",
+            "calls": 1040,
+            "self_cpu_time_us": 8497.0,
+            "total_cpu_time_us": 13253.4,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::cat",
+            "calls": 304,
+            "self_cpu_time_us": 8471.0,
+            "total_cpu_time_us": 10233.9,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::add",
+            "calls": 409,
+            "self_cpu_time_us": 8220.2,
+            "total_cpu_time_us": 8508.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::view",
+            "calls": 2291,
+            "self_cpu_time_us": 8129.3,
+            "total_cpu_time_us": 8129.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::t",
+            "calls": 1186,
+            "self_cpu_time_us": 7930.6,
+            "total_cpu_time_us": 15226.3,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::eq",
+            "calls": 899,
+            "self_cpu_time_us": 7419.3,
+            "total_cpu_time_us": 9607.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::empty_strided",
+            "calls": 3378,
+            "self_cpu_time_us": 6988.9,
+            "total_cpu_time_us": 6988.9,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::pow",
+            "calls": 8,
+            "self_cpu_time_us": 6969.0,
+            "total_cpu_time_us": 6993.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::fill_",
+            "calls": 2678,
+            "self_cpu_time_us": 6925.1,
+            "total_cpu_time_us": 6925.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::logsumexp",
+            "calls": 286,
+            "self_cpu_time_us": 6547.3,
+            "total_cpu_time_us": 36774.0,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::empty",
+            "calls": 2960,
+            "self_cpu_time_us": 6358.7,
+            "total_cpu_time_us": 6358.7,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::expand",
+            "calls": 1333,
+            "self_cpu_time_us": 6198.6,
+            "total_cpu_time_us": 7688.1,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::sub",
+            "calls": 679,
+            "self_cpu_time_us": 6191.3,
+            "total_cpu_time_us": 7043.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::slice",
+            "calls": 1110,
+            "self_cpu_time_us": 6184.6,
+            "total_cpu_time_us": 7705.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::nonzero",
+            "calls": 350,
+            "self_cpu_time_us": 5936.2,
+            "total_cpu_time_us": 7407.2,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::convolution_backward",
+            "calls": 4,
+            "self_cpu_time_us": 5858.9,
+            "total_cpu_time_us": 5949.8,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          },
+          {
+            "operator": "aten::ne",
+            "calls": 391,
+            "self_cpu_time_us": 5735.2,
+            "total_cpu_time_us": 10444.5,
+            "self_device_time_us": 0.0,
+            "self_cpu_memory_bytes": 0,
+            "self_device_memory_bytes": 0
+          }
+        ],
+        "top_operator_stacks": [
+          {
+            "operator": "ProfilerStep*",
+            "calls": 1,
+            "self_cpu_time_us": 825479.9,
+            "stack": [
+              "<built-in method _record_function_enter_new of pybind11_builtins.pybind11_detail_function_record_v1_msvc_md_mscver19 object at 0x000001B32E7A0F50>",
+              "torch\\_ops.py(1338): __call__",
+              "torch\\autograd\\profiler.py(941): __enter__",
+              "torch\\profiler\\profiler.py(1520): step",
+              "profile_training_pipeline.py(415): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 34,
+            "self_cpu_time_us": 31062.9,
+            "stack": [
+              "<built-in function linear>",
+              "policy.py(41): _manual_gru_sequence",
+              "policy.py(626): _run_recurrent_sequence",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 4,
+            "self_cpu_time_us": 26563.5,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_6",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_4",
+              "policy.py(1361): _composition_candidate_logits",
+              "policy.py(2110): evaluate_strategy_actions",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped"
+            ]
+          },
+          {
+            "operator": "aten::sqrt",
+            "calls": 96,
+            "self_cpu_time_us": 18202.8,
+            "stack": [
+              "<built-in method sqrt of Tensor object at 0x000001B336696940>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "autograd::engine::evaluate_function: AddmmBackward0",
+            "calls": 208,
+            "self_cpu_time_us": 16516.4,
+            "stack": [
+              "<built-in method run_backward of torch._C._EngineBase object at 0x000001B317F67890>",
+              "torch\\autograd\\graph.py(1100): _engine_run_backward",
+              "torch\\autograd\\__init__.py(255): backward",
+              "torch\\_tensor.py(566): backward",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::addcdiv_",
+            "calls": 96,
+            "self_cpu_time_us": 14777.7,
+            "stack": [
+              "<built-in method addcdiv_ of Parameter object at 0x000001B3311400A0>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::div",
+            "calls": 96,
+            "self_cpu_time_us": 13687.3,
+            "stack": [
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 2,
+            "self_cpu_time_us": 13571.1,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_6",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_4",
+              "policy.py(1361): _composition_candidate_logits",
+              "policy.py(2110): evaluate_strategy_actions",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 18,
+            "self_cpu_time_us": 13493.9,
+            "stack": [
+              "<built-in function linear>",
+              "policy.py(41): _manual_gru_sequence",
+              "policy.py(626): _run_recurrent_sequence",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update"
+            ]
+          },
+          {
+            "operator": "aten::add_",
+            "calls": 636,
+            "self_cpu_time_us": 13248.8,
+            "stack": [
+              "<built-in method run_backward of torch._C._EngineBase object at 0x000001B317F67890>",
+              "torch\\autograd\\graph.py(1100): _engine_run_backward",
+              "torch\\autograd\\__init__.py(255): backward",
+              "torch\\_tensor.py(566): backward",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 4,
+            "self_cpu_time_us": 11816.1,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_2",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 16,
+            "self_cpu_time_us": 11610.3,
+            "stack": [
+              "<built-in method gru_cell of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\modules\\rnn.py(1845): forward",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(434): profiled_gru_forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: GRUCell_0",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::lerp_",
+            "calls": 96,
+            "self_cpu_time_us": 9885.1,
+            "stack": [
+              "<built-in method lerp_ of Tensor object at 0x000001B336696DF0>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::addcmul_",
+            "calls": 96,
+            "self_cpu_time_us": 9471.8,
+            "stack": [
+              "<built-in method addcmul_ of Tensor object at 0x000001B336696940>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 32,
+            "self_cpu_time_us": 7816.1,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_9",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_5",
+              "policy.py(945): _candidate_logits",
+              "policy.py(953): _add_shop_opportunity_to_buy_logit",
+              "policy.py(2556): _evaluate_actions_single",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::mul_",
+            "calls": 96,
+            "self_cpu_time_us": 7287.1,
+            "stack": [
+              "<built-in method _foreach_mul_ of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\utils\\clip_grad.py(119): _clip_grads_with_norm_",
+              "torch\\nn\\utils\\clip_grad.py(39): _no_grad_wrapper",
+              "torch\\nn\\utils\\clip_grad.py(184): clip_grad_norm_",
+              "torch\\nn\\utils\\clip_grad.py(39): _no_grad_wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 8,
+            "self_cpu_time_us": 6987.8,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_6",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_4",
+              "policy.py(1361): _composition_candidate_logits",
+              "policy.py(1477): _sample_target_level_actions",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::pow",
+            "calls": 8,
+            "self_cpu_time_us": 6969.0,
+            "stack": [
+              "<built-in method pow of Tensor object at 0x000001B33882FA20>",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::mul_",
+            "calls": 96,
+            "self_cpu_time_us": 6722.4,
+            "stack": [
+              "<built-in method mul_ of Tensor object at 0x000001B336696940>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 8,
+            "self_cpu_time_us": 5569.0,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_2",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main"
+            ]
+          },
+          {
+            "operator": "aten::convolution_backward",
+            "calls": 2,
+            "self_cpu_time_us": 4951.0,
+            "stack": [
+              "<built-in method conv2d of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\modules\\conv.py(546): _conv_forward",
+              "torch\\nn\\modules\\conv.py(564): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Conv2d_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_0",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 2,
+            "self_cpu_time_us": 4937.7,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_0",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_16",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::add_",
+            "calls": 96,
+            "self_cpu_time_us": 4875.4,
+            "stack": [
+              "<built-in method add_ of Tensor object at 0x000001B336579B30>",
+              "torch\\optim\\adam.py(348): _single_tensor_adam",
+              "torch\\optim\\adam.py(903): adam",
+              "torch\\optim\\optimizer.py(140): maybe_fallback",
+              "torch\\optim\\adam.py(215): step",
+              "torch\\optim\\optimizer.py(59): _use_grad",
+              "torch\\optim\\optimizer.py(546): wrapper",
+              "torch\\optim\\lr_scheduler.py(162): wrapper",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 2,
+            "self_cpu_time_us": 4764.7,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_0",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_15",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::add",
+            "calls": 122,
+            "self_cpu_time_us": 4754.0,
+            "stack": [
+              "<built-in method run_backward of torch._C._EngineBase object at 0x000001B317F67890>",
+              "torch\\autograd\\graph.py(1100): _engine_run_backward",
+              "torch\\autograd\\__init__.py(255): backward",
+              "torch\\_tensor.py(566): backward",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::sum",
+            "calls": 278,
+            "self_cpu_time_us": 4720.3,
+            "stack": [
+              "<built-in method run_backward of torch._C._EngineBase object at 0x000001B317F67890>",
+              "torch\\autograd\\graph.py(1100): _engine_run_backward",
+              "torch\\autograd\\__init__.py(255): backward",
+              "torch\\_tensor.py(566): backward",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 16,
+            "self_cpu_time_us": 3944.6,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_9",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_5",
+              "policy.py(945): _candidate_logits",
+              "policy.py(953): _add_shop_opportunity_to_buy_logit",
+              "policy.py(2556): _evaluate_actions_single",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 2,
+            "self_cpu_time_us": 3618.8,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_2",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::logsumexp",
+            "calls": 132,
+            "self_cpu_time_us": 2680.9,
+            "stack": [
+              "<built-in method logsumexp of Tensor object at 0x000001B33669ED50>",
+              "torch\\distributions\\categorical.py(56): __init__",
+              "policy.py(2556): _evaluate_actions_single",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update"
+            ]
+          },
+          {
+            "operator": "aten::mkldnn_convolution",
+            "calls": 8,
+            "self_cpu_time_us": 2602.3,
+            "stack": [
+              "<built-in method conv2d of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\modules\\conv.py(546): _conv_forward",
+              "torch\\nn\\modules\\conv.py(564): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Conv2d_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_0",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::mm",
+            "calls": 4,
+            "self_cpu_time_us": 2539.5,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_2",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_2",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure"
+            ]
+          },
+          {
+            "operator": "aten::mkldnn_convolution",
+            "calls": 8,
+            "self_cpu_time_us": 2515.7,
+            "stack": [
+              "<built-in method conv2d of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\modules\\conv.py(546): _conv_forward",
+              "torch\\nn\\modules\\conv.py(564): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Conv2d_0",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_0",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::unsqueeze",
+            "calls": 8,
+            "self_cpu_time_us": 2475.6,
+            "stack": [
+              "<built-in method unsqueeze of Tensor object at 0x000001B335F658B0>",
+              "policy.py(945): _candidate_logits",
+              "policy.py(953): _add_shop_opportunity_to_buy_logit",
+              "policy.py(1654): _get_action_and_value_impl",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::index_select",
+            "calls": 186,
+            "self_cpu_time_us": 2387.0,
+            "stack": [
+              "<built-in method index_select of Tensor object at 0x000001B336551D60>",
+              "policy.py(2556): _evaluate_actions_single",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train"
+            ]
+          },
+          {
+            "operator": "aten::select",
+            "calls": 496,
+            "self_cpu_time_us": 2336.4,
+            "stack": [
+              "policy.py(1415): _target_level_candidate_features",
+              "policy.py(1517): _active_target_level_features",
+              "policy.py(2556): _evaluate_actions_single",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update"
+            ]
+          },
+          {
+            "operator": "aten::nonzero",
+            "calls": 8,
+            "self_cpu_time_us": 2265.6,
+            "stack": [
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::mkldnn_convolution",
+            "calls": 2,
+            "self_cpu_time_us": 2099.8,
+            "stack": [
+              "<built-in method conv2d of type object at 0x00007FF8A0B4D7B0>",
+              "torch\\nn\\modules\\conv.py(546): _conv_forward",
+              "torch\\nn\\modules\\conv.py(564): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Conv2d_1",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_0",
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions"
+            ]
+          },
+          {
+            "operator": "aten::addmm",
+            "calls": 8,
+            "self_cpu_time_us": 2027.9,
+            "stack": [
+              "<built-in function linear>",
+              "torch\\nn\\modules\\linear.py(130): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Linear_9",
+              "torch\\nn\\modules\\container.py(254): forward",
+              "torch\\nn\\modules\\module.py(1791): _call_impl",
+              "nn.Module: Sequential_5",
+              "policy.py(945): _candidate_logits",
+              "policy.py(953): _add_shop_opportunity_to_buy_logit",
+              "policy.py(1654): _get_action_and_value_impl",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main"
+            ]
+          },
+          {
+            "operator": "aten::index_select",
+            "calls": 88,
+            "self_cpu_time_us": 2021.4,
+            "stack": [
+              "<built-in method index_select of Tensor object at 0x000001B336551D60>",
+              "rollout.py(1929): sequence_tensor",
+              "rollout.py(1959): gather",
+              "rollout.py(1893): get_recurrent_batches",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update",
+              "trainer.py(1588): train",
+              "profile_training_pipeline.py(898): main",
+              "profile_training_pipeline.py(1292): <module>"
+            ]
+          },
+          {
+            "operator": "aten::mul",
+            "calls": 6,
+            "self_cpu_time_us": 1933.3,
+            "stack": [
+              "policy.py(685): encode",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "policy.py(2361): evaluate_actions",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(89): compute_loss",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(115): wrapped",
+              "ppo.py(365): update",
+              "profile_training_pipeline.py(96): measure",
+              "profile_training_pipeline.py(410): profiled_ppo_update"
+            ]
+          }
+        ],
+        "with_stack": true,
+        "stack_capture_mode": "verbose",
+        "stack_grouped_event_count": 4225,
+        "stack_grouped_events_with_stack": 4222,
+        "stack_attribution_status": "available",
+        "export_errors": []
+      },
+      "recurrent_profile": {
+        "gru_cell_forward_autograd": {
+          "calls": 0,
+          "total_ms": 0.0,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "gru_cell_forward_no_grad": {
+          "calls": 18,
+          "total_ms": 45.319,
+          "mean_ms": 2.518,
+          "median_ms": 1.776,
+          "p95_ms": 3.277,
+          "p99_ms": 12.83,
+          "min_ms": 1.153,
+          "max_ms": 12.83
+        },
+        "gru_cell_backward": {
+          "calls": 0,
+          "total_ms": 0.0,
+          "mean_ms": 0.0,
+          "median_ms": 0.0,
+          "p95_ms": 0.0,
+          "p99_ms": 0.0,
+          "min_ms": 0.0,
+          "max_ms": 0.0
+        },
+        "measured_autograd_forward_plus_backward_ms": 0.0,
+        "backward_share_pct": null,
+        "note": "Forward is split by torch.is_grad_enabled. Backward is measured per GRUCell autograd node, from output-gradient arrival to completion of gradients for differentiable inputs. The ratio uses only autograd-enabled forward plus measured GRUCell backward.",
+        "implementation": "eager"
+      },
+      "counters": {
+        "native.strategic_profile.after_calls": 24,
+        "native.strategic_profile.after_nanoseconds": 119300,
+        "native.strategic_profile.before_calls": 128,
+        "native.strategic_profile.before_nanoseconds": 792900,
+        "native.strategic_profile.calls": 152,
+        "native.strategic_profile.candidate_evaluations": 201,
+        "native.strategic_profile.lobby_0.after_calls": 24,
+        "native.strategic_profile.lobby_0.after_nanoseconds": 119300,
+        "native.strategic_profile.lobby_0.before_calls": 128,
+        "native.strategic_profile.lobby_0.before_nanoseconds": 792900,
+        "native.strategic_profile.lobby_0.calls": 152,
+        "native.strategic_profile.lobby_0.candidate_evaluations": 201,
+        "native.strategic_profile.lobby_0.total_nanoseconds": 912200,
+        "native.strategic_profile.lobby_0.trait_recalculations": 152,
+        "native.strategic_profile.total_nanoseconds": 912200,
+        "native.strategic_profile.trait_recalculations": 152,
+        "native.transport_buffer_bytes": 5009712,
+        "native.transport_buffer_count": 181,
+        "rollout.tensor_bytes_copied": 4721408
+      }
+    }
+  ],
+  "process": {
+    "wall_ms": 49094.741,
+    "cpu_ms": 55093.75,
+    "python_tracemalloc_enabled": false,
+    "python_tracemalloc_current_bytes": null,
+    "python_tracemalloc_peak_bytes": null,
+    "memory_before": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    },
+    "memory_after": {
+      "rss_bytes": null,
+      "vms_bytes": null,
+      "peak_rss_platform_units": null,
+      "peak_rss_units": null,
+      "native_heap_used_bytes": null,
+      "native_heap_free_bytes": null,
+      "native_heap_free_chunks": null
+    }
+  },
+  "limitations": [
+    "native.strategic_profile.capture/before/after are native Engine timings enabled per engine only by the benchmark's NativeCallProxy; candidate_evaluations and trait_recalculations are native counters",
+    "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
+    "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
+    "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
+    "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
+    "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
+    "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
+    "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",
+    "native_transport_buffer_count/bytes cover native PPO carrier arrays; item/anvil views share their numeric owner",
+    "rollout_tensor_bytes_copied counts explicit tensor payloads copied into RolloutBuffer storage",
+    "tracemalloc excludes native C++ allocations and some allocator-owned memory",
+    "RSS is process-wide and sampled before/after; use an external sampler for peak RSS over time",
+    "profiling hooks add overhead; compare revisions using the same script and configuration",
+    "each repeat/lobby-count run uses a separate fresh checkpoint/log directory",
+    "functional trace hashes actions, rewards, dones, observations, masks, semantic arrays and native decision hashes when exposed",
+    "three repeat-derived seeds are compared identically across all revisions",
+    "optional torch.profiler traces are bounded to warm-up plus one active PPO update per run; shape and memory recording are disabled to limit export overhead",
+    "Chrome traces and operator summaries are local profiling artifacts and should not be committed"
+  ]
+}
