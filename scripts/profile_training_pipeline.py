@@ -47,6 +47,12 @@ class Profiler:
         self.functional_rows = 0
         self.native_hash_rows = []
         self.rollout_buffer = None
+        # Detached scalar counts are transferred to CPU only when the run report
+        # is finalized, avoiding a per-decision CUDA synchronization.
+        self.composition_candidate_mask_samples = []
+        self.composition_candidate_input_samples = []
+        self.strategy_decision_row_samples = []
+        self.composition_sampler_samples = []
         self.started = time.perf_counter()
 
     def digest_text(self, name, value):
@@ -142,6 +148,131 @@ class Profiler:
     def report(self):
         return {name: self.summarize(values)
                 for name, values in sorted(self.samples.items())}
+
+    def composition_candidate_mask_report(self):
+        samples = self.composition_candidate_mask_samples
+        if not samples:
+            empty_summary = {
+                "calls": 0,
+                "candidate_count": 0,
+                "legal_candidate_count": 0,
+                "weighted_legal_density_pct": None,
+                "mean_call_density_pct": None,
+                "median_call_density_pct": None,
+                "p95_call_density_pct": None,
+                "compact_path_calls": 0,
+                "dense_path_calls": 0,
+                "density_buckets": {},
+            }
+            return {"overall": empty_summary, "by_option_count": {}}
+
+        import torch
+
+        def summarize(group):
+            if not group:
+                return {
+                    "calls": 0,
+                    "candidate_count": 0,
+                    "legal_candidate_count": 0,
+                    "weighted_legal_density_pct": None,
+                    "mean_call_density_pct": None,
+                    "median_call_density_pct": None,
+                    "p95_call_density_pct": None,
+                    "compact_path_calls": 0,
+                    "dense_path_calls": 0,
+                    "density_buckets": {},
+                }
+            legal_counts = torch.stack([sample[0] for sample in group]).cpu().tolist()
+            totals = [sample[1] for sample in group]
+            densities = [
+                100.0 * legal / total for legal, total in zip(legal_counts, totals)
+            ]
+            ordered = sorted(densities)
+
+            def percentile(values, q):
+                return values[min(len(values) - 1, round((len(values) - 1) * q))]
+
+            buckets = {
+                "lt_50_pct": 0,
+                "50_to_75_pct": 0,
+                "75_to_90_pct": 0,
+                "90_to_95_pct": 0,
+                "gte_95_pct": 0,
+            }
+            for density in densities:
+                if density < 50.0:
+                    buckets["lt_50_pct"] += 1
+                elif density < 75.0:
+                    buckets["50_to_75_pct"] += 1
+                elif density < 90.0:
+                    buckets["75_to_90_pct"] += 1
+                elif density < 95.0:
+                    buckets["90_to_95_pct"] += 1
+                else:
+                    buckets["gte_95_pct"] += 1
+
+            total_candidates = sum(totals)
+            total_legal = sum(legal_counts)
+            return {
+                "calls": len(group),
+                "candidate_count": int(total_candidates),
+                "legal_candidate_count": int(total_legal),
+                "weighted_legal_density_pct": round(
+                    100.0 * total_legal / total_candidates, 3
+                ) if total_candidates else None,
+                "mean_call_density_pct": round(statistics.fmean(densities), 3),
+                "median_call_density_pct": round(statistics.median(densities), 3),
+                "p95_call_density_pct": round(percentile(ordered, 0.95), 3),
+                "compact_path_calls": sum(density < 95.0 for density in densities),
+                "dense_path_calls": sum(density >= 95.0 for density in densities),
+                "density_buckets": buckets,
+            }
+
+        grouped = {}
+        for option_count in sorted({sample[2] for sample in samples}):
+            label = f"options_{option_count}"
+            grouped[label] = summarize([
+                sample for sample in samples if sample[2] == option_count
+            ])
+        return {
+            "overall": summarize(samples),
+            "by_option_count": grouped,
+        }
+
+    def composition_candidate_flow_report(self):
+        import torch
+
+        inputs = self.composition_candidate_input_samples
+        mask_rows = (
+            torch.stack([sample[5] for sample in inputs]).cpu().tolist()
+            if inputs else []
+        )
+        option_counts = {}
+        for sample in inputs:
+            for count in sample[4]:
+                key = f"options_{count}"
+                option_counts[key] = option_counts.get(key, 0) + 1
+
+        sampler_samples = self.composition_sampler_samples
+        sampler_legal = (
+            torch.stack([sample[1] for sample in sampler_samples]).cpu().tolist()
+            if sampler_samples else []
+        )
+        return {
+            "projection_batches": len(inputs),
+            "player_rows": sum(sample[0] for sample in inputs),
+            "sidecar_sets_present": sum(sample[1] for sample in inputs),
+            "sidecar_sets_valid": sum(sample[2] for sample in inputs),
+            "candidate_options_total": sum(sample[3] for sample in inputs),
+            "candidate_option_count_distribution": dict(sorted(option_counts.items())),
+            "semantic_mask_rows_with_candidates": int(sum(mask_rows)),
+            "strategy_decision_batches": len(self.strategy_decision_row_samples),
+            "strategy_decision_rows": int(sum(self.strategy_decision_row_samples)),
+            "composition_decision_batches": len(sampler_samples),
+            "composition_decision_rows": int(sum(sample[0] for sample in sampler_samples)),
+            "composition_sampler_candidate_slots": int(sum(sample[2] for sample in sampler_samples)),
+            "composition_sampler_legal_candidates": int(sum(sampler_legal)),
+        }
 
     def recurrent_report(self):
         forward = self.summarize(
@@ -270,6 +401,27 @@ class NativeCallProxy:
 
     def __setattr__(self, name, value):
         setattr(self._target, name, value)
+
+
+def recurrent_sequence_compile_report(policy):
+    """Report requested and actually selected recurrent sequence replay path."""
+    requested = bool(getattr(policy, "recurrent_sequence_compile_enabled", False))
+    failed = bool(getattr(policy, "_recurrent_sequence_compile_failed", False))
+    compiled_callable = getattr(policy, "_compiled_recurrent_sequence", None) is not None
+    if not requested:
+        effective_path = "eager_disabled"
+    elif failed:
+        effective_path = "eager_fallback"
+    elif compiled_callable:
+        effective_path = "compiled"
+    else:
+        effective_path = "requested_not_exercised"
+    return {
+        "requested": requested,
+        "compile_failed": failed,
+        "compiled_callable_initialized": compiled_callable,
+        "effective_path": effective_path,
+    }
 
 
 def git_revision():
@@ -493,14 +645,106 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
             "policy.get_action_with_diagnostics")
     wrap_if(TFTPolicy, "get_value", "policy.get_value")
     wrap_if(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
+
+    original_strategy_sampler = TFTPolicy._sample_strategy_actions
+
+    def profiled_strategy_sampler(self, recurrent_features, *args, **kwargs):
+        profiler.strategy_decision_row_samples.append(int(recurrent_features.shape[0]))
+        return profiler.measure(
+            "policy.sample_strategy_actions", original_strategy_sampler,
+            self, recurrent_features, *args, **kwargs,
+        )
+
+    TFTPolicy._sample_strategy_actions = profiled_strategy_sampler
+
+    original_composition_sampler = TFTPolicy._sample_composition_actions
+
+    def profiled_composition_sampler(
+        self, recurrent_features, candidate_features, candidate_mask,
+        selected_strategies, *args, **kwargs,
+    ):
+        profiler.composition_sampler_samples.append(
+            (
+                int(recurrent_features.shape[0]),
+                candidate_mask.detach().sum(),
+                int(candidate_mask.numel()),
+                int(candidate_mask.shape[-1]),
+            )
+        )
+        return profiler.measure(
+            "policy.sample_composition_actions", original_composition_sampler,
+            self, recurrent_features, candidate_features, candidate_mask,
+            selected_strategies, *args, **kwargs,
+        )
+
+    TFTPolicy._sample_composition_actions = profiled_composition_sampler
+
+    original_composition_candidate_logits = TFTPolicy._composition_candidate_logits
+
+    def profiled_composition_candidate_logits(self, *args, **kwargs):
+        candidate_mask = kwargs.get("candidate_mask")
+        if candidate_mask is None and len(args) >= 4:
+            candidate_mask = args[3]
+        if (
+            isinstance(candidate_mask, torch.Tensor)
+            and candidate_mask.dtype == torch.bool
+        ):
+            profiler.composition_candidate_mask_samples.append(
+                (
+                    candidate_mask.detach().sum(),
+                    int(candidate_mask.numel()),
+                    int(candidate_mask.shape[-1]),
+                )
+            )
+        return profiler.measure(
+            "policy.composition_candidate_logits",
+            original_composition_candidate_logits,
+            self,
+            *args,
+            **kwargs,
+        )
+
+    TFTPolicy._composition_candidate_logits = profiled_composition_candidate_logits
     wrap_if(trainer_module.Trainer, "_actions_to_native_batch",
             "actions.prepare_native_batch")
 
     if NativePPOInputBatch is not None:
+        original_from_projection = NativePPOInputBatch.from_projection.__func__
+
+        def profiled_from_projection(cls, observations, packed_masks, projection, device):
+            result = profiler.measure(
+                "native.ppo_input.project", original_from_projection,
+                cls, observations, packed_masks, projection, device,
+            )
+            sidecar = projection.get("composition_candidates")
+            candidate_rows = []
+            if isinstance(sidecar, (list, tuple)):
+                for lobby_rows in sidecar:
+                    if isinstance(lobby_rows, (list, tuple)):
+                        candidate_rows.extend(lobby_rows)
+            present_sets = [row for row in candidate_rows if isinstance(row, dict)]
+            valid_sets = [
+                row for row in present_sets
+                if row.get("valid") is True and isinstance(row.get("options"), list)
+            ]
+            candidate_option_counts = tuple(len(row["options"]) for row in valid_sets)
+            semantic_mask = result.semantic_state.get("composition_candidate_mask")
+            mask_rows = (
+                semantic_mask.any(dim=-1).sum().detach()
+                if isinstance(semantic_mask, torch.Tensor)
+                else torch.zeros((), dtype=torch.int64)
+            )
+            profiler.composition_candidate_input_samples.append(
+                (
+                    len(candidate_rows), len(present_sets), len(valid_sets),
+                    sum(candidate_option_counts), candidate_option_counts, mask_rows,
+                )
+            )
+            return result
+
+        NativePPOInputBatch.from_projection = classmethod(profiled_from_projection)
         wrap_if(NativePPOInputBatch, "from_native_payload",
                 "native.ppo_input.adapt")
-        wrap_if(NativePPOInputBatch, "from_projection",
-                "native.ppo_input.project")
 
     # Count the tensor payload copied into RolloutBuffer's preallocated storage.
     original_add = RolloutBuffer.add
@@ -644,6 +888,19 @@ def summarize_profiler_stacks(events, operator_names, limit=10, max_frames=12):
         stack = getattr(event, "stack", None) or ()
         if not stack:
             continue
+        # Exclude stacks that identify a concrete Python source file outside
+        # the PPO policy/trainer, but keep opaque/deep frames when the profiler
+        # backend does not expose source-file context.
+        normalized_stack = [
+            str(frame).replace("\\", "/").lower() for frame in stack
+        ]
+        has_source_context = any(".py" in frame for frame in normalized_stack)
+        has_ppo_context = any(
+            "policy.py" in frame or "trainer.py" in frame
+            for frame in normalized_stack
+        )
+        if has_source_context and not has_ppo_context:
+            continue
         rows.append({
             "operator": name,
             "calls": int(getattr(event, "count", 1) or 1),
@@ -677,6 +934,12 @@ def main():
                         choices=("default", "reduce-overhead", "max-autotune",
                                  "max-autotune-no-cudagraphs"),
                         default="default")
+    parser.add_argument("--sequence-compile", action="store_true",
+                        help="Opt in to torch.compile for recurrent sequence replay.")
+    parser.add_argument("--sequence-compile-mode",
+                        choices=("default", "reduce-overhead", "max-autotune",
+                                 "max-autotune-no-cudagraphs"),
+                        default="default")
     parser.add_argument("--torch-profiler", action="store_true",
                         help="Capture a bounded PyTorch operator trace for each run; adds overhead.")
     parser.add_argument("--torch-profiler-top-ops", type=int, default=40,
@@ -690,6 +953,8 @@ def main():
     # Set before policy import/construction and before profiler instrumentation.
     os.environ["TFT_GRU_COMPILE"] = "0" if args.no_compile_gru else "1"
     os.environ["TFT_GRU_COMPILE_MODE"] = args.gru_compile_mode
+    os.environ["TFT_GRU_SEQUENCE_COMPILE"] = "1" if args.sequence_compile else "0"
+    os.environ["TFT_GRU_SEQUENCE_COMPILE_MODE"] = args.sequence_compile_mode
 
     if not 0 <= args.seed <= 0xFFFFFFFF or args.seed + args.repeats - 1 > 0xFFFFFFFF:
         parser.error("--seed and repeat-derived seeds must fit uint32")
@@ -765,6 +1030,8 @@ def main():
                 "TFT_PPO_DEVICE": args.device,
                 "TFT_GRU_COMPILE": "0" if args.no_compile_gru else "1",
                 "TFT_GRU_COMPILE_MODE": args.gru_compile_mode,
+                "TFT_GRU_SEQUENCE_COMPILE": "1" if args.sequence_compile else "0",
+                "TFT_GRU_SEQUENCE_COMPILE_MODE": args.sequence_compile_mode,
                 "TFT_LOBBY_WORKERS": "0",
                 "TFT_CHECKPOINT_PATH": str(run_dir / "native_ppo_checkpoint.pt"),
                 "TFT_RUN_MANIFEST_PATH": str(run_dir / "run_manifest.json"),
@@ -957,6 +1224,15 @@ def main():
                         # aten::copy_ even when PyTorch had captured their stacks.
                         limit=max(10, args.torch_profiler_top_ops),
                     ) if args.torch_profiler_with_stack else []
+                    # Keep copy attribution independent from the global top-N
+                    # ranking. High-frequency copy_ events can be omitted from the
+                    # global stack list even when their aggregate operator row is
+                    # prominent (as happened in the eager PPO profile).
+                    copy_operator_stacks = summarize_profiler_stacks(
+                        grouped_stack_events,
+                        {"aten::copy_"},
+                        limit=50,
+                    ) if args.torch_profiler_with_stack else []
                     stack_events_with_stack = sum(
                         1 for event in grouped_stack_events
                         if getattr(event, "stack", None)
@@ -969,6 +1245,7 @@ def main():
                         "active_updates": active_updates,
                         "top_operators": operator_rows,
                         "top_operator_stacks": top_operator_stacks,
+                        "copy_operator_stacks": copy_operator_stacks,
                         "with_stack": bool(args.torch_profiler_with_stack),
                         "stack_capture_mode": stack_capture_mode,
                         "stack_grouped_event_count": len(grouped_stack_events),
@@ -1046,6 +1323,7 @@ def main():
                     "inclusive policy.evaluate_actions and ppo.update timings."
                 )
 
+            sequence_compile_profile = recurrent_sequence_compile_report(trainer.policy)
             reports.append({
                 "repeat": repeat_index,
                 "seed": run_seed,
@@ -1129,7 +1407,14 @@ def main():
                 "device": str(trainer.device),
                 "gru_compile_enabled": bool(trainer.policy.recurrent_compile_enabled),
                 "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
+                "recurrent_sequence_compile": sequence_compile_profile,
                 "timings": profiler.report(),
+                "composition_candidate_mask_profile": (
+                    profiler.composition_candidate_mask_report()
+                ),
+                "composition_candidate_flow_profile": (
+                    profiler.composition_candidate_flow_report()
+                ),
                 "torch_profiler": torch_profile_summary,
                 "recurrent_profile": recurrent_profile,
                 "counters": profiler.counter_report(),
@@ -1210,6 +1495,8 @@ def main():
             "device": args.device,
             "gru_compile_enabled": not bool(args.no_compile_gru),
             "gru_compile_mode": args.gru_compile_mode if not args.no_compile_gru else None,
+            "recurrent_sequence_compile_enabled": bool(args.sequence_compile),
+            "recurrent_sequence_compile_mode": args.sequence_compile_mode if args.sequence_compile else None,
             "ppo_enabled": True,
             "semantic_batch_enabled": True,
             "profiling_feature_flag": "NativeCallProxy enables aggregated and per-lobby strategic profile metrics for benchmark runs only",
@@ -1239,7 +1526,9 @@ def main():
             "rollout.recurrent_batches includes lazy generator consumption by PPO; interpret it alongside ppo.update_total and do not sum inclusive timings",
             "policy.encode, policy.gru_cell, policy.gru_cell_backward, policy.candidate_features, policy.item_state_features and policy.critic_value isolate major policy sub-stages; parent timings are inclusive and must not be summed",
             "eager runs instrument each GRUCell forward/backward node; compiled runs disable those hooks to avoid graph breaks and use inclusive policy/PPO timings",
-            "torch.compile is enabled by default; use --no-compile-gru or TFT_GRU_COMPILE=0 to opt out; the first invocation includes lazy compilation cost, so warm-up must be excluded or reported separately when comparing steady-state throughput",
+            "GRUCell compilation is controlled independently by --no-compile-gru/TFT_GRU_COMPILE; recurrent sequence replay compilation is opt-in via --sequence-compile/TFT_GRU_SEQUENCE_COMPILE and each run records requested, initialized, failed and effective path state",
+            "sequence-compile reports compiled only when the compiled callable was initialized and no fallback was recorded; requested_not_exercised means the replay path was not reached during the measured training run",
+            "torch.compile includes lazy compilation cost on first invocation; compare cold-start cost separately from warmed steady-state updates",
             "audit.temporal_attribution and audit.action_efficiency isolate Python audit consumers; native carrier extraction inside binding calls remains included in binding timings",
             "wrapper.step is inclusive and contains binding calls; do not sum inclusive timing rows",
             "native_heap_used_bytes is a glibc mallinfo2 live-heap sample, not a count of every Engine allocation",

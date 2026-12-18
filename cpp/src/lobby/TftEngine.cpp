@@ -3814,8 +3814,24 @@ struct TFTEngine::Impl {
                 namespace ci = composition_intelligence;
                 auto& runtime = composition_intelligence_players[i];
                 const auto round_id = static_cast<std::uint32_t>(current_round);
+                // Candidate alternatives are generated from this exact native
+                // decision context before Composition Intelligence begins its
+                // per-cycle reset. Preserve only a set whose identity matches
+                // the sequence being published; begin_cycle clears prior-cycle
+                // planner outputs and must not erase this fresh PPO sidecar.
+                auto current_candidate_set = std::move(runtime.composition_candidate_set);
+                if (!current_candidate_set.is_object() ||
+                    current_candidate_set.value("schema_version", 0) != 1 ||
+                    current_candidate_set.value("match_id", std::uint64_t{0}) != episode_id ||
+                    current_candidate_set.value("player_id", -1) != static_cast<std::int32_t>(i) ||
+                    current_candidate_set.value("round", std::uint32_t{0}) != round_id ||
+                    current_candidate_set.value("source_sequence", std::uint64_t{0}) !=
+                        strategic_context_sequences[i]) {
+                    current_candidate_set = nullptr;
+                }
                 runtime.begin_cycle(episode_id, static_cast<std::int32_t>(i), round_id,
-                    composition_diagnostics_enabled, composition_diagnostics_debug);
+                    composition_diagnostics_enabled, composition_diagnostics_debug,
+                    std::move(current_candidate_set));
                 const auto active_before = runtime.active.current();
                 ci::CompositionEvaluationContext composition_context;
                 // TransitionManager hysteresis is scoped to the real match/player

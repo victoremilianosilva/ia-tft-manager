@@ -120,7 +120,8 @@ public:
 
     void begin_cycle(std::uint64_t match_id, std::int32_t player_id,
                      std::uint32_t round, bool diagnostics_enabled = true,
-                     bool debug_enabled = false) {
+                     bool debug_enabled = false,
+                     nlohmann::json current_composition_candidate_set = nullptr) {
         diagnostics_enabled_ = diagnostics_enabled;
         debug_enabled_ = diagnostics_enabled && debug_enabled;
         match_id_ = match_id;
@@ -131,7 +132,7 @@ public:
         planner_evidence = PlannerEvidenceSnapshot{};
         unit_priorities = UnitPrioritySnapshot{};
         lineup = LineupPlan{};
-        composition_candidate_set = nullptr;
+        composition_candidate_set = std::move(current_composition_candidate_set);
         planner_outputs_valid = false;
     }
 

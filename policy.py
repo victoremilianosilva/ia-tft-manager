@@ -38,6 +38,26 @@ from semantic_observation import (
 )
 
 
+def _manual_gru_sequence(encoded_sequence, recurrent_state, episode_start, weight_ih, weight_hh, bias_ih, bias_hh):
+    """Pure tensor implementation of the PPO recurrent sequence replay."""
+    input_gates = F.linear(encoded_sequence, weight_ih, bias_ih)
+    hidden = recurrent_state
+    outputs = []
+    for time_index in range(encoded_sequence.shape[0]):
+        hidden = hidden * (~episode_start[time_index]).to(
+            dtype=encoded_sequence.dtype
+        ).unsqueeze(-1)
+        hidden_gates = F.linear(hidden, weight_hh, bias_hh)
+        input_reset, input_update, input_new = input_gates[time_index].chunk(3, dim=-1)
+        hidden_reset, hidden_update, hidden_new = hidden_gates.chunk(3, dim=-1)
+        reset_gate = torch.sigmoid(input_reset + hidden_reset)
+        update_gate = torch.sigmoid(input_update + hidden_update)
+        new_gate = torch.tanh(input_new + reset_gate * hidden_new)
+        hidden = new_gate + update_gate * (hidden - new_gate)
+        outputs.append(hidden)
+    return torch.stack(outputs, dim=0)
+
+
 class _TemporalMappingView(Mapping):
     """Reusable read-only mapping that exposes one timestep without rebuilding dicts."""
 
@@ -476,6 +496,11 @@ class TFTPolicy(nn.Module):
         self.recurrent_hidden_size = int(hidden_size)
         self.recurrent_cell = nn.GRUCell(hidden_size, hidden_size)
         self.recurrent_compile_enabled = self._configure_recurrent_compile()
+        # Full-sequence compilation is opt-in: the measured cold compile took
+        # ~154s on the target Windows CPU, so it must never surprise training.
+        self.recurrent_sequence_compile_enabled = self._read_recurrent_sequence_compile_flag()
+        self._compiled_recurrent_sequence = None
+        self._recurrent_sequence_compile_failed = False
         self.value_head = nn.Linear(hidden_size + CRITIC_MASK_EMBED_DIM, 1)
 
         # Native semantic state is an independent, versioned side input. A
@@ -587,13 +612,19 @@ class TFTPolicy(nn.Module):
         compile_module(mode=mode)
         return True
 
-    def _run_recurrent_sequence(self, encoded_sequence, recurrent_state, episode_start):
-        """Replay GRUCell over time while batching the input-side projection.
+    @staticmethod
+    def _read_recurrent_sequence_compile_flag():
+        raw = os.environ.get("TFT_GRU_SEQUENCE_COMPILE", "0").strip().lower()
+        if raw in {"1", "true", "yes", "on"}:
+            return True
+        if raw in {"0", "false", "no", "off", ""}:
+            return False
+        raise ValueError(
+            "TFT_GRU_SEQUENCE_COMPILE must be one of 1/0, true/false, yes/no or on/off."
+        )
 
-        The recurrent hidden projection remains sequential for exact BPTT semantics,
-        but the input projection is independent across timesteps and can be computed
-        in one batched linear operation.
-        """
+    def _run_recurrent_sequence(self, encoded_sequence, recurrent_state, episode_start):
+        """Replay the exact GRU sequence, optionally using a lazy compiled graph."""
         if encoded_sequence.ndim != 3:
             raise ValueError("Recurrent sequence input must be [time, agents, features].")
         time_steps, agents = encoded_sequence.shape[:2]
@@ -604,26 +635,52 @@ class TFTPolicy(nn.Module):
             raise ValueError("Recurrent sequence episode_start must be [time, agents].")
 
         cell = self.recurrent_cell
-        input_gates = F.linear(
-            encoded_sequence, cell.weight_ih, cell.bias_ih
+        args = (
+            encoded_sequence, recurrent_state, episode_start,
+            cell.weight_ih, cell.weight_hh, cell.bias_ih, cell.bias_hh,
         )
-        hidden = recurrent_state
-        outputs = []
-        for time_index in range(time_steps):
-            hidden = hidden * (~episode_start[time_index]).to(
-                dtype=encoded_sequence.dtype
-            ).unsqueeze(-1)
-            hidden_gates = F.linear(
-                hidden, cell.weight_hh, cell.bias_hh
-            )
-            input_reset, input_update, input_new = input_gates[time_index].chunk(3, dim=-1)
-            hidden_reset, hidden_update, hidden_new = hidden_gates.chunk(3, dim=-1)
-            reset_gate = torch.sigmoid(input_reset + hidden_reset)
-            update_gate = torch.sigmoid(input_update + hidden_update)
-            new_gate = torch.tanh(input_new + reset_gate * hidden_new)
-            hidden = new_gate + update_gate * (hidden - new_gate)
-            outputs.append(hidden)
-        return torch.stack(outputs, dim=0)
+        if self.recurrent_sequence_compile_enabled and not self._recurrent_sequence_compile_failed:
+            if self._compiled_recurrent_sequence is None:
+                mode = os.environ.get("TFT_GRU_SEQUENCE_COMPILE_MODE", "default").strip().lower()
+                supported_modes = {
+                    "default", "reduce-overhead", "max-autotune",
+                    "max-autotune-no-cudagraphs",
+                }
+                if mode not in supported_modes:
+                    raise ValueError(
+                        "TFT_GRU_SEQUENCE_COMPILE_MODE must be one of: "
+                        + ", ".join(sorted(supported_modes))
+                    )
+                if not self._windows_cpp_compiler_available():
+                    self._recurrent_sequence_compile_failed = True
+                    print(
+                        "⚠️ TFT_GRU_SEQUENCE_COMPILE habilitado, mas cl.exe não está no PATH; "
+                        "usando replay eager nesta execução."
+                    )
+                else:
+                    try:
+                        self._compiled_recurrent_sequence = torch.compile(
+                            _manual_gru_sequence, mode=mode
+                        )
+                    except Exception as exc:
+                        self._recurrent_sequence_compile_failed = True
+                        print(
+                            "⚠️ Não foi possível preparar a compilação da sequência GRU; "
+                            f"usando eager. Motivo: {type(exc).__name__}: {exc}"
+                        )
+            if self._compiled_recurrent_sequence is not None:
+                try:
+                    return self._compiled_recurrent_sequence(*args)
+                except Exception as exc:
+                    # A failed compiled invocation has not returned an output, so
+                    # replay the same inputs through the reference eager function.
+                    self._compiled_recurrent_sequence = None
+                    self._recurrent_sequence_compile_failed = True
+                    print(
+                        "⚠️ Falha no replay compilado da sequência GRU; "
+                        f"desativando-o e usando eager. Motivo: {type(exc).__name__}: {exc}"
+                    )
+        return _manual_gru_sequence(*args)
 
     def encode(self, obs, semantic_state=None, semantic_entities=None):
         """Encode only the identity-bound native semantic-state v9 projection."""
@@ -902,7 +959,7 @@ class TFTPolicy(nn.Module):
         log-probabilities remain consistent with the current policy.
         """
         if masks is None:
-            return type_logits
+            return type_logits, None
         batch_size = action_features.shape[0]
         buy_type = torch.zeros(batch_size, dtype=torch.long, device=action_features.device)
         buy_onehot = F.one_hot(
@@ -932,14 +989,19 @@ class TFTPolicy(nn.Module):
         )
         adjusted = type_logits.clone()
         adjusted[:, 0] = adjusted[:, 0] + shop_opportunity_value
-        return adjusted
+        # BUY slot scoring uses the same BUY-conditioned candidates. Return the
+        # differentiable logits so callers can reuse them instead of running the
+        # identical shop_head projection a second time.
+        return adjusted, shop_opportunity_logits
 
     def _critic_value(self, features, masks):
         """Estimate value from state features plus the independent exact-mask side input."""
+        # Native mask validation guarantees bool tensors on the observation
+        # device. Concatenate in bool and cast once, preserving contract order.
         mask_features = torch.cat([
-            masks[name].reshape(masks[name].shape[0], -1).to(dtype=features.dtype)
+            masks[name].reshape(masks[name].shape[0], -1)
             for name in MASK_SHAPES
-        ], dim=-1)
+        ], dim=-1).to(dtype=features.dtype)
         if mask_features.shape[-1] != CRITIC_MASK_FEATURE_DIM:
             raise ValueError(
                 f"Critic mask feature size mismatch: {mask_features.shape[-1]} != "
@@ -1302,7 +1364,8 @@ class TFTPolicy(nn.Module):
         }
 
     def _composition_candidate_logits(
-        self, recurrent_features, candidate_features, selected_strategies
+        self, recurrent_features, candidate_features, selected_strategies,
+        candidate_mask=None,
     ):
         if (
             not isinstance(candidate_features, torch.Tensor)
@@ -1319,16 +1382,60 @@ class TFTPolicy(nn.Module):
         )
         if (selected_strategies < 0).any():
             raise ValueError("Composition selection requires the PPO-selected strategic posture.")
-        candidate_embeddings = self.composition_candidate_encoder(candidate_features)
-        context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
-        strategy_context = F.one_hot(
-            selected_strategies, num_classes=len(STRATEGY_CHOICES)
-        ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
-            -1, candidate_embeddings.shape[1], -1
+        if candidate_mask is None:
+            candidate_embeddings = self.composition_candidate_encoder(candidate_features)
+            context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
+            strategy_context = F.one_hot(
+                selected_strategies, num_classes=len(STRATEGY_CHOICES)
+            ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
+                -1, candidate_embeddings.shape[1], -1
+            )
+            return self.composition_candidate_scorer(
+                torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
+            ).squeeze(-1)
+
+        if (
+            not isinstance(candidate_mask, torch.Tensor)
+            or candidate_mask.dtype != torch.bool
+            or tuple(candidate_mask.shape) != tuple(candidate_features.shape[:2])
+            or candidate_mask.device != recurrent_features.device
+            or not candidate_mask.any(dim=-1).all()
+        ):
+            raise ValueError("Composition candidate mask must be bool [batch, options] with at least one legal candidate per row.")
+
+        # CPU profiling shows compact scoring wins until masks are nearly dense.
+        # Keep the dense path at >=95% legality to avoid nonzero/gather/scatter
+        # overhead when very few candidates can be skipped.
+        if candidate_mask.float().mean().item() >= 0.95:
+            candidate_embeddings = self.composition_candidate_encoder(candidate_features)
+            context = recurrent_features.unsqueeze(1).expand_as(candidate_embeddings)
+            strategy_context = F.one_hot(
+                selected_strategies, num_classes=len(STRATEGY_CHOICES)
+            ).to(dtype=recurrent_features.dtype).unsqueeze(1).expand(
+                -1, candidate_embeddings.shape[1], -1
+            )
+            return self.composition_candidate_scorer(
+                torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
+            ).squeeze(-1)
+
+        rows, columns = candidate_mask.nonzero(as_tuple=True)
+        selected_embeddings = self.composition_candidate_encoder(
+            candidate_features[rows, columns]
         )
-        return self.composition_candidate_scorer(
-            torch.cat((context, candidate_embeddings, strategy_context), dim=-1)
+        selected_context = recurrent_features.index_select(0, rows)
+        selected_strategy_context = F.one_hot(
+            selected_strategies.index_select(0, rows),
+            num_classes=len(STRATEGY_CHOICES),
+        ).to(dtype=recurrent_features.dtype)
+        selected_logits = self.composition_candidate_scorer(
+            torch.cat(
+                (selected_context, selected_embeddings, selected_strategy_context),
+                dim=-1,
+            )
         ).squeeze(-1)
+        return candidate_features.new_zeros(candidate_mask.shape).index_put(
+            (rows, columns), selected_logits
+        )
 
     def _sample_composition_actions(
         self, recurrent_features, candidate_features, candidate_mask, selected_strategies,
@@ -1342,7 +1449,10 @@ class TFTPolicy(nn.Module):
             or not candidate_mask.any(dim=-1).all()
         ):
             raise ValueError("Every sampled composition decision requires at least one legal candidate.")
-        logits = self._composition_candidate_logits(recurrent_features, candidate_features, selected_strategies)
+        logits = self._composition_candidate_logits(
+            recurrent_features, candidate_features, selected_strategies,
+            candidate_mask=candidate_mask,
+        )
         logits = self._mask_logits(logits, candidate_mask)
         actions, distribution = self._sample_categorical(logits, deterministic)
         logprobs = distribution.log_prob(actions)
@@ -1369,6 +1479,10 @@ class TFTPolicy(nn.Module):
             raise ValueError("Target-level candidates require float32 semantic numeric [batch, features].")
         current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
         level_values = torch.arange(1, 11, dtype=torch.long, device=numeric.device)
+        level_values_float = torch.arange(
+            1, 11, dtype=numeric.dtype, device=numeric.device
+        )
+        current_levels_float = current_levels.to(dtype=numeric.dtype)
         candidate_mask = level_values.unsqueeze(0) >= current_levels.unsqueeze(-1)
         candidate_mask &= (
             (current_levels >= 1) & (current_levels <= 10)
@@ -1376,10 +1490,10 @@ class TFTPolicy(nn.Module):
 
         batch_size = numeric.shape[0]
         candidates = numeric.new_zeros((batch_size, 10, 16))
-        candidates[:, :, 0] = level_values.to(numeric.dtype).unsqueeze(0) / 10.0
+        candidates[:, :, 0] = level_values_float.unsqueeze(0) / 10.0
         candidates[:, :, 1] = (
-            level_values.unsqueeze(0) - current_levels.unsqueeze(-1)
-        ).to(numeric.dtype) / 10.0
+            level_values_float.unsqueeze(0) - current_levels_float.unsqueeze(-1)
+        ) / 10.0
         # Native planner target level is evidence, not a PPO label. Keep it as
         # one candidate feature so PPO can retain or override it contextually.
         candidates[:, :, 2] = (numeric[:, 71] * numeric[:, 70]).unsqueeze(-1)
@@ -1442,7 +1556,8 @@ class TFTPolicy(nn.Module):
             raise ValueError("Every target-level decision requires at least one legal level.")
         logits = self._mask_logits(
             self._composition_candidate_logits(
-                recurrent_features, candidate_features, selected_strategies
+                recurrent_features, candidate_features, selected_strategies,
+                candidate_mask=candidate_mask,
             ),
             candidate_mask,
         )
@@ -1471,13 +1586,52 @@ class TFTPolicy(nn.Module):
             or bool(((active_target_levels != -1) & ((active_target_levels < 1) | (active_target_levels > 10))).any())
         ):
             raise ValueError("active_target_levels must be aligned int64 values in [-1, 10].")
-        candidates, candidate_mask = self._target_level_candidate_features(semantic_state)
-        indices = active_target_levels.clamp(min=1, max=10) - 1
-        selected = candidates.gather(
-            1, indices.view(-1, 1, 1).expand(-1, 1, 16)
-        ).squeeze(1)
-        known_target = (active_target_levels >= 1) & candidate_mask.any(dim=-1)
-        return selected * known_target.to(selected.dtype).unsqueeze(-1)
+        # Compute only the selected level's features. Building the full [B, 10, 16]
+        # candidate tensor and gathering one row duplicated scalar features and XP
+        # projection work in both inference and recurrent PPO replay.
+        current_levels = torch.round(numeric[:, 6] * 10.0).to(dtype=torch.long)
+        selected_levels = active_target_levels.clamp(min=1, max=10)
+        selected_level_float = selected_levels.to(dtype=numeric.dtype)
+        current_levels_float = current_levels.to(dtype=numeric.dtype)
+
+        selected = numeric.new_zeros((numeric.shape[0], 16))
+        selected[:, 0] = selected_level_float / 10.0
+        selected[:, 1] = (selected_level_float - current_levels_float) / 10.0
+        selected[:, 2] = numeric[:, 71] * numeric[:, 70]
+        selected[:, 3] = numeric[:, 5]
+        selected[:, 4] = numeric[:, 0]
+        selected[:, 5] = numeric[:, 7]
+        selected[:, 6] = numeric[:, 8]
+        selected[:, 7] = numeric[:, 9]
+        selected[:, 8] = numeric[:, 10]
+        selected[:, 9] = numeric[:, 11]
+        selected[:, 10] = numeric[:, 15]
+        selected[:, 11] = numeric[:, 17]
+        selected[:, 12] = numeric[:, 70]
+
+        xp_prefix = numeric.new_tensor(_TARGET_LEVEL_XP_PREFIX)
+        current_xp = torch.round(numeric[:, 7] * 10.0).to(dtype=torch.long)
+        current_gold = torch.round(numeric[:, 5] * 200.0).to(dtype=torch.long)
+        target_prefix = xp_prefix.index_select(0, selected_levels)
+        current_prefix = xp_prefix.index_select(0, current_levels.clamp(1, 10))
+        xp_needed = (
+            target_prefix - current_prefix - current_xp
+        ).clamp_min(0.0)
+        xp_purchases = torch.ceil(xp_needed / float(_TARGET_LEVEL_XP_PER_BUY))
+        projected_gold_cost = xp_purchases * float(_TARGET_LEVEL_GOLD_PER_BUY)
+        selected[:, 13] = projected_gold_cost / 200.0
+        selected[:, 14] = (
+            current_gold.to(numeric.dtype) - projected_gold_cost
+        ) / 200.0
+        selected[:, 15] = 2.0
+
+        known_target = (active_target_levels >= 1) & (
+            (current_levels >= 1) & (current_levels <= 10)
+        )
+        selected = selected * known_target.to(selected.dtype).unsqueeze(-1)
+        if not torch.isfinite(selected).all():
+            raise ValueError("Active target-level features contain NaN or infinity.")
+        return selected
 
     def get_action_and_value(
         self, obs=None, masks=None, deterministic=False, semantic_state=None, native_input=None,
@@ -1736,7 +1890,7 @@ class TFTPolicy(nn.Module):
 
         # --- Action type ---
         type_logits = self.type_head(action_features)
-        type_logits = self._add_shop_opportunity_to_buy_logit(
+        type_logits, shop_opportunity_logits = self._add_shop_opportunity_to_buy_logit(
             type_logits, action_features, shop_candidate_features, masks
         )
         if masks is not None:
@@ -1773,8 +1927,12 @@ class TFTPolicy(nn.Module):
         # --- BUY ---
         buy_mask = action_type == 0
         if buy_mask.any():
-            logits = self._candidate_logits(
-                self.shop_head, conditioned[buy_mask], shop_candidate_features[buy_mask]
+            logits = (
+                shop_opportunity_logits[buy_mask]
+                if shop_opportunity_logits is not None
+                else self._candidate_logits(
+                    self.shop_head, conditioned[buy_mask], shop_candidate_features[buy_mask]
+                )
             )
             if masks is not None:
                 logits = self._mask_logits(logits, masks["shop_mask"][buy_mask])
@@ -2213,6 +2371,7 @@ class TFTPolicy(nn.Module):
                     self._composition_candidate_logits(
                         selected_recurrent, selected_features,
                         strategy_actions[composition_decision_valid],
+                        candidate_mask=selected_masks,
                     ),
                     selected_masks,
                 )
@@ -2287,7 +2446,8 @@ class TFTPolicy(nn.Module):
                     ) / 2.0
                 selected_logits = self._mask_logits(
                     self._composition_candidate_logits(
-                        selected_recurrent, selected_features, selected_strategies
+                        selected_recurrent, selected_features, selected_strategies,
+                        candidate_mask=selected_masks,
                     ),
                     selected_masks,
                 )
@@ -2570,7 +2730,7 @@ class TFTPolicy(nn.Module):
 
         # Type
         type_logits = self.type_head(action_hidden)
-        type_logits = self._add_shop_opportunity_to_buy_logit(
+        type_logits, shop_opportunity_logits = self._add_shop_opportunity_to_buy_logit(
             type_logits, action_hidden, shop_candidate_features, masks
         )
         type_logits = self._mask_logits(type_logits, masks["type_mask"])
@@ -2599,10 +2759,14 @@ class TFTPolicy(nn.Module):
         buy_mask = action_type == 0
         buy_indices = torch.nonzero(buy_mask, as_tuple=True)[0]
         if buy_indices.numel() > 0:
-            logits = self._candidate_logits(
-                self.shop_head,
-                conditioned.index_select(0, buy_indices),
-                shop_candidate_features.index_select(0, buy_indices),
+            logits = (
+                shop_opportunity_logits.index_select(0, buy_indices)
+                if shop_opportunity_logits is not None
+                else self._candidate_logits(
+                    self.shop_head,
+                    conditioned.index_select(0, buy_indices),
+                    shop_candidate_features.index_select(0, buy_indices),
+                )
             )
             shop_mask = masks["shop_mask"].index_select(0, buy_indices)
             logits = self._mask_logits(logits, shop_mask)
