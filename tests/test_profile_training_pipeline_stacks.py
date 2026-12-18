@@ -2,7 +2,11 @@ from types import SimpleNamespace
 
 import torch
 
-from scripts.profile_training_pipeline import Profiler, summarize_profiler_stacks
+from scripts.profile_training_pipeline import (
+    Profiler,
+    recurrent_sequence_compile_report,
+    summarize_profiler_stacks,
+)
 
 
 def test_summarize_profiler_stacks_uses_grouped_operator_events():
@@ -172,3 +176,46 @@ def test_composition_candidate_flow_report_handles_no_observed_candidates():
     assert report["semantic_mask_rows_with_candidates"] == 0
     assert report["strategy_decision_rows"] == 0
     assert report["composition_decision_rows"] == 0
+
+
+
+def test_recurrent_sequence_compile_report_distinguishes_disabled_eager():
+    policy = SimpleNamespace(
+        recurrent_sequence_compile_enabled=False,
+        _recurrent_sequence_compile_failed=False,
+        _compiled_recurrent_sequence=None,
+    )
+    assert recurrent_sequence_compile_report(policy)["effective_path"] == "eager_disabled"
+
+
+def test_recurrent_sequence_compile_report_distinguishes_compiled_path():
+    policy = SimpleNamespace(
+        recurrent_sequence_compile_enabled=True,
+        _recurrent_sequence_compile_failed=False,
+        _compiled_recurrent_sequence=object(),
+    )
+    report = recurrent_sequence_compile_report(policy)
+    assert report == {
+        "requested": True,
+        "compile_failed": False,
+        "compiled_callable_initialized": True,
+        "effective_path": "compiled",
+    }
+
+
+def test_recurrent_sequence_compile_report_records_eager_fallback():
+    policy = SimpleNamespace(
+        recurrent_sequence_compile_enabled=True,
+        _recurrent_sequence_compile_failed=True,
+        _compiled_recurrent_sequence=None,
+    )
+    assert recurrent_sequence_compile_report(policy)["effective_path"] == "eager_fallback"
+
+
+def test_recurrent_sequence_compile_report_marks_unexercised_request():
+    policy = SimpleNamespace(
+        recurrent_sequence_compile_enabled=True,
+        _recurrent_sequence_compile_failed=False,
+        _compiled_recurrent_sequence=None,
+    )
+    assert recurrent_sequence_compile_report(policy)["effective_path"] == "requested_not_exercised"
