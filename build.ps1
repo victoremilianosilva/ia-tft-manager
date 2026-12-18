@@ -88,13 +88,14 @@ if ($LASTEXITCODE -ne 0) {
     Stop-Build "A venv não foi ativada corretamente."
 }
 
-$compiler = where.exe cl 2>$null
-if ($LASTEXITCODE -ne 0 -or -not $compiler) {
-    Stop-Build "O ambiente MSVC foi carregado, mas 'cl.exe' continua indisponível. Verifique a instalação do Visual Studio C++."
+$compilerCommand = Get-Command cl.exe -CommandType Application -ErrorAction SilentlyContinue
+if (-not $compilerCommand) {
+    Stop-Build "O ambiente MSVC foi carregado, mas 'cl.exe' continua indisponível no PATH. Verifique se o componente MSVC x64/x86 está instalado e se vcvars64.bat foi executado corretamente."
 }
+$compilerPath = $compilerCommand.Source
 
 Write-Host "Visual Studio: $vsInstall" -ForegroundColor Green
-Write-Host "Compilador:    $($compiler[0])" -ForegroundColor Green
+Write-Host "Compilador:    $compilerPath" -ForegroundColor Green
 Write-Host "Python:        $((python -c 'import sys; print(sys.executable)'))" -ForegroundColor Green
 Write-Host "CMake:         $((cmake --version | Select-Object -First 1))" -ForegroundColor Green
 
