@@ -532,6 +532,7 @@ class ViewerSession:
         self.lobby: CppTFTLobbyWrapper | None = None
         self.policy: TFTPolicy | None = None
         self.neural_observatory_enabled = False
+        self.neural_observatory_sample_every_n_decisions = 1
         self.recurrent_states = torch.zeros((8, 512), dtype=torch.float32)
         self.recurrent_identity_by_player: list[tuple | None] = [None] * 8
         self._reset_strategy_tracking()
@@ -1265,7 +1266,11 @@ class ViewerSession:
         with torch.inference_mode():
             self.policy._validate_semantic_state_finite(semantic_state, obs)
             semantic_entities = self.policy._semantic_entity_features(semantic_state, obs)
-            if self.neural_observatory_enabled:
+            sample_every = max(1, int(self.neural_observatory_sample_every_n_decisions))
+            sample_this_decision = (
+                self.neural_observatory_enabled and self.step_count % sample_every == 0
+            )
+            if sample_this_decision:
                 encoded_features, neural_trace = self.policy.encode(
                     obs, semantic_state=semantic_state, semantic_entities=semantic_entities,
                     return_diagnostics=True,
@@ -1539,8 +1544,11 @@ class ViewerSession:
             "policy_memory_state_norm": float(next_recurrent_state[0].norm().item()),
             "policy_memory_reset_reason": memory_reset_reason,
         }
+        if self.neural_observatory_enabled and neural_trace is None:
+            diag["neural_trace_status"] = "sampled_out"
         if neural_trace is not None:
             diag["neural_trace"] = {
+                "captured_at_unix": time.time(),
                 **neural_trace,
                 "action_heads": [
                     {
