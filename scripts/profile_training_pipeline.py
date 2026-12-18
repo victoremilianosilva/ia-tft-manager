@@ -867,6 +867,15 @@ def summarize_profiler_stacks(events, operator_names, limit=10, max_frames=12):
         stack = getattr(event, "stack", None) or ()
         if not stack:
             continue
+        # This report attributes PPO work to its policy/trainer call sites.
+        # Ignore unrelated framework or auxiliary stacks even when they emit
+        # one of the selected operators.
+        if not any(
+            "policy.py" in str(frame).replace("\\", "/").lower()
+            or "trainer.py" in str(frame).replace("\\", "/").lower()
+            for frame in stack
+        ):
+            continue
         rows.append({
             "operator": name,
             "calls": int(getattr(event, "count", 1) or 1),
