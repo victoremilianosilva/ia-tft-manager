@@ -143,11 +143,6 @@ viewer/sessions/**/*.jsonl
 viewer/sessions/**/.audit_internal/
 
 # ============================================================
-# Perfis locais de benchmark / profiling (não versionar)
-# ============================================================
-artifacts/profiles/
-
-# ============================================================
 # Detailed local performance profiling (PyTorch traces / reports)
 # ============================================================
 # Relatórios resumidos em artifacts/profiles são versionáveis para análise.
