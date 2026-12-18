@@ -50,6 +50,9 @@ class Profiler:
         # Detached scalar counts are transferred to CPU only when the run report
         # is finalized, avoiding a per-decision CUDA synchronization.
         self.composition_candidate_mask_samples = []
+        self.composition_candidate_input_samples = []
+        self.strategy_decision_row_samples = []
+        self.composition_sampler_samples = []
         self.started = time.perf_counter()
 
     def digest_text(self, name, value):
@@ -234,6 +237,41 @@ class Profiler:
         return {
             "overall": summarize(samples),
             "by_option_count": grouped,
+        }
+
+    def composition_candidate_flow_report(self):
+        import torch
+
+        inputs = self.composition_candidate_input_samples
+        mask_rows = (
+            torch.stack([sample[5] for sample in inputs]).cpu().tolist()
+            if inputs else []
+        )
+        option_counts = {}
+        for sample in inputs:
+            for count in sample[4]:
+                key = f"options_{count}"
+                option_counts[key] = option_counts.get(key, 0) + 1
+
+        sampler_samples = self.composition_sampler_samples
+        sampler_legal = (
+            torch.stack([sample[1] for sample in sampler_samples]).cpu().tolist()
+            if sampler_samples else []
+        )
+        return {
+            "projection_batches": len(inputs),
+            "player_rows": sum(sample[0] for sample in inputs),
+            "sidecar_sets_present": sum(sample[1] for sample in inputs),
+            "sidecar_sets_valid": sum(sample[2] for sample in inputs),
+            "candidate_options_total": sum(sample[3] for sample in inputs),
+            "candidate_option_count_distribution": dict(sorted(option_counts.items())),
+            "semantic_mask_rows_with_candidates": int(sum(mask_rows)),
+            "strategy_decision_batches": len(self.strategy_decision_row_samples),
+            "strategy_decision_rows": int(sum(self.strategy_decision_row_samples)),
+            "composition_decision_batches": len(sampler_samples),
+            "composition_decision_rows": int(sum(sample[0] for sample in sampler_samples)),
+            "composition_sampler_candidate_slots": int(sum(sample[2] for sample in sampler_samples)),
+            "composition_sampler_legal_candidates": int(sum(sampler_legal)),
         }
 
     def recurrent_report(self):
@@ -587,6 +625,39 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
     wrap_if(TFTPolicy, "get_value", "policy.get_value")
     wrap_if(TFTPolicy, "evaluate_actions", "policy.evaluate_actions")
 
+    original_strategy_sampler = TFTPolicy._sample_strategy_actions
+
+    def profiled_strategy_sampler(self, recurrent_features, *args, **kwargs):
+        profiler.strategy_decision_row_samples.append(int(recurrent_features.shape[0]))
+        return profiler.measure(
+            "policy.sample_strategy_actions", original_strategy_sampler,
+            self, recurrent_features, *args, **kwargs,
+        )
+
+    TFTPolicy._sample_strategy_actions = profiled_strategy_sampler
+
+    original_composition_sampler = TFTPolicy._sample_composition_actions
+
+    def profiled_composition_sampler(
+        self, recurrent_features, candidate_features, candidate_mask,
+        selected_strategies, *args, **kwargs,
+    ):
+        profiler.composition_sampler_samples.append(
+            (
+                int(recurrent_features.shape[0]),
+                candidate_mask.detach().sum(),
+                int(candidate_mask.numel()),
+                int(candidate_mask.shape[-1]),
+            )
+        )
+        return profiler.measure(
+            "policy.sample_composition_actions", original_composition_sampler,
+            self, recurrent_features, candidate_features, candidate_mask,
+            selected_strategies, *args, **kwargs,
+        )
+
+    TFTPolicy._sample_composition_actions = profiled_composition_sampler
+
     original_composition_candidate_logits = TFTPolicy._composition_candidate_logits
 
     def profiled_composition_candidate_logits(self, *args, **kwargs):
@@ -617,10 +688,42 @@ def install_instrumentation(profiler, torch_profiler_holder=None):
             "actions.prepare_native_batch")
 
     if NativePPOInputBatch is not None:
+        original_from_projection = NativePPOInputBatch.from_projection.__func__
+
+        def profiled_from_projection(cls, observations, packed_masks, projection, device):
+            result = profiler.measure(
+                "native.ppo_input.project", original_from_projection,
+                cls, observations, packed_masks, projection, device,
+            )
+            sidecar = projection.get("composition_candidates")
+            candidate_rows = []
+            if isinstance(sidecar, (list, tuple)):
+                for lobby_rows in sidecar:
+                    if isinstance(lobby_rows, (list, tuple)):
+                        candidate_rows.extend(lobby_rows)
+            present_sets = [row for row in candidate_rows if isinstance(row, dict)]
+            valid_sets = [
+                row for row in present_sets
+                if row.get("valid") is True and isinstance(row.get("options"), list)
+            ]
+            candidate_option_counts = tuple(len(row["options"]) for row in valid_sets)
+            semantic_mask = result.semantic_state.get("composition_candidate_mask")
+            mask_rows = (
+                semantic_mask.any(dim=-1).sum().detach()
+                if isinstance(semantic_mask, torch.Tensor)
+                else torch.zeros((), dtype=torch.int64)
+            )
+            profiler.composition_candidate_input_samples.append(
+                (
+                    len(candidate_rows), len(present_sets), len(valid_sets),
+                    sum(candidate_option_counts), candidate_option_counts, mask_rows,
+                )
+            )
+            return result
+
+        NativePPOInputBatch.from_projection = classmethod(profiled_from_projection)
         wrap_if(NativePPOInputBatch, "from_native_payload",
                 "native.ppo_input.adapt")
-        wrap_if(NativePPOInputBatch, "from_projection",
-                "native.ppo_input.project")
 
     # Count the tensor payload copied into RolloutBuffer's preallocated storage.
     original_add = RolloutBuffer.add
@@ -1262,6 +1365,9 @@ def main():
                 "timings": profiler.report(),
                 "composition_candidate_mask_profile": (
                     profiler.composition_candidate_mask_report()
+                ),
+                "composition_candidate_flow_profile": (
+                    profiler.composition_candidate_flow_report()
                 ),
                 "torch_profiler": torch_profile_summary,
                 "recurrent_profile": recurrent_profile,
