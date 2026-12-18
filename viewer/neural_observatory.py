@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import time
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QBrush
@@ -204,6 +205,12 @@ class NeuralObservatoryWidget(QWidget):
         self.action_heads_status.setWordWrap(True)
         self.action_heads_status.setStyleSheet("color:#cbd5e1;font-size:9pt;")
         layout.addWidget(self.action_heads_status)
+        self._last_trace_captured_at = None
+        self._trace_status_base = "Aguardando uma decisão PPO do Viewer."
+        self._stale_timer = QTimer(self)
+        self._stale_timer.setInterval(1000)
+        self._stale_timer.timeout.connect(self._refresh_trace_freshness)
+        self._stale_timer.start()
         self.canvas = _NeuralCanvas(self)
         frame = QFrame()
         frame.setStyleSheet("QFrame { background:#0b1020; border:1px solid #293751; border-radius:10px; }")
@@ -219,14 +226,23 @@ class NeuralObservatoryWidget(QWidget):
         note.setStyleSheet("color:#94a3b8;font-size:9pt;")
         layout.addWidget(note)
 
+    def _refresh_trace_freshness(self):
+        if self._last_trace_captured_at is None:
+            return
+        age = max(0.0, time.time() - self._last_trace_captured_at)
+        suffix = f" · trace desatualizado há {age:.0f}s" if age > 5.0 else ""
+        self.status.setText(self._trace_status_base + suffix)
+
     def set_decision(self, player_id: int, decision: dict | None):
         trace = decision.get("neural_trace") if isinstance(decision, dict) else None
         if isinstance(trace, dict):
-            self.status.setText(
+            self._last_trace_captured_at = float(trace.get("captured_at_unix") or time.time())
+            self._trace_status_base = (
                 f"Jogador {player_id + 1} · decisão {decision.get('player_decision_sequence', '—')} · "
                 f"ação {trace.get('selected_action', '—')} · valor estimado "
                 f"{float(trace.get('value_estimate', 0.0) or 0.0):.3f}"
             )
+            self._refresh_trace_freshness()
             head_summaries = []
             for head in trace.get("hierarchical_heads", []):
                 if not isinstance(head, dict):
@@ -273,7 +289,14 @@ class NeuralObservatoryWidget(QWidget):
         else:
             self.hierarchical_status.setText("Estratégia / composição / nível: sem dados nesta decisão.")
             self.action_heads_status.setText("Cabeças de ação: sem dados nesta decisão.")
-            self.status.setText(
-                f"Jogador {player_id + 1} · sem trace disponível. Marque a opção de captura no painel da sessão e avance a partida."
-            )
+            self._last_trace_captured_at = None
+            if isinstance(decision, dict) and decision.get("neural_trace_status") == "sampled_out":
+                self._trace_status_base = (
+                    f"Jogador {player_id + 1} · decisão omitida pela amostragem configurada."
+                )
+            else:
+                self._trace_status_base = (
+                    f"Jogador {player_id + 1} · sem trace disponível. Habilite a captura e avance a partida."
+                )
+            self.status.setText(self._trace_status_base)
             self.canvas.set_trace(None)
