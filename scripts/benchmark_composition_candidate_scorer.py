@@ -24,6 +24,29 @@ ACTION_DIMS = [9, 5, 9, 28, 28, 28]
 
 
 def _compact_logits(policy, recurrent, candidates, strategies, candidate_mask):
+    if (
+        not isinstance(candidates, torch.Tensor)
+        or candidates.ndim != 3
+        or candidates.shape[0] != recurrent.shape[0]
+        or candidates.shape[-1] != 16
+        or candidates.device != recurrent.device
+        or candidates.dtype != torch.float32
+        or not torch.isfinite(candidates).all()
+    ):
+        raise ValueError("Composition candidate features must be finite float32 [batch, options, 16].")
+    policy._validate_previous_strategies(
+        strategies, (recurrent.shape[0],), recurrent.device
+    )
+    if (strategies < 0).any():
+        raise ValueError("Composition selection requires a selected strategic posture.")
+    if (
+        not isinstance(candidate_mask, torch.Tensor)
+        or candidate_mask.dtype != torch.bool
+        or tuple(candidate_mask.shape) != tuple(candidates.shape[:2])
+        or candidate_mask.device != recurrent.device
+        or not candidate_mask.any(dim=-1).all()
+    ):
+        raise ValueError("Every row requires at least one legal composition candidate.")
     rows, columns = candidate_mask.nonzero(as_tuple=True)
     selected_candidates = candidates[rows, columns]
     candidate_embeddings = policy.composition_candidate_encoder(selected_candidates)
