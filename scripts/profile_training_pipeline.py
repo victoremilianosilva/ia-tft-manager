@@ -149,7 +149,7 @@ class Profiler:
     def composition_candidate_mask_report(self):
         samples = self.composition_candidate_mask_samples
         if not samples:
-            return {
+            empty_summary = {
                 "calls": 0,
                 "candidate_count": 0,
                 "legal_candidate_count": 0,
@@ -161,6 +161,7 @@ class Profiler:
                 "dense_path_calls": 0,
                 "density_buckets": {},
             }
+            return {"overall": empty_summary, "by_option_count": {}}
 
         import torch
 
