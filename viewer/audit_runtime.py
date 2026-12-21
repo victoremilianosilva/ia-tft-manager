@@ -606,3 +606,58 @@ class AuditCheckpointStore:
                 Path(temporary).unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
+    """Render bounded stage telemetry for the human-readable audit bundle."""
+    stages = [
+        stage for stage in metrics.get("stages", [])
+        if isinstance(stage, dict)
+    ]
+    completed_duration = sum(
+        float(stage["duration_seconds"])
+        for stage in stages
+        if stage.get("status") == "completed"
+        and isinstance(stage.get("duration_seconds"), (int, float))
+    )
+    peak = metrics.get("observed_process_peak_rss_bytes")
+    peak_label = (
+        f"{peak / (1024 * 1024):.1f} MiB ({peak} bytes)"
+        if isinstance(peak, (int, float)) else "indisponível"
+    )
+    lines = [
+        "# Performance da geração da auditoria",
+        "",
+        f"- Etapas registradas: {len(stages)}.",
+        f"- Soma das durações das etapas concluídas: {completed_duration:.3f} s.",
+        f"- Pico de RSS observado pelo processo: {peak_label}.",
+        f"- Telemetria completa: {'sim' if metrics.get('complete') else 'não'}.",
+        "",
+        "| Etapa | Estado | Duração (s) | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
+        "|---|---|---:|---:|---:|---:|---:|---|",
+    ]
+    for stage in stages:
+        duration = stage.get("duration_seconds")
+        records = stage.get("records_processed")
+        throughput = stage.get("records_per_second")
+        input_bytes = stage.get("input_bytes")
+        lines.append(
+            f"| {stage.get('name', 'unknown')} | {stage.get('status', 'unknown')} | "
+            f"{duration if duration is not None else '—'} | "
+            f"{records if records is not None else '—'} | "
+            f"{throughput if throughput is not None else '—'} | "
+            f"{stage.get('input_file_count', '—')} | "
+            f"{input_bytes if input_bytes is not None else '—'} | "
+            f"{stage.get('checkpoint_hit', '—')} |"
+        )
+    lines.extend([
+        "",
+        "## Interpretação",
+        "",
+        "- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
+        "- Registros/s é calculado por etapa quando há contagem e duração disponíveis; etapas com escopo diferente não devem ser somadas como registros únicos.",
+        "- A soma de duração cobre somente as etapas concluídas presentes neste snapshot; não equivale ao tempo total da geração do Viewer.",
+        "- Este snapshot é feito após a persistência dos relatórios principais. A publicação do status, a limpeza final e a escrita deste próprio relatório são posteriores e aparecem no benchmark externo/telemetria final.",
+        "- Nenhuma etapa deste relatório executa inferência adicional do PPO ou chama o Evaluator.",
+    ])
+    return "\\n".join(lines) + "\\n"
