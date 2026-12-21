@@ -47,3 +47,16 @@ def test_unmatched_actions_and_stale_contexts_are_explicit():
     assert audit["evaluator_availability"]["contextual_status_counts"]["stale"] == 212
     assert audit["evaluator_availability"]["source_status_counts"]["stale"] == 212
     assert audit["evaluator_availability"]["source_reason_counts"]["stale_snapshot"] == 212
+
+
+def test_reconciliation_does_not_hide_more_matches_than_actions():
+    audit = build_metric_reconciliation(
+        evaluator_decisions={
+            "ppo_action_count": 5,
+            "matched_action_count": 7,
+        }
+    )
+
+    assert audit["decision_matching"]["action_minus_matched_delta"] == -2
+    assert audit["decision_matching"]["unmatched_action_count"] == 0
+    assert audit["decision_matching"]["overmatched_action_count"] == 2
