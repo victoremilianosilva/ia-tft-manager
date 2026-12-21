@@ -44,7 +44,7 @@ def test_training_artifact_chain_is_bound_to_session_checkpoint(tmp_path):
         session_root=tmp_path / "session",
     )
 
-    assert result["status"] == "verified_manifest_chain"
+    assert result["status"] == "manifest_chain_consistent"
     assert result["errors"] == []
 
 
@@ -76,7 +76,7 @@ def test_global_session_checkpoint_resolves_to_matching_training_backup(tmp_path
         verify_checkpoint_hash=True,
     )
 
-    assert result["status"] == "verified_manifest_chain"
+    assert result["status"] == "manifest_chain_consistent"
     assert result["artifact_manifest"] == str(training_dir / "artifact_manifest.json")
     assert result["checkpoint_hash_verified"] is True
     assert result["errors"] == []
