@@ -334,6 +334,16 @@ class AuditResourceMonitor:
             )
 
     def to_dict(self) -> dict[str, Any]:
+        def stage_throughput(stage: dict[str, Any]) -> float | None:
+            duration = stage.get("duration_seconds")
+            if not isinstance(duration, (int, float)):
+                started = stage.get("_started_at")
+                duration = time.perf_counter() - started if isinstance(started, (int, float)) else 0.0
+            records = stage.get("records_processed")
+            if not isinstance(records, (int, float)):
+                records = stage.get("progress_records", 0)
+            return round(float(records) / float(duration), 3) if duration > 0 else None
+
         peaks = [
             stage["process_peak_rss_bytes"]
             for stage in self._stages
@@ -350,15 +360,8 @@ class AuditResourceMonitor:
                         {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
                         if "_started_at" in stage else {}
                     ),
-                    "records_per_second": (
-                        round(
-                            float(stage.get("records_processed", stage.get("progress_records", 0)))
-                            / float(stage.get("duration_seconds", time.perf_counter() - stage.get("_started_at", time.perf_counter()))),
-                            3,
-                        )
-                        if float(stage.get("duration_seconds", time.perf_counter() - stage.get("_started_at", time.perf_counter()))) > 0
-                        else None
-                    ),
+                    "records_per_second": stage_throughput(stage),
+
                 }
                 for stage in self._stages
             ],
