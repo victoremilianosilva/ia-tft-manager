@@ -2349,9 +2349,9 @@ def build_action_evaluator_decision_audit(
             reconciliation["forced_or_fallback_actions"] += 1
             if key is None or not has_context_identity(key):
                 reconciliation["forced_or_fallback_without_context"] += 1
+                # Forced events have their own provenance bucket; do not mix
+                # them into policy action-without-context diagnostics.
                 if key is None:
-                    action_without_context_count += 1
-                    action_without_context_reason_counts["action_identity_unavailable_forced_or_fallback"] += 1
                     if len(action_without_context_samples) < 100:
                         action_without_context_samples.append({
                             "reason": "action_identity_unavailable_forced_or_fallback",
