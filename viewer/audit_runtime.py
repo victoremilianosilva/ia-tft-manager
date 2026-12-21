@@ -693,10 +693,52 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
             f"{input_bytes if input_bytes is not None else '—'} | "
             f"{stage.get('checkpoint_hit', '—')} |"
         )
+    slowest = sorted(
+        (
+            stage for stage in stages
+            if isinstance(stage.get("duration_seconds"), (int, float))
+        ),
+        key=lambda stage: float(stage["duration_seconds"]),
+        reverse=True,
+    )[:5]
+    largest_inputs = sorted(
+        (
+            stage for stage in stages
+            if isinstance(stage.get("input_bytes"), (int, float))
+        ),
+        key=lambda stage: int(stage["input_bytes"]),
+        reverse=True,
+    )[:5]
+    lines.extend([
+        "",
+        "## Etapas mais custosas",
+        "",
+        "| Etapa | Duração (s) | Arquivos de entrada | Bytes de entrada |",
+        "|---|---:|---:|---:|",
+    ])
+    for stage in slowest:
+        lines.append(
+            f"| {stage.get('name', 'unknown')} | {stage.get('duration_seconds')} | "
+            f"{stage.get('input_file_count', '—')} | {stage.get('input_bytes', '—')} |"
+        )
+    lines.extend([
+        "",
+        "## Maiores footprints de entrada",
+        "",
+        "| Etapa | Arquivos de entrada | Bytes de entrada | Duração (s) |",
+        "|---|---:|---:|---:|",
+    ])
+    for stage in largest_inputs:
+        lines.append(
+            f"| {stage.get('name', 'unknown')} | {stage.get('input_file_count', '—')} | "
+            f"{stage.get('input_bytes')} | {stage.get('duration_seconds', '—')} |"
+        )
     lines.extend([
         "",
         "## Interpretação",
         "",
+        "- Os rankings indicam hotspots por etapa e footprint; não atribuem causalidade a CPU, serialização, SQLite ou filesystem sem profiling de chamadas.",
+        "- Bytes de entrada representam a soma do tamanho dos arquivos declarados para a etapa, não bytes efetivamente lidos pelo processo.",
         "- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
         "- Registros/s é calculado por etapa quando há contagem e duração disponíveis; etapas com escopo diferente não devem ser somadas como registros únicos.",
         "- A soma de duração cobre somente as etapas concluídas presentes neste snapshot; não equivale ao tempo total da geração do Viewer.",
