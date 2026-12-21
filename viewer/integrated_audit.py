@@ -1733,10 +1733,11 @@ def build_action_evaluator_decision_audit(
     partial_native_action_count = 0
     action_identity_unavailable_samples = []
     action_count = 0
+    total_action_event_count = 0
     for event in decision_timeline or []:
         if not isinstance(event, dict):
             continue
-        action_count += 1
+        total_action_event_count += 1
         pid = _player_id(event.get("player_id", event.get("player")))
         rnd = _round(event.get("round"))
         player_sequence = event.get("player_decision_sequence")
@@ -1753,7 +1754,14 @@ def build_action_evaluator_decision_audit(
             action_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
         legal_source = event.get("legal_action_audit")
         legal_source = legal_source if isinstance(legal_source, dict) else {}
-        action_coverage_by_source[str(legal_source.get("action_source") or "unavailable")] += 1
+        action_source = str(legal_source.get("action_source") or "unavailable")
+        action_coverage_by_source[action_source] += 1
+        # Only policy-selected actions belong in PPO action/context matching.
+        # Forced/fallback events remain visible in total event/source coverage,
+        # but must not inflate PPO counts or be mistaken for policy outputs.
+        if action_source != "policy":
+            continue
+        action_count += 1
         base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
         if base_key is not None:
             reconciliation_db.execute(
@@ -2413,6 +2421,7 @@ def build_action_evaluator_decision_audit(
         "context_stream_integrity": context_stream_integrity,
         "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
+        "total_action_event_count": total_action_event_count,
         "matched_action_count": matched_action_count,
         "native_v2_matched_action_count": native_v2_matched_action_count,
         "legacy_matched_action_count": legacy_matched_action_count,
