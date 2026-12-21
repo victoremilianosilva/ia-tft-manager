@@ -5,6 +5,7 @@ from viewer.integrated_audit import (
     reconcile_integrated_evaluator_comparisons,
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
+    _event_native_identity_fields, _event_ppo_strategy_phase, _action_decision_identity_key,
 )
 
 
@@ -1695,3 +1696,83 @@ def test_integrated_audit_counts_reward_ledger_families_and_ppo_intent_streams_f
     assert index["source_presence"]["ppo_unit_intent_comparison"] is True
     assert index["producer_counts"]["reward_component:economic_contextual"] == 1
     assert index["producer_counts"]["reward_family:strategic_coherence_reward"] == 1
+
+
+def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_diagnostics():
+    event = {
+        "player_id": 3,
+        "round": 2,
+        "action_name": "MOVE_BENCH",
+        "source_payload": {
+            "policy_diagnostics": {
+                "engine_instance_id": "engine-x",
+                "episode_id": 77,
+                "engine_match_id": 77,
+                "decision_sequence": 101,
+                "player_decision_sequence": 12,
+                "strategy_decision": {
+                    "previous_strategy": "PRESERVE_WIN_STREAK",
+                    "sampled_strategy": None,
+                    "active_strategy": "ACCUMULATE_RESOURCES",
+                    "boundary_reason": "strategy_persisted_without_new_boundary",
+                    "transition": False,
+                },
+            },
+            "decision_context": {
+                "stage": 2,
+                "round": 2,
+                "strategy": "legacy-composition-label",
+                "strategy_reason": "legacy-only-reason",
+            },
+            # Evaluator and shadow outputs are diagnostic-only and must not
+            # replace the strategy selected and retained by the PPO.
+            "evaluator": {"recommended_strategy": "EMERGENCY_INVESTMENT"},
+        },
+    }
+
+    identity = _event_native_identity_fields(event)
+    assert identity == {
+        "player_id": 3,
+        "round": 2,
+        "player_decision_sequence": 12,
+        "engine_match_id": 77,
+        "decision_sequence": 101,
+        "engine_instance_id": "engine-x",
+        "stage": 2,
+    }
+    assert _action_decision_identity_key(
+        "match-a", identity["player_id"], identity["round"],
+        identity["player_decision_sequence"], identity["engine_match_id"],
+        identity["decision_sequence"],
+    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101)
+
+    projected = _event_ppo_strategy_phase(event)
+    assert projected["strategy"] == "ACCUMULATE_RESOURCES"
+    assert projected["strategy_reason"] == "strategy_persisted_without_new_boundary"
+    assert projected["strategy_source"] == "ppo_strategy_decision.active_strategy"
+    assert projected["stage"] == 2
+    assert projected["phase"] == 2
+    assert projected["round"] == 2
+    assert projected["ppo_strategy_decision"]["transition"] is False
+
+
+def test_integrated_audit_does_not_invent_missing_native_identity():
+    event = {
+        "player_id": 0,
+        "round": 1,
+        "source_payload": {
+            "policy_diagnostics": {
+                "engine_match_id": 55,
+                "player_decision_sequence": 1,
+                # Missing decision_sequence is intentionally incomplete.
+            },
+        },
+    }
+    identity = _event_native_identity_fields(event)
+    assert identity["engine_match_id"] == 55
+    assert identity["decision_sequence"] is None
+    assert _action_decision_identity_key(
+        "match-a", identity["player_id"], identity["round"],
+        identity["player_decision_sequence"], identity["engine_match_id"],
+        identity["decision_sequence"],
+    ) is None
