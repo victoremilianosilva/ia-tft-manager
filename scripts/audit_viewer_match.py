@@ -4793,10 +4793,14 @@ def _run_main() -> int:
         "decision_context_count": evaluator_decision_audit["decision_context_count"],
         "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
         "matched_action_count": evaluator_decision_audit["matched_action_count"],
+        "native_v2_matched_action_count": evaluator_decision_audit["native_v2_matched_action_count"],
+        "legacy_matched_action_count": evaluator_decision_audit["legacy_matched_action_count"],
         "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
         "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
         "reconciliation": evaluator_decision_audit["reconciliation"],
         "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
+        "inference_without_action_reason_counts": evaluator_decision_audit["inference_without_action_reason_counts"],
+        "action_without_context_reason_counts": evaluator_decision_audit["action_without_context_reason_counts"],
     }
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
