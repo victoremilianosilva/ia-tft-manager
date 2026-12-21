@@ -183,6 +183,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
                     sample = getattr(info, "peak_wset", None) if os.name == "nt" else info.rss
                     if sample is None:
                         sample = info.rss
+                        peak_rss_method = "psutil_sampled_rss"
                     peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
                 except Exception:
                     memory_reader = None
@@ -195,6 +196,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
                 sample = getattr(info, "peak_wset", None) if os.name == "nt" else info.rss
                 if sample is None:
                     sample = info.rss
+                    peak_rss_method = "psutil_sampled_rss"
                 peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
             except Exception:
                 pass
