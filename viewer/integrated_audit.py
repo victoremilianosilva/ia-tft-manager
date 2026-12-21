@@ -1719,10 +1719,18 @@ def _event_ppo_strategy_phase(event: dict) -> dict:
     )
     stage = event.get("stage")
     if stage is None:
-        stage = diagnostics.get("stage", context.get("stage", payload.get("stage")))
+        stage = diagnostics.get("stage")
+    if stage is None:
+        stage = context.get("stage")
+    if stage is None:
+        stage = payload.get("stage")
     round_number = event.get("round")
     if round_number is None:
-        round_number = diagnostics.get("round", context.get("round", payload.get("round")))
+        round_number = diagnostics.get("round")
+    if round_number is None:
+        round_number = context.get("round")
+    if round_number is None:
+        round_number = payload.get("round")
     return {
         "strategy": strategy,
         "strategy_reason": strategy_reason,
@@ -1847,8 +1855,14 @@ def build_action_evaluator_decision_audit(
         action_count += 1
         native_fields = _event_native_identity_fields(event)
         strategy_phase = _event_ppo_strategy_phase(event)
-        pid = _player_id(event.get("player_id", native_fields.get("player_id")))
-        rnd = _round(event.get("round", native_fields.get("round")))
+        pid = _player_id(
+            event.get("player_id") if event.get("player_id") is not None
+            else native_fields.get("player_id")
+        )
+        rnd = _round(
+            event.get("round") if event.get("round") is not None
+            else native_fields.get("round")
+        )
         player_sequence = native_fields.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
         event_engine_match_id = native_fields.get("engine_match_id")
