@@ -65,7 +65,9 @@ def build_metric_reconciliation(
     reconciliation = evaluator_decisions.get("reconciliation")
     if not isinstance(reconciliation, dict):
         reconciliation = {}
-    unmatched = max(0, actions - matched) if actions is not None and matched is not None else None
+    action_match_delta = actions - matched if actions is not None and matched is not None else None
+    unmatched = max(0, action_match_delta) if action_match_delta is not None else None
+    overmatched = max(0, -action_match_delta) if action_match_delta is not None else None
 
     status_counts = evaluator_decisions.get("evaluator_status_counts")
     if not isinstance(status_counts, dict):
@@ -86,7 +88,9 @@ def build_metric_reconciliation(
             "matched_action_count": matched,
             "native_v2_matched_action_count": _count(evaluator_decisions, "native_v2_matched_action_count"),
             "legacy_matched_action_count": _count(evaluator_decisions, "legacy_matched_action_count"),
+            "action_minus_matched_delta": action_match_delta,
             "unmatched_action_count": unmatched,
+            "overmatched_action_count": overmatched,
             "identity_mismatch_count": _count(evaluator_decisions, "identity_mismatch_count"),
             "evaluator_reason_counts": dict(sorted(
                 (evaluator_decisions.get("evaluator_reason_counts") or {}).items()
@@ -146,7 +150,8 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
         "context_stream_record_count", "policy_decision_context_count",
         "context_stream_minus_policy_context_delta", "ppo_action_count",
         "matched_action_count", "native_v2_matched_action_count",
-        "legacy_matched_action_count", "unmatched_action_count",
+        "legacy_matched_action_count", "action_minus_matched_delta",
+        "unmatched_action_count", "overmatched_action_count",
         "identity_mismatch_count",
     ):
         value = matching.get(key)
