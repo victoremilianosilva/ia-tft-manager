@@ -3,6 +3,7 @@ from pathlib import Path
 
 from viewer.coverage_audit import (
     build_artifact_coverage_audit,
+    build_sqlite_session_coverage_audit,
     format_artifact_coverage_markdown,
 )
 
