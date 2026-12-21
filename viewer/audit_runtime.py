@@ -209,6 +209,46 @@ def _load_json_streaming(
         return _StreamingJsonReader(stream, disk_backed_arrays).read()
 
 
+def _windows_peak_working_set_bytes() -> int | None:
+    """Read the Windows process high-water working set without an optional dependency."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class ProcessMemoryCountersEx(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+                ("PrivateUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        process = kernel32.GetCurrentProcess()
+        counters = ProcessMemoryCountersEx()
+        counters.cb = ctypes.sizeof(counters)
+        get_info = psapi.GetProcessMemoryInfo
+        get_info.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(ProcessMemoryCountersEx),
+            wintypes.DWORD,
+        ]
+        get_info.restype = wintypes.BOOL
+        if not get_info(process, ctypes.byref(counters), counters.cb):
+            return None
+        return int(counters.PeakWorkingSetSize)
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
 def _rss_bytes() -> int | None:
     """Return process high-water RSS, never a misleading instantaneous sample."""
     if sys.platform == "win32":
@@ -216,9 +256,11 @@ def _rss_bytes() -> int | None:
             import psutil  # type: ignore[import-not-found]
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
-            return int(peak) if peak is not None else None
+            if peak is not None:
+                return int(peak)
         except (ImportError, OSError, AttributeError):
-            return None
+            pass
+        return _windows_peak_working_set_bytes()
     try:
         import resource
 
