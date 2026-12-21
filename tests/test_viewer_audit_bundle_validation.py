@@ -69,6 +69,35 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         assert result["stages"][0]["records_per_second"] == 10.0
         assert result["output_file_count"] >= 1
 
+    def test_reports_markdown_files_missing_from_manifest(self):
+        report = self.root / "report.md"
+        report.write_text("# Report\\n", encoding="utf-8")
+        self._manifest(report, report.read_bytes())
+        extra = self.root / "extra.md"
+        extra.write_text("# Extra\\n", encoding="utf-8")
+
+        result = validate_bundle(self.root)
+
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("unmanifested Markdown file: extra.md" in error for error in result["errors"]))
+
+    def test_rejects_manifest_entry_that_escapes_bundle(self):
+        outside = self.root.parent / "outside-manifest.md"
+        outside.write_text("# Outside\\n", encoding="utf-8")
+        try:
+            digest = hashlib.sha256(outside.read_bytes()).hexdigest()
+            self.root.joinpath("audit_bundle_manifest.md").write_text(
+                "# Manifest\\n\\n| Arquivo | Bytes | SHA-256 | Modificado (ns) |\\n"
+                "|---|---:|---|---:|\\n"
+                f"| ../{outside.name} | {outside.stat().st_size} | {digest} | 123 |\\n",
+                encoding="utf-8",
+            )
+            result = validate_bundle(self.root)
+            self.assertFalse(result["ok"])
+            self.assertTrue(any("manifest path escapes audit bundle" in error for error in result["errors"]))
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_rejects_manifest_path_escaping_bundle(self):
         report = self.root / "report.md"
         report.write_text("# Report\n", encoding="utf-8")
