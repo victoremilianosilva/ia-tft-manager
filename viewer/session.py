@@ -32,7 +32,9 @@ from viewer.shadow_diagnostics import (
     shadow_evaluator_context_for_decision as _shadow_evaluator_context_for_decision,
     shadow_auxiliary_supervision_for_decision as _shadow_auxiliary_supervision_for_decision,
 )
-from viewer.player_logs import PlayerJsonLogWriter, _jsonable
+from viewer.player_logs import (
+    PlayerJsonLogWriter, _jsonable, _backfill_decision_identity_from_context,
+)
 from viewer.partitioned_artifacts import read_partitioned_text, read_partitioned_json_document
 from viewer.sqlite_store import ViewerSQLiteStore, SQLiteBatchWriter
 from checkpoint_contract import (
@@ -2033,6 +2035,10 @@ class ViewerSession:
                     }
                 )
             context_record = diagnostic.pop("_decision_context_record", None)
+            if isinstance(context_record, dict):
+                # Keep the action log and its SQLite decision context on the exact
+                # same native identity. This is a field copy, never a temporal join.
+                _backfill_decision_identity_from_context(diagnostic, context_record)
             if isinstance(context_record, dict) and self._decision_context_writer is not None:
                 execution_override = diagnostic.get("status")
                 if execution_override in {
