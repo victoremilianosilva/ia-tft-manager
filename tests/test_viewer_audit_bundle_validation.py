@@ -36,6 +36,36 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         self.assertEqual(digest, hashlib.sha256(b"# Header\n\nBody\n").hexdigest())
         self.assertTrue(validate_bundle(self.root)["ok"])
 
+    def test_historical_generation_trace_provides_total_and_stage_baseline(self):
+        from scripts.validate_viewer_audit_bundle import (
+            compare_with_generation_trace,
+            parse_generation_trace,
+        )
+
+        trace = self.root / "generation_trace.md"
+        trace.write_text(
+            "# Diagnóstico\\n"
+            "- Duração: 976.286 s\\n"
+            "| Etapa concluída: integrated_correlation |\\n"
+            "\\n"
+            "  - Detalhes: {'completed_stage_count': 5, 'last_stage': 'integrated_correlation', 'duration_seconds': 200.715588}\\n",
+            encoding="utf-8",
+        )
+        baseline = parse_generation_trace(trace)
+        comparison = compare_with_generation_trace(
+            {
+                "duration_seconds": 900.0,
+                "stages": [{"name": "integrated_correlation", "duration_seconds": 180.0}],
+            },
+            baseline,
+        )
+
+        assert baseline["duration_seconds"] == 976.286
+        assert baseline["stages"][0]["name"] == "integrated_correlation"
+        assert comparison["total_duration"]["delta_percent"] < 0
+        assert comparison["stage_durations"]["integrated_correlation"]["delta_percent"] < 0
+        assert comparison["memory_comparison"] == "unavailable_in_historical_generation_trace"
+
     def test_reports_broken_relative_markdown_links(self):
         report = self.root / "report.md"
         report.write_text("# Report\n\n[missing](does-not-exist.md)\n", encoding="utf-8")
