@@ -4873,16 +4873,10 @@ def _run_main() -> int:
     # Canonical end-to-end decision trace. Context records are replayed from
     # their verified partition manifest; the trace does not infer matches from
     # round proximity and keeps the Evaluator recommendation diagnostic-only.
-    try:
-        from viewer.decision_trace_audit import (
-            build_end_to_end_decision_trace,
-            format_end_to_end_decision_trace,
-        )
-    except ImportError:
-        from decision_trace_audit import (
-            build_end_to_end_decision_trace,
-            format_end_to_end_decision_trace,
-        )
+    from viewer.decision_trace_audit import (
+        build_end_to_end_decision_trace,
+        format_end_to_end_decision_trace,
+    )
     trace_checkpoint_stage = f"end_to_end_decision_trace_v4_{checkpoint_match_key}"
     trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
