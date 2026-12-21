@@ -544,9 +544,13 @@ def build_artifact_coverage_audit(
 
 def build_sqlite_session_coverage_audit(
     session_root: str | Path, *, player_log_paths: Iterable[str | Path] = (),
-    progress_callback=None,
+    verify_integrity: bool = True, progress_callback=None,
 ) -> dict[str, Any]:
-    """Profile canonical Viewer SQLite evidence without reading JSONL sidecars."""
+    """Profile canonical Viewer SQLite evidence without reading JSONL sidecars.
+
+    ``verify_integrity`` may be disabled only when the caller has already run
+    the full SQLite integrity check against this exact unchanged file.
+    """
     from collections import defaultdict
     try:
         from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
@@ -571,7 +575,9 @@ def build_sqlite_session_coverage_audit(
         "event_count": 0, "min_sequence": None, "max_sequence": None,
         "min_step": None, "max_step": None, "min_round": None, "max_round": None,
     })
-    with ViewerSQLiteAuditReader(database) as reader:
+    with ViewerSQLiteAuditReader(
+        database, verify_integrity=verify_integrity
+    ) as reader:
         table_counts = reader.counts()
         sqlite_player_ids = set(reader.player_ids())
         metadata = dict(reader.session_metadata)
