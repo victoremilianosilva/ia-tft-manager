@@ -118,6 +118,46 @@ def audit_training_provenance(
         if candidate.is_file():
             artifact_manifest_path = candidate
             break
+
+    # Training backups live under training_runs/<run-id>/, while Viewer metadata
+    # points at the global checkpoint. Match the published backup by its declared
+    # checkpoint digest (and, when available, its global-checkpoint reference).
+    if artifact_manifest_path is None:
+        training_runs_root = root / "training_runs"
+        matching_manifests = []
+        if training_runs_root.is_dir():
+            for candidate in training_runs_root.glob("*/artifact_manifest.json"):
+                try:
+                    candidate_manifest = _load_json(candidate)
+                except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+                    continue
+                declared_sha = candidate_manifest.get("checkpoint_sha256")
+                global_reference_matches = False
+                global_reference = candidate_manifest.get("global_checkpoint")
+                if global_reference:
+                    try:
+                        global_reference_matches = (
+                            _safe_child(root, global_reference).resolve()
+                            == checkpoint_candidate.resolve()
+                        )
+                    except (ValueError, OSError):
+                        global_reference_matches = False
+                if (
+                    expected_checkpoint_sha and declared_sha == expected_checkpoint_sha
+                ) or (not expected_checkpoint_sha and global_reference_matches):
+                    matching_manifests.append(candidate)
+        if len(matching_manifests) == 1:
+            artifact_manifest_path = matching_manifests[0]
+        elif len(matching_manifests) > 1:
+            result["status"] = "ambiguous_artifact_manifest"
+            result["warnings"].append(
+                "Mais de um artifact_manifest corresponde ao checkpoint da sessão; nenhum foi escolhido arbitrariamente."
+            )
+            result["candidate_artifact_manifests"] = [
+                str(item) for item in matching_manifests
+            ]
+            return result
+
     if artifact_manifest_path is None:
         result["status"] = "checkpoint_present_manifest_not_found"
         result["warnings"].append(
@@ -172,6 +212,16 @@ def audit_training_provenance(
                     break
             if global_path is None:
                 result["errors"].append("global_checkpoint aponta para arquivo inexistente")
+            elif (
+                global_path.resolve() != checkpoint_candidate.resolve()
+                and (
+                    not expected_checkpoint_sha
+                    or artifact_checkpoint_sha != expected_checkpoint_sha
+                )
+            ):
+                result["errors"].append(
+                    "global_checkpoint do artifact_manifest não corresponde ao checkpoint registrado pela sessão"
+                )
 
         if verify_checkpoint_hash:
             actual_checkpoint_sha = _sha256_file(checkpoint_candidate)
