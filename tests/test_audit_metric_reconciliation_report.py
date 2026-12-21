@@ -80,3 +80,13 @@ def test_boolean_values_are_not_accepted_as_numeric_metrics():
     )
 
     assert audit["sequence_scopes"][0]["count"] is None
+
+
+
+def test_missing_stale_count_is_rendered_as_unavailable_not_none_or_zero():
+    markdown = format_metric_reconciliation(
+        build_metric_reconciliation(contextual_evaluator={})
+    )
+
+    assert "Contextos stale explicitamente identificados: indisponível." in markdown
+    assert "Contextos stale explicitamente identificados: None." not in markdown
