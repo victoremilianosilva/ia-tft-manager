@@ -109,7 +109,11 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
                         destination = destination.split("#", 1)[0].strip()
                         if not destination or destination.startswith(("http://", "https://", "mailto:")):
                             continue
-                        target = (source.parent / destination).resolve()
+                        try:
+                            target = (source.parent / destination).resolve()
+                        except (OSError, RuntimeError):
+                            errors.append(f"unsafe internal link: {source.relative_to(audit_dir)} -> {destination}")
+                            continue
                         try:
                             target.relative_to(audit_dir.resolve())
                         except ValueError:
