@@ -182,11 +182,13 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
     for category, count in sorted((matching.get("action_without_context_reason_counts") or {}).items()):
         lines.append(f"| ação sem contexto: {category} | {count} |")
     availability = audit.get("evaluator_availability") or {}
+    stale_count = availability.get("stale_context_count")
+    stale_label = stale_count if stale_count is not None else "indisponível"
     lines.extend([
         "",
         "## Disponibilidade do Evaluator",
         "",
-        f"- Contextos stale explicitamente identificados: {availability.get('stale_context_count', 0)}.",
+        f"- Contextos stale explicitamente identificados: {stale_label}.",
         "",
         "| Status do contexto | Quantidade |",
         "|---|---:|",
