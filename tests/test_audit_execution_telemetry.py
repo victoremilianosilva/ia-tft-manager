@@ -27,7 +27,7 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     assert metrics["complete"] is True
     from viewer.audit_runtime import format_audit_resource_metrics_markdown
     markdown = format_audit_resource_metrics_markdown(metrics)
-    assert "| fixture | completed |" in markdown
+    assert "| fixture | outras etapas | completed |" in markdown
     assert "Registros/s" in markdown
     assert "CPU/wall" in markdown
     assert "Etapas mais custosas" in markdown
