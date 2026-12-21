@@ -44,11 +44,11 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
 
         trace = self.root / "generation_trace.md"
         trace.write_text(
-            "# Diagnóstico\\n"
-            "- Duração: 976.286 s\\n"
-            "| Etapa concluída: integrated_correlation |\\n"
-            "\\n"
-            "  - Detalhes: {'completed_stage_count': 5, 'last_stage': 'integrated_correlation', 'duration_seconds': 200.715588}\\n",
+            "# Diagnóstico\n"
+            "- Duração: 976.286 s\n"
+            "| Etapa concluída: integrated_correlation |\n"
+            "\n"
+            "  - Detalhes: {'completed_stage_count': 5, 'last_stage': 'integrated_correlation', 'duration_seconds': 200.715588}\n",
             encoding="utf-8",
         )
         baseline = parse_generation_trace(trace)
@@ -101,10 +101,10 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
 
     def test_reports_markdown_files_missing_from_manifest(self):
         report = self.root / "report.md"
-        report.write_text("# Report\\n", encoding="utf-8")
+        report.write_text("# Report\n", encoding="utf-8")
         self._manifest(report, report.read_bytes())
         extra = self.root / "extra.md"
-        extra.write_text("# Extra\\n", encoding="utf-8")
+        extra.write_text("# Extra\n", encoding="utf-8")
 
         result = validate_bundle(self.root)
 
@@ -113,7 +113,7 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
 
     def test_rejects_non_markdown_artifacts_inside_bundle(self):
         report = self.root / "report.md"
-        report.write_text("# Report\\n", encoding="utf-8")
+        report.write_text("# Report\n", encoding="utf-8")
         self._manifest(report, report.read_bytes())
         (self.root / "unexpected.json").write_text("{}", encoding="utf-8")
 
@@ -124,13 +124,13 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
 
     def test_rejects_manifest_entry_that_escapes_bundle(self):
         outside = self.root.parent / "outside-manifest.md"
-        outside.write_text("# Outside\\n", encoding="utf-8")
+        outside.write_text("# Outside\n", encoding="utf-8")
         try:
             digest = hashlib.sha256(outside.read_bytes()).hexdigest()
             self.root.joinpath("audit_bundle_manifest.md").write_text(
-                "# Manifest\\n\\n| Arquivo | Bytes | SHA-256 | Modificado (ns) |\\n"
-                "|---|---:|---|---:|\\n"
-                f"| ../{outside.name} | {outside.stat().st_size} | {digest} | 123 |\\n",
+                "# Manifest\n\n| Arquivo | Bytes | SHA-256 | Modificado (ns) |\n"
+                "|---|---:|---|---:|\n"
+                f"| ../{outside.name} | {outside.stat().st_size} | {digest} | 123 |\n",
                 encoding="utf-8",
             )
             result = validate_bundle(self.root)
