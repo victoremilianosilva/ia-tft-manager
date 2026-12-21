@@ -1508,31 +1508,36 @@ def test_action_evaluator_identity_scopes_reused_player_sequences_by_engine_epis
 
 
 
-def test_action_evaluator_matches_exact_native_decision_when_composition_is_unset():
-    context = {
-        "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
-        "player_id": 0, "round": 1, "player_round": 1,
-        "player_decision_sequence": 0, "decision_sequence": 0,
-        "composition_id": None, "composition_version": None,
-        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
-    }
-    action = _decision()
-    action.update({
-        "match_id": "viewer-session", "player_id": 0, "round": 1,
-        "player_decision_sequence": 0, "decision_sequence": 0,
-        "engine_match_id": 41, "composition_id": None, "composition_version": None,
-        "legal_action_audit": {"action_source": "policy"},
-    })
+def test_first_round_move_bench_matches_for_all_players_without_active_composition():
+    contexts = []
+    actions = []
+    for player_id in range(8):
+        contexts.append({
+            "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
+            "player_id": player_id, "round": 1, "player_round": 1,
+            "player_decision_sequence": 0, "decision_sequence": 0,
+            "composition_id": None, "composition_version": None,
+            "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+        })
+        action = _decision(action="MOVE_BENCH", round_number=1)
+        action.update({
+            "match_id": "viewer-session", "player_id": player_id, "round": 1,
+            "player_decision_sequence": 0, "decision_sequence": 0,
+            "engine_match_id": 41, "composition_id": None, "composition_version": None,
+            "legal_action_audit": {"action_source": "policy"},
+        })
+        actions.append(action)
 
     audit = build_action_evaluator_decision_audit(
-        [context], [action], match_id="viewer-session"
+        contexts, actions, match_id="viewer-session"
     )
 
-    assert audit["matched_action_count"] == 1
-    assert audit["native_v2_matched_action_count"] == 1
+    assert audit["matched_action_count"] == 8
+    assert audit["native_v2_matched_action_count"] == 8
     assert audit["reconciliation"]["action_context_identity_unavailable"] == 0
-    assert audit["reconciliation"]["composition_identity_unavailable"] == 1
+    assert audit["reconciliation"]["composition_identity_unavailable"] == 8
     assert audit["reconciliation"]["composition_identity_mismatch"] == 0
+    assert audit["reconciliation"]["inference_without_action"] == 0
 
 
 def test_action_evaluator_keeps_decision_pair_exact_but_reports_composition_metadata_mismatch():
