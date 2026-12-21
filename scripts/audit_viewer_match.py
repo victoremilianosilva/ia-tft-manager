@@ -3949,6 +3949,35 @@ def load_action_evaluator_context_records(session_root: Path):
 
 
 
+CANONICAL_QUALITY_REPORT_NAMES = (
+    "audit_sessao_integrado.md",
+    "audit_action_evaluator_por_decisao.md",
+    "audit_comparacao_contextual_ppo_evaluator.md",
+    "audit_strategic_planner.md",
+    "audit_economia.md",
+    "audit_direcao_pivot.md",
+    "audit_composition_intelligence.md",
+    "audit_eventos_sessao.md",
+    "audit_contexto_ia.md",
+    "audit_trilha_decisao_ppo.md",
+    "audit_ouro_excedente_ppo.md",
+    "audit_planner_controller_cobertura.md",
+    "audit_cobertura_artefatos.md",
+)
+
+
+def preserve_canonical_quality_reports(
+    quality_documents: dict[str, str], source_documents: dict[str, str]
+) -> dict[str, str]:
+    """Keep canonical reports independently available beside consolidated chapters."""
+    quality_documents.update({
+        name: source_documents[name]
+        for name in CANONICAL_QUALITY_REPORT_NAMES
+        if isinstance(source_documents.get(name), str)
+    })
+    return quality_documents
+
+
 def build_consolidated_quality_audit(
     documents: dict[str, str], *, max_chapter_chars: int = 500_000
 ) -> dict[str, str]:
@@ -5274,26 +5303,7 @@ def _run_main() -> int:
     quality_documents = build_consolidated_quality_audit(markdown_documents)
     # Canonical domain reports remain independently navigable; the consolidated
     # chapters are an additional handoff, not a replacement for these sources.
-    canonical_report_names = (
-        "audit_sessao_integrado.md",
-        "audit_action_evaluator_por_decisao.md",
-        "audit_comparacao_contextual_ppo_evaluator.md",
-        "audit_strategic_planner.md",
-        "audit_economia.md",
-        "audit_direcao_pivot.md",
-        "audit_composition_intelligence.md",
-        "audit_eventos_sessao.md",
-        "audit_contexto_ia.md",
-        "audit_trilha_decisao_ppo.md",
-        "audit_ouro_excedente_ppo.md",
-        "audit_planner_controller_cobertura.md",
-        "audit_cobertura_artefatos.md",
-    )
-    quality_documents.update({
-        name: markdown_documents[name]
-        for name in canonical_report_names
-        if isinstance(markdown_documents.get(name), str)
-    })
+    preserve_canonical_quality_reports(quality_documents, markdown_documents)
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
     quality_documents["audit_cobertura_artefatos.md"] = (
