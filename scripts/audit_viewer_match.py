@@ -3503,7 +3503,12 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     if len(boundaries) < 2:
         raise ValueError("relatório não possui seções suficientes para divisão segura")
     total = len(markdown)
-    first = min(boundaries, key=lambda point: abs(point - total / 3))
+    # Keep the preamble (title/introduction) with the first complete section.
+    # Splitting at the first heading would create a metadata-only first part.
+    first_candidates = boundaries[1:]
+    if not first_candidates:
+        raise ValueError("não foi possível encontrar três partes não vazias")
+    first = min(first_candidates, key=lambda point: abs(point - total / 3))
     later = [point for point in boundaries if point > first]
     if not later:
         raise ValueError("não foi possível encontrar três partes não vazias")
