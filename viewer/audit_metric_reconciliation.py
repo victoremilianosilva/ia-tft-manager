@@ -75,6 +75,17 @@ def build_metric_reconciliation(
     contextual_status_counts = contextual_evaluator.get("evaluator_status_counts")
     if not isinstance(contextual_status_counts, dict):
         contextual_status_counts = {}
+    coverage = evaluator_decisions.get("coverage")
+    if not isinstance(coverage, dict):
+        coverage = {}
+    action_origin_counts = coverage.get("actions_by_source")
+    if not isinstance(action_origin_counts, dict):
+        action_origin_counts = {}
+    action_origin_counts = {
+        str(source): int(count)
+        for source, count in action_origin_counts.items()
+        if isinstance(count, (int, float))
+    }
 
     return {
         "schema_version": 1,
@@ -85,6 +96,10 @@ def build_metric_reconciliation(
             "policy_decision_context_count": contexts,
             "context_stream_minus_policy_context_delta": context_stream_delta,
             "ppo_action_count": actions,
+            "total_action_event_count": _count(evaluator_decisions, "total_action_event_count"),
+            "action_origin_counts": dict(sorted(action_origin_counts.items())),
+            "forced_or_fallback_action_count": action_origin_counts.get("forced_or_fallback", 0),
+            "action_source_unavailable_count": action_origin_counts.get("unavailable", 0),
             "matched_action_count": matched,
             "native_v2_matched_action_count": _count(evaluator_decisions, "native_v2_matched_action_count"),
             "legacy_matched_action_count": _count(evaluator_decisions, "legacy_matched_action_count"),
@@ -149,13 +164,16 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
     for key in (
         "context_stream_record_count", "policy_decision_context_count",
         "context_stream_minus_policy_context_delta", "ppo_action_count",
-        "matched_action_count", "native_v2_matched_action_count",
+        "total_action_event_count", "forced_or_fallback_action_count",
+        "action_source_unavailable_count", "matched_action_count", "native_v2_matched_action_count",
         "legacy_matched_action_count", "action_minus_matched_delta",
         "unmatched_action_count", "overmatched_action_count",
         "identity_mismatch_count",
     ):
         value = matching.get(key)
         lines.append(f"| {key} | {value if value is not None else 'indisponível'} |")
+    for source, count in sorted((matching.get("action_origin_counts") or {}).items()):
+        lines.append(f"| origem da ação: {source} | {count} |")
     for category, count in sorted((matching.get("reconciliation_categories") or {}).items()):
         lines.append(f"| reconciliação: {category} | {count} |")
     for category, count in sorted((matching.get("inference_without_action_reason_counts") or {}).items()):
