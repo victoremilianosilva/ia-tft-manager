@@ -1878,7 +1878,7 @@ def build_action_evaluator_decision_audit(
         )
         if key is None:
             unindexed_action_count += 1
-            if (event_engine_match_id is None) != (event.get("decision_sequence") is None):
+            if (event_engine_match_id is None) != (event_decision_sequence is None):
                 # Do not downgrade a partially populated native identity to legacy.
                 partial_native_action_count += 1
             if len(action_identity_unavailable_samples) < 100:
@@ -1893,7 +1893,7 @@ def build_action_evaluator_decision_audit(
                     "step": event.get("step"), "action_name": event.get("action_name"),
                     "reason": (
                         "partial_native_identity"
-                        if (event_engine_match_id is None) != (event.get("decision_sequence") is None)
+                        if (event_engine_match_id is None) != (event_decision_sequence is None)
                         else "required_identity_field_missing_or_invalid"
                     ),
                 })
