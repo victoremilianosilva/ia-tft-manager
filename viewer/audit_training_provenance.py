@@ -266,7 +266,7 @@ def audit_training_provenance(
     elif not expected_checkpoint_sha:
         result["status"] = "partial"
     else:
-        result["status"] = "verified_manifest_chain"
+        result["status"] = "manifest_chain_consistent"
     return result
 
 
