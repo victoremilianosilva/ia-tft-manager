@@ -166,7 +166,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
                     if sample is None:
                         sample = info.rss
                     peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
-                except (OSError, AttributeError):
+                except Exception:
                     memory_reader = None
                     peak_rss_method = "unavailable"
             time.sleep(0.05)
@@ -178,7 +178,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
                 if sample is None:
                     sample = info.rss
                 peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
-            except (OSError, AttributeError):
+            except Exception:
                 pass
         stdout_tail = _tail_text(stdout_file)
         stderr_tail = _tail_text(stderr_file)
