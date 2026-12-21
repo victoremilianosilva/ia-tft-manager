@@ -1695,3 +1695,21 @@ def test_integrated_audit_counts_reward_ledger_families_and_ppo_intent_streams_f
     assert index["source_presence"]["ppo_unit_intent_comparison"] is True
     assert index["producer_counts"]["reward_component:economic_contextual"] == 1
     assert index["producer_counts"]["reward_family:strategic_coherence_reward"] == 1
+
+def test_integrated_index_rebuilds_comparison_when_resuming_finalize_checkpoint(tmp_path):
+    checkpoint_dir = tmp_path / "integrated-checkpoint"
+    decisions = [_decision()]
+    compositions = [_composition()]
+
+    initial = build_integrated_audit_index(
+        decisions, [], compositions, match_id="match-a",
+        checkpoint_dir=checkpoint_dir, checkpoint_inputs=[],
+    )
+    resumed = build_integrated_audit_index(
+        [], [], [], match_id="match-a",
+        checkpoint_dir=checkpoint_dir, checkpoint_inputs=[],
+    )
+
+    assert resumed["recommendation_vs_ppo"] == initial["recommendation_vs_ppo"]
+    assert resumed["recommendation_vs_ppo"]["baseline"]["matches"] == 1
+    assert resumed["recommendation_vs_ppo"]["contextual"]["divergences"] == 1
