@@ -1906,7 +1906,7 @@ def build_action_evaluator_decision_audit(
                     "step": event.get("step"), "action_name": event.get("action_name"),
                     "reason": (
                         "partial_native_identity"
-                        if (event_engine_match_id is None) != (event.get("decision_sequence") is None)
+                        if (event_engine_match_id is None) != (event_decision_sequence is None)
                         else "required_identity_field_missing_or_invalid"
                     ),
                 })
@@ -1922,14 +1922,20 @@ def build_action_evaluator_decision_audit(
             legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
             action_projection = {
                 "step": event.get("step"),
-                "player_decision_sequence": event.get("player_decision_sequence"),
-                "decision_sequence": event.get("decision_sequence"),
+                "player_decision_sequence": player_sequence,
+                "decision_sequence": event_decision_sequence,
                 "engine_match_id": event_engine_match_id,
                 "engine_instance_id": event_engine_instance_id,
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
                 "action_name": event.get("action_name"),
-                "strategy": event.get("strategy"),
+                "strategy": strategy_phase.get("strategy"),
+                "strategy_reason": strategy_phase.get("strategy_reason"),
+                "ppo_strategy_decision": strategy_phase.get("ppo_strategy_decision"),
+                "strategy_source": strategy_phase.get("strategy_source"),
+                "stage": strategy_phase.get("stage"),
+                "phase": strategy_phase.get("phase"),
+                "round": strategy_phase.get("round"),
                 "action": event.get("action"),
                 "legal_action_audit": legal_audit,
                 "action_mask_before": event.get("action_mask_before"),
