@@ -700,8 +700,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"- Pico de RSS observado pelo processo: {peak_label}.",
         f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
         "",
-        "| Etapa | Estado | Duração (s) | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
-        "|---|---|---:|---:|---:|---:|---:|---|",
+        "| Etapa | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for stage in stages:
         duration = stage.get("duration_seconds")
@@ -711,6 +711,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         lines.append(
             f"| {stage.get('name', 'unknown')} | {stage.get('status', 'unknown')} | "
             f"{duration if duration is not None else '—'} | "
+            f"{stage.get('cpu_seconds', '—')} | "
+            f"{stage.get('cpu_to_wall_ratio', '—')} | "
             f"{records if records is not None else '—'} | "
             f"{throughput if throughput is not None else '—'} | "
             f"{stage.get('input_file_count', '—')} | "
@@ -763,7 +765,7 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         "",
         "- Os rankings indicam hotspots por etapa e footprint; não atribuem causalidade a CPU, serialização, SQLite ou filesystem sem profiling de chamadas.",
         "- Bytes de entrada representam a soma do tamanho dos arquivos declarados para a etapa, não bytes efetivamente lidos pelo processo.",
-        "- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
+        "- CPU (s) é tempo de CPU do processo durante a etapa; CPU/wall pode exceder 1 quando há trabalho paralelo em múltiplas threads.\n- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
         "- Registros/s é calculado por etapa quando há contagem e duração disponíveis; etapas com escopo diferente não devem ser somadas como registros únicos.",
         "- A soma de duração cobre somente as etapas concluídas presentes neste snapshot; não equivale ao tempo total da geração do Viewer.",
         "- Este snapshot é feito após a persistência dos relatórios principais. A publicação do status, a limpeza final e a escrita deste próprio relatório são posteriores e aparecem no benchmark externo/telemetria final.",
