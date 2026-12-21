@@ -73,10 +73,12 @@ def test_global_session_checkpoint_resolves_to_matching_training_backup(tmp_path
         {"checkpoint_path": str(global_checkpoint), "checkpoint_sha256": checkpoint_sha},
         repository_root=tmp_path,
         session_root=tmp_path / "viewer_session",
+        verify_checkpoint_hash=True,
     )
 
     assert result["status"] == "verified_manifest_chain"
     assert result["artifact_manifest"] == str(training_dir / "artifact_manifest.json")
+    assert result["checkpoint_hash_verified"] is True
     assert result["errors"] == []
 
 
