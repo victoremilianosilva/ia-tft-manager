@@ -2058,6 +2058,8 @@ def build_action_evaluator_decision_audit(
         "ambiguous_action_identity": 0,
         "action_context_identity_mismatch": 0,
         "action_context_identity_unavailable": 0,
+        "composition_identity_unavailable": 0,
+        "composition_identity_mismatch": 0,
         "inference_without_action": 0,
         "matched_context_action": 0,
         "evaluator_available_for_action": 0,
@@ -2231,17 +2233,31 @@ def build_action_evaluator_decision_audit(
             # The native engine identity is the episode_id in the
             # decision-context envelope. The Viewer session UUID is a separate
             # outer correlation key and must not replace the engine identity.
+            # The decision key already scopes Viewer match/player/round/player
+            # sequence. Native-v2 additionally requires the Engine episode and
+            # global decision sequence. Composition identity is optional state
+            # metadata: early-game decisions legitimately have no active comp.
             action_identity_pairs = (
-                (context_engine_match_id, action_candidate.get("engine_match_id")),
-                (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
-                (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
-                (context.get("composition_id"), action_candidate.get("composition_id")),
-                (context.get("composition_version"), action_candidate.get("composition_version")),
+                (
+                    (context_engine_match_id, action_candidate.get("engine_match_id")),
+                    (context.get("decision_sequence"), action_candidate.get("decision_sequence")),
+                    (context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),
+                )
+                if key[0] == "native-v2" else
+                ((context.get("player_decision_sequence"), action_candidate.get("player_decision_sequence")),)
             )
             # Engine instance is an additional cross-check when both artifact
             # generations provide it; older action logs remain session-scoped.
             if context.get("engine_instance_id") is not None and action_candidate.get("engine_instance_id") is not None:
                 action_identity_pairs += ((context.get("engine_instance_id"), action_candidate.get("engine_instance_id")),)
+            composition_pairs = (
+                (context.get("composition_id"), action_candidate.get("composition_id")),
+                (context.get("composition_version"), action_candidate.get("composition_version")),
+            )
+            if any(left is None or right is None for left, right in composition_pairs):
+                reconciliation["composition_identity_unavailable"] += 1
+            elif any(str(left) != str(right) for left, right in composition_pairs):
+                reconciliation["composition_identity_mismatch"] += 1
             if any(left is None or right is None for left, right in action_identity_pairs):
                 action_match_status = "identity_unavailable"
                 reconciliation["action_context_identity_unavailable"] += 1
