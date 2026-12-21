@@ -29,6 +29,8 @@ def test_training_artifact_chain_is_bound_to_session_checkpoint(tmp_path):
     run_manifest = run_dir / "run_manifest.json"
     run_sha = _write_run_manifest(run_manifest)
     (run_dir / "artifact_manifest.json").write_text(json.dumps({
+        "artifact_id": "tft.ppo.native-training-backup",
+        "artifact_version": 1,
         "checkpoint_file": "checkpoint.pt",
         "checkpoint_sha256": checkpoint_sha,
         "global_checkpoint": "checkpoint.pt",
@@ -58,6 +60,8 @@ def test_global_session_checkpoint_resolves_to_matching_training_backup(tmp_path
     run_manifest = training_dir / "run_manifest.json"
     run_sha = _write_run_manifest(run_manifest)
     (training_dir / "artifact_manifest.json").write_text(json.dumps({
+        "artifact_id": "tft.ppo.native-training-backup",
+        "artifact_version": 1,
         "checkpoint_file": backup_checkpoint.name,
         "checkpoint_sha256": checkpoint_sha,
         "run_manifest_file": run_manifest.name,
@@ -84,6 +88,8 @@ def test_training_provenance_rejects_checkpoint_manifest_mismatch(tmp_path):
     run_manifest = run_dir / "run_manifest.json"
     run_sha = _write_run_manifest(run_manifest)
     (run_dir / "artifact_manifest.json").write_text(json.dumps({
+        "artifact_id": "tft.ppo.native-training-backup",
+        "artifact_version": 1,
         "checkpoint_file": "checkpoint.pt",
         "checkpoint_sha256": "0" * 64,
         "global_checkpoint": "checkpoint.pt",
