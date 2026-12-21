@@ -27,6 +27,8 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     markdown = format_audit_resource_metrics_markdown(metrics)
     assert "| fixture | completed |" in markdown
     assert "Registros/s" in markdown
+    assert "Etapas mais custosas" in markdown
+    assert "Maiores footprints de entrada" in markdown
 
 
 def test_failed_stage_preserves_last_live_progress_count():
