@@ -37,8 +37,8 @@ def canonical_markdown_digest(path: Path) -> tuple[int, str]:
 
 def validate_bundle(audit_dir: Path) -> dict[str, Any]:
     manifest_path = audit_dir / MANIFEST_NAME
-    if not manifest_path.is_file():
-        return {"ok": False, "errors": [f"manifest missing: {MANIFEST_NAME}"], "checked_files": 0}
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        return {"ok": False, "errors": [f"manifest missing or unsafe: {MANIFEST_NAME}"], "checked_files": 0}
     text = manifest_path.read_text(encoding="utf-8")
     entries = MANIFEST_ROW.findall(text)
     errors: list[str] = []
@@ -65,6 +65,9 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
         if unsafe_symlink or not target.is_file():
             errors.append(f"missing or unsafe manifest file: {relative}")
             continue
+        if target.suffix.casefold() != ".md":
+            errors.append(f"non-Markdown manifest entry: {relative}")
+            continue
         size, digest = canonical_markdown_digest(target)
         if size != int(expected_size):
             errors.append(f"canonical size mismatch: {relative} expected={expected_size} actual={size}")
@@ -73,8 +76,14 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
     if not entries:
         errors.append("manifest contains no file entries")
 
-    # Check relative Markdown links and manifest closure in a streaming pass.
-    markdown_files = sorted(audit_dir.rglob("*.md"))
+    # Reject unexpected files/symlinks and check Markdown links in a streaming pass.
+    all_paths = sorted(audit_dir.rglob("*"))
+    for path in all_paths:
+        if path.is_symlink():
+            errors.append(f"symlink is not allowed in audit bundle: {path.relative_to(audit_dir)}")
+        elif path.is_file() and path.name != MANIFEST_NAME and path.suffix.casefold() != ".md":
+            errors.append(f"non-Markdown file in audit bundle: {path.relative_to(audit_dir)}")
+    markdown_files = [path for path in all_paths if path.is_file() and path.suffix.casefold() == ".md"]
     for source in markdown_files:
         if source.is_symlink():
             errors.append(f"symlink report is not allowed: {source.relative_to(audit_dir)}")
