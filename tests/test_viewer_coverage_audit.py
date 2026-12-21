@@ -172,3 +172,50 @@ def test_coverage_audit_reports_incremental_artifact_progress(tmp_path):
 
     assert audit["summary"]["logical_json_artifact_count"] == 1
     assert progress == [1, 2, 3]
+
+
+def test_sqlite_coverage_can_reuse_prior_integrity_verification(tmp_path, monkeypatch):
+    from viewer import sqlite_audit_reader
+    from viewer.sqlite_store import ViewerSQLiteStore
+
+    database = tmp_path / "viewer_session.sqlite3"
+    store = ViewerSQLiteStore(database, match_id="coverage-match")
+    store.set_metadata({
+        "termination_status": "completed",
+        "finished": True,
+        "seed": 123,
+    })
+    store.append_player_events([{
+        "player_id": 0,
+        "sequence_id": 1,
+        "step": 1,
+        "event_type": "action",
+        "payload": {"action_name": "PASS"},
+    }])
+    store.close()
+    for player in range(1, 9):
+        (tmp_path / f"player_{player}_log.tft").write_text(
+            "log\n", encoding="utf-8"
+        )
+
+    original_reader = sqlite_audit_reader.ViewerSQLiteAuditReader
+    verification_arguments = []
+
+    class TrackingReader(original_reader):
+        def __init__(self, *args, **kwargs):
+            verification_arguments.append(kwargs.get("verify_integrity", True))
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(
+        sqlite_audit_reader, "ViewerSQLiteAuditReader", TrackingReader
+    )
+
+    audit = build_sqlite_session_coverage_audit(
+        tmp_path,
+        player_log_paths=[tmp_path / f"player_{player}_log.tft" for player in range(1, 9)],
+        verify_integrity=False,
+    )
+
+    assert audit["source"] == "viewer_session.sqlite3"
+    assert audit["summary"]["player_event_count"] == 1
+    assert verification_arguments == [False]
