@@ -111,6 +111,17 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any("unmanifested Markdown file: extra.md" in error for error in result["errors"]))
 
+    def test_rejects_non_markdown_artifacts_inside_bundle(self):
+        report = self.root / "report.md"
+        report.write_text("# Report\\n", encoding="utf-8")
+        self._manifest(report, report.read_bytes())
+        (self.root / "unexpected.json").write_text("{}", encoding="utf-8")
+
+        result = validate_bundle(self.root)
+
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("non-Markdown file in audit bundle" in error for error in result["errors"]))
+
     def test_rejects_manifest_entry_that_escapes_bundle(self):
         outside = self.root.parent / "outside-manifest.md"
         outside.write_text("# Outside\\n", encoding="utf-8")
