@@ -12,6 +12,15 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     monitor.progress(stage, 1)
     assert stage["progress_records"] == 1
     monitor.finish(stage, records_processed=2)
+    player_stage = monitor.start("player_logs")
+    player_stage["file_profiles"] = [{
+        "player_key": "3",
+        "duration_seconds": 12.5,
+        "records_processed": 240,
+        "records_per_second": 19.2,
+        "input_bytes": 4096,
+    }]
+    monitor.finish(player_stage, records_processed=240)
 
     metrics = monitor.to_dict()
     measured = metrics["stages"][0]
@@ -32,6 +41,8 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     assert "CPU/wall" in markdown
     assert "Etapas mais custosas" in markdown
     assert "Maiores footprints de entrada" in markdown
+    assert "Perfil de processamento por log de jogador" in markdown
+    assert "| 3 | 12.5 | 240 | 19.2 | 4096 |" in markdown
 
 
 def test_failed_stage_preserves_last_live_progress_count():
