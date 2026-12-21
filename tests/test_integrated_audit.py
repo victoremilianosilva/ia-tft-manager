@@ -662,7 +662,7 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence()
 
 
 
-def test_action_evaluator_audit_rejects_action_with_mismatched_composition_version():
+def test_action_evaluator_reports_composition_mismatch_without_breaking_decision_pair():
     context = {
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 9, "decision_sequence": 90,
@@ -687,9 +687,10 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_composition_versi
 
     audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
 
-    assert audit["matched_action_count"] == 0
-    assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
-    assert audit["records"][0]["action_match_status"] == "identity_mismatch"
+    assert audit["matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 0
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 1
+    assert audit["records"][0]["action_match_status"] == "matched"
 
 
 
