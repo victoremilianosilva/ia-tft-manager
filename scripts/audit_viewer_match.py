@@ -4282,9 +4282,15 @@ def _run_main() -> int:
             training_provenance,
         )
     try:
-        from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
+        from viewer.audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
     except ImportError:
-        from audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
+        from audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
     memory_budget_bytes = (
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
@@ -5412,6 +5418,13 @@ def _run_main() -> int:
         records_processed=len(written_reports),
     )
     report["resource_metrics"] = resource_monitor.to_dict()
+    performance_report = format_audit_resource_metrics_markdown(report["resource_metrics"])
+    performance_reports = finalize_markdown_documents(
+        markdown_dir, {"audit_performance.md": performance_report}
+    )
+    written_reports.extend(
+        filename for filename in performance_reports if filename not in written_reports
+    )
 
     exit_code = int(
         args.strict and any(
