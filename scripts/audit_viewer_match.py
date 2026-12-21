@@ -3349,8 +3349,13 @@ def audit_session_inputs(
                     "player_number": player_id + 1,
                     "entries": entries,
                 }
-                audit_json(sqlite_path, doc, report, loop_window, comp_window)
-                structured_available = True
+                try:
+                    audit_json(sqlite_path, doc, report, loop_window, comp_window)
+                    structured_available = True
+                finally:
+                    final_entries = doc.get("entries")
+                    if callable(getattr(final_entries, "close", None)):
+                        final_entries.close()
             else:
                 report.setdefault("notes", []).append(
                     f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
