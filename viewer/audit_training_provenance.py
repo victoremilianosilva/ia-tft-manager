@@ -106,12 +106,17 @@ def audit_training_provenance(
         return result
 
     artifact_manifest_path = None
-    for directory in (checkpoint_candidate.parent, *checkpoint_candidate.parents):
+    search_directories = [checkpoint_candidate.parent]
+    if checkpoint_candidate.parent == root or root in checkpoint_candidate.parent.parents:
+        search_directories.extend(
+            parent for parent in checkpoint_candidate.parent.parents
+            if parent != checkpoint_candidate.parent
+            and (parent == root or root in parent.parents)
+        )
+    for directory in search_directories:
         candidate = directory / "artifact_manifest.json"
         if candidate.is_file():
             artifact_manifest_path = candidate
-            break
-        if directory == root:
             break
     if artifact_manifest_path is None:
         result["status"] = "checkpoint_present_manifest_not_found"
@@ -173,7 +178,16 @@ def audit_training_provenance(
     except (OSError, UnicodeError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
         result["errors"].append(f"{type(exc).__name__}: {exc}")
 
-    result["status"] = "invalid" if result["errors"] else "verified_manifest_chain"
+    if not expected_checkpoint_sha:
+        result["warnings"].append(
+            "A sessão não registrou checkpoint_sha256; a ligação binária entre a sessão e o artifact manifest não pode ser confirmada."
+        )
+    if result["errors"]:
+        result["status"] = "invalid"
+    elif not expected_checkpoint_sha:
+        result["status"] = "partial"
+    else:
+        result["status"] = "verified_manifest_chain"
     return result
 
 
