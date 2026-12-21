@@ -295,3 +295,34 @@ def test_econ_unit_buys_below_50_are_not_flagged_but_non_unit_spend_is_reviewed(
     assert timeline[0].get("conformity_candidate") is None
     assert timeline[1]["action"] == "BUY_XP"
     assert timeline[1]["conformity_candidate"] == "ECON_NON_UNIT_SPEND_BELOW_50_REVIEW"
+
+
+
+def test_metric_reconciliation_separates_policy_actions_from_forced_events():
+    from viewer.audit_metric_reconciliation import (
+        build_metric_reconciliation,
+        format_metric_reconciliation,
+    )
+
+    audit = build_metric_reconciliation(
+        evaluator_decisions={
+            "decision_context_count": 534,
+            "ppo_action_count": 534,
+            "total_action_event_count": 608,
+            "matched_action_count": 526,
+            "coverage": {
+                "actions_by_source": {
+                    "policy": 534,
+                    "forced_or_fallback": 74,
+                },
+            },
+        },
+    )
+    matching = audit["decision_matching"]
+    assert matching["ppo_action_count"] == 534
+    assert matching["total_action_event_count"] == 608
+    assert matching["forced_or_fallback_action_count"] == 74
+    markdown = format_metric_reconciliation(audit)
+    assert "| origem da ação: policy | 534 |" in markdown
+    assert "| origem da ação: forced_or_fallback | 74 |" in markdown
+    assert "| total_action_event_count | 608 |" in markdown
