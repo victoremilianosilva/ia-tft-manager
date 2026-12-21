@@ -60,3 +60,23 @@ def test_reconciliation_does_not_hide_more_matches_than_actions():
     assert audit["decision_matching"]["action_minus_matched_delta"] == -2
     assert audit["decision_matching"]["unmatched_action_count"] == 0
     assert audit["decision_matching"]["overmatched_action_count"] == 2
+
+
+
+def test_missing_reconciliation_evidence_remains_unknown_not_zero():
+    audit = build_metric_reconciliation(
+        evaluator_decisions={"ppo_action_count": 4, "matched_action_count": 2},
+        contextual_evaluator={},
+    )
+
+    assert audit["evaluator_availability"]["stale_context_count"] is None
+    assert audit["decision_matching"]["forced_or_fallback_action_count"] is None
+    assert audit["decision_matching"]["action_source_unavailable_count"] is None
+
+
+def test_boolean_values_are_not_accepted_as_numeric_metrics():
+    audit = build_metric_reconciliation(
+        decision_context={"player_sequence_gap_count": True},
+    )
+
+    assert audit["sequence_scopes"][0]["count"] is None
