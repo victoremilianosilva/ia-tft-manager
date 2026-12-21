@@ -779,6 +779,32 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
             f"| {stage.get('name', 'unknown')} | {stage.get('input_file_count', '—')} | "
             f"{stage.get('input_bytes')} | {stage.get('duration_seconds', '—')} |"
         )
+    player_profiles = [
+        profile
+        for stage in stages if stage.get("name") == "player_logs"
+        for profile in stage.get("file_profiles", [])
+        if isinstance(profile, dict)
+    ]
+    if player_profiles:
+        lines.extend([
+            "",
+            "## Perfil de processamento por log de jogador",
+            "",
+            "| Jogador | Duração (s) | Registros | Registros/s | Bytes de entrada |",
+            "|---|---:|---:|---:|---:|",
+        ])
+        for profile in sorted(
+            player_profiles,
+            key=lambda item: float(item.get("duration_seconds", 0) or 0),
+            reverse=True,
+        ):
+            lines.append(
+                f"| {profile.get('player_key', '—')} | "
+                f"{profile.get('duration_seconds', '—')} | "
+                f"{profile.get('records_processed', '—')} | "
+                f"{profile.get('records_per_second', '—')} | "
+                f"{profile.get('input_bytes', '—')} |"
+            )
     lines.extend([
         "",
         "## Interpretação",
