@@ -1193,137 +1193,138 @@ def build_integrated_audit_index(
             })
             producer_counts["outcomes"] += 1
 
-        comparison = {
-            "baseline": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
-            "contextual": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
-            # This is the Action Evaluator recommendation embedded in the exact PPO
-            # decision event. It is a separate comparison track, not a substitute
-            # for the baseline/contextual snapshot tracks below.
-            "shadow_action_evaluator": {
-                "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
-                "legacy_schema_skipped": 0,
-            },
-            "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
-            "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
-            "policy_action_is_not_ground_truth": True,
-            "semantic_taxonomy": {
-                source: {"direct_match": 0, "partial_compatibility": 0, "incompatible": 0, "not_comparable": 0}
-                for source in ("baseline", "contextual", "shadow_action_evaluator")
-            },
-            "semantic_examples": {"baseline": [], "contextual": [], "shadow_action_evaluator": []},
-            "taxonomy_version": 1,
-        }
-        # Compare the recommendation embedded in each PPO decision first. Unlike
-        # Composition Intelligence snapshots, this recommendation belongs to the
-        # exact same event, so no timestamp or composition-version join is needed.
-        for decision_group in groups.values():
-            pid = decision_group["player_id"]
-            rnd = decision_group["round"]
-            for event in decision_group["ppo_actions"]:
-                source = "shadow_action_evaluator"
-                shadow = event.get("strategic_planner") or _shadow(event) or {}
-                ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
-                raw_recommendation = shadow.get("action_recommendation_name")
-                if raw_recommendation is None and not legacy_action_evaluator_active:
-                    comparison[source]["legacy_schema_skipped"] += 1
-                    continue
-                evaluator_semantic = normalize_evaluator_action(raw_recommendation)
-                classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
-                if classification == "not_comparable":
+    # Rebuild comparison from restored groups even when resuming at finalize.
+    comparison = {
+        "baseline": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+        "contextual": {"compared": 0, "matches": 0, "divergences": 0, "unavailable": 0},
+        # This is the Action Evaluator recommendation embedded in the exact PPO
+        # decision event. It is a separate comparison track, not a substitute
+        # for the baseline/contextual snapshot tracks below.
+        "shadow_action_evaluator": {
+            "compared": 0, "matches": 0, "divergences": 0, "unavailable": 0,
+            "legacy_schema_skipped": 0,
+        },
+        "method": "baseline/contextual: nearest timestamp within same player/round and at most 30 seconds; otherwise unavailable",
+        "shadow_action_evaluator_method": "recommendation embedded in the exact same PPO decision event",
+        "policy_action_is_not_ground_truth": True,
+        "semantic_taxonomy": {
+            source: {"direct_match": 0, "partial_compatibility": 0, "incompatible": 0, "not_comparable": 0}
+            for source in ("baseline", "contextual", "shadow_action_evaluator")
+        },
+        "semantic_examples": {"baseline": [], "contextual": [], "shadow_action_evaluator": []},
+        "taxonomy_version": 1,
+    }
+    # Compare the recommendation embedded in each PPO decision first. Unlike
+    # Composition Intelligence snapshots, this recommendation belongs to the
+    # exact same event, so no timestamp or composition-version join is needed.
+    for decision_group in groups.values():
+        pid = decision_group["player_id"]
+        rnd = decision_group["round"]
+        for event in decision_group["ppo_actions"]:
+            source = "shadow_action_evaluator"
+            shadow = event.get("strategic_planner") or _shadow(event) or {}
+            ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(event.get("action"))
+            raw_recommendation = shadow.get("action_recommendation_name")
+            if raw_recommendation is None and not legacy_action_evaluator_active:
+                comparison[source]["legacy_schema_skipped"] += 1
+                continue
+            evaluator_semantic = normalize_evaluator_action(raw_recommendation)
+            classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
+            if classification == "not_comparable":
+                comparison[source]["unavailable"] += 1
+                comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+            else:
+                comparison[source]["compared"] += 1
+                if ppo_semantic.get("semantic_category") == evaluator_semantic.get("semantic_category"):
+                    comparison[source]["matches"] += 1
+                else:
+                    comparison[source]["divergences"] += 1
+                comparison["semantic_taxonomy"][source][classification] += 1
+            if len(comparison["semantic_examples"][source]) < 20:
+                comparison["semantic_examples"][source].append({
+                    "player_id": pid, "round": rnd,
+                    "ppo_original": ppo_semantic.get("original"),
+                    "ppo_semantic": ppo_semantic.get("semantic_category"),
+                    "evaluator_original": raw_recommendation,
+                    "evaluator_semantic": evaluator_semantic.get("semantic_category"),
+                    "classification": classification,
+                    "correlation": "same_decision_event",
+                })
+
+    for key, decision_group in groups.items():
+        event_match, pid, rnd = key
+        events = decision_group["ppo_actions"]
+        snapshots = decision_group["composition_snapshots"]
+        usable = []
+        for record in snapshots:
+            rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
+            if rec_time is None:
+                rec_time = _timestamp_ms(record.get("timestamp"))
+            if rec_time is not None:
+                usable.append((rec_time, record))
+        for event in events:
+            event_time = _timestamp_ms(event.get("timestamp"))
+            action = str(event.get("action") or "UNKNOWN").upper()
+            actual = event.get("normalized_category") or PPO_ACTION_CATEGORIES.get(action)
+            event_comp_id = event.get("composition_id")
+            event_comp_version = event.get("composition_version")
+            eligible_snapshots = [
+                pair for pair in usable
+                if (event_comp_id is None or pair[1].get("composition_id") == event_comp_id)
+                and (event_comp_version is None or pair[1].get("composition_version") == event_comp_version)
+            ]
+            if event_time is None or not eligible_snapshots:
+                for source in ("baseline", "contextual"):
                     comparison[source]["unavailable"] += 1
                     comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                else:
-                    comparison[source]["compared"] += 1
-                    if ppo_semantic.get("semantic_category") == evaluator_semantic.get("semantic_category"):
-                        comparison[source]["matches"] += 1
-                    else:
-                        comparison[source]["divergences"] += 1
-                    comparison["semantic_taxonomy"][source][classification] += 1
-                if len(comparison["semantic_examples"][source]) < 20:
-                    comparison["semantic_examples"][source].append({
-                        "player_id": pid, "round": rnd,
-                        "ppo_original": ppo_semantic.get("original"),
-                        "ppo_semantic": ppo_semantic.get("semantic_category"),
-                        "evaluator_original": raw_recommendation,
-                        "evaluator_semantic": evaluator_semantic.get("semantic_category"),
-                        "classification": classification,
-                        "correlation": "same_decision_event",
-                    })
-
-        for key, decision_group in groups.items():
-            event_match, pid, rnd = key
-            events = decision_group["ppo_actions"]
-            snapshots = decision_group["composition_snapshots"]
-            usable = []
-            for record in snapshots:
-                rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
-                if rec_time is None:
-                    rec_time = _timestamp_ms(record.get("timestamp"))
-                if rec_time is not None:
-                    usable.append((rec_time, record))
-            for event in events:
-                event_time = _timestamp_ms(event.get("timestamp"))
-                action = str(event.get("action") or "UNKNOWN").upper()
-                actual = event.get("normalized_category") or PPO_ACTION_CATEGORIES.get(action)
-                event_comp_id = event.get("composition_id")
-                event_comp_version = event.get("composition_version")
-                eligible_snapshots = [
-                    pair for pair in usable
-                    if (event_comp_id is None or pair[1].get("composition_id") == event_comp_id)
-                    and (event_comp_version is None or pair[1].get("composition_version") == event_comp_version)
-                ]
-                if event_time is None or not eligible_snapshots:
-                    for source in ("baseline", "contextual"):
-                        comparison[source]["unavailable"] += 1
-                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                    continue
-                nearest_time, record = min(eligible_snapshots, key=lambda pair: abs(pair[0] - event_time))
-                if abs(nearest_time - event_time) > 30_000:
-                    for source in ("baseline", "contextual"):
-                        comparison[source]["unavailable"] += 1
-                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                    continue
-                recommendations = _recommendations(record)
-                ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(action)
+                continue
+            nearest_time, record = min(eligible_snapshots, key=lambda pair: abs(pair[0] - event_time))
+            if abs(nearest_time - event_time) > 30_000:
                 for source in ("baseline", "contextual"):
-                    recommendation = recommendations[source]
-                    if actual is None or recommendation is None or not recommendation.get("available"):
-                        comparison[source]["unavailable"] += 1
-                        evaluator_semantic = normalize_evaluator_action(
-                            recommendation.get("category") if recommendation else None
-                        )
-                        comparison["semantic_taxonomy"][source]["not_comparable"] += 1
-                        if len(comparison["semantic_examples"][source]) < 20:
-                            comparison["semantic_examples"][source].append({
-                                "player_id": pid, "round": rnd,
-                                "ppo_original": ppo_semantic.get("original"),
-                                "ppo_semantic": ppo_semantic.get("semantic_category"),
-                                "evaluator_original": recommendation.get("category") if recommendation else None,
-                                "evaluator_semantic": evaluator_semantic.get("semantic_category"),
-                                "classification": "not_comparable",
-                                "timestamp_delta_ms": abs(nearest_time - event_time),
-                            })
-                        continue
-                    comparison[source]["compared"] += 1
-                    if actual == recommendation["category"]:
-                        comparison[source]["matches"] += 1
-                    else:
-                        comparison[source]["divergences"] += 1
-
-                    evaluator_semantic = normalize_evaluator_action(recommendation.get("category"))
-                    classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
-                    comparison["semantic_taxonomy"][source][classification] += 1
+                    comparison[source]["unavailable"] += 1
+                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                continue
+            recommendations = _recommendations(record)
+            ppo_semantic = event.get("semantic_normalization") or normalize_ppo_action(action)
+            for source in ("baseline", "contextual"):
+                recommendation = recommendations[source]
+                if actual is None or recommendation is None or not recommendation.get("available"):
+                    comparison[source]["unavailable"] += 1
+                    evaluator_semantic = normalize_evaluator_action(
+                        recommendation.get("category") if recommendation else None
+                    )
+                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
                     if len(comparison["semantic_examples"][source]) < 20:
                         comparison["semantic_examples"][source].append({
                             "player_id": pid, "round": rnd,
-                            "ppo_original": action,
+                            "ppo_original": ppo_semantic.get("original"),
                             "ppo_semantic": ppo_semantic.get("semantic_category"),
-                            "evaluator_original": recommendation.get("category"),
+                            "evaluator_original": recommendation.get("category") if recommendation else None,
                             "evaluator_semantic": evaluator_semantic.get("semantic_category"),
-                            "classification": classification,
+                            "classification": "not_comparable",
                             "timestamp_delta_ms": abs(nearest_time - event_time),
                         })
-        save_phase_checkpoint("finalize")
+                    continue
+                comparison[source]["compared"] += 1
+                if actual == recommendation["category"]:
+                    comparison[source]["matches"] += 1
+                else:
+                    comparison[source]["divergences"] += 1
+
+                evaluator_semantic = normalize_evaluator_action(recommendation.get("category"))
+                classification = classify_semantic_pair(ppo_semantic, evaluator_semantic)
+                comparison["semantic_taxonomy"][source][classification] += 1
+                if len(comparison["semantic_examples"][source]) < 20:
+                    comparison["semantic_examples"][source].append({
+                        "player_id": pid, "round": rnd,
+                        "ppo_original": action,
+                        "ppo_semantic": ppo_semantic.get("semantic_category"),
+                        "evaluator_original": recommendation.get("category"),
+                        "evaluator_semantic": evaluator_semantic.get("semantic_category"),
+                        "classification": classification,
+                        "timestamp_delta_ms": abs(nearest_time - event_time),
+                    })
+    save_phase_checkpoint("finalize")
 
     for group in groups.values():
         observations = group["strategic_reviews"]
