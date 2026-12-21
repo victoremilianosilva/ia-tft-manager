@@ -324,8 +324,9 @@ def compare_with_generation_trace(current: dict[str, Any], baseline: dict[str, A
         "stage_durations": stage_comparisons,
         "memory_comparison": "unavailable_in_historical_generation_trace",
         "interpretation": (
-            "Historical total/stage timings are compared. The old trace has no peak RSS or per-stage throughput; "
-            "compare those metrics only against a newer JSON benchmark baseline."
+            "Historical total/stage timings are compared. The historical total includes Viewer staging/publication, "
+            "while this command benchmarks the audit subprocess; treat total delta as approximate and stage deltas as the stronger comparison. "
+            "The old trace has no peak RSS or per-stage throughput; compare those metrics only against a newer JSON benchmark baseline."
         ),
     }
 
