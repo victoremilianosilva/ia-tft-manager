@@ -5277,6 +5277,7 @@ def _run_main() -> int:
     canonical_report_names = (
         "audit_sessao_integrado.md",
         "audit_action_evaluator_por_decisao.md",
+        "audit_comparacao_contextual_ppo_evaluator.md",
         "audit_strategic_planner.md",
         "audit_economia.md",
         "audit_direcao_pivot.md",
