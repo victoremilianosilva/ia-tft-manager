@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
 from scripts.validate_viewer_audit_bundle import canonical_markdown_digest, validate_bundle
@@ -43,6 +44,30 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         result = validate_bundle(self.root)
         self.assertFalse(result["ok"])
         self.assertTrue(any("broken internal link" in error for error in result["errors"]))
+
+
+    def test_benchmark_bounds_captured_output_and_reports_stage_throughput(self):
+        from scripts.validate_viewer_audit_bundle import benchmark
+
+        telemetry = self.root / "audit_resource_metrics.json"
+        telemetry.write_text(
+            '{"complete":true,"observed_process_peak_rss_bytes":1234,"stages":['
+            '{"name":"parse","status":"completed","duration_seconds":2.0,'
+            '"records_processed":20,"input_file_count":1,"input_bytes":200}]}',
+            encoding="utf-8",
+        )
+        result = benchmark(
+            [sys.executable, "-c", "print('x' * 12000)"],
+            cwd=self.root,
+            output_dir=self.root,
+        )
+
+        assert result["exit_code"] == 0
+        assert len(result["stdout_tail"]) <= 4000
+        assert result["telemetry_complete"] is True
+        assert result["telemetry_peak_rss_bytes"] == 1234
+        assert result["stages"][0]["records_per_second"] == 10.0
+        assert result["output_file_count"] >= 1
 
     def test_rejects_manifest_path_escaping_bundle(self):
         report = self.root / "report.md"
