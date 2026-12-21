@@ -3288,6 +3288,10 @@ def audit_session_inputs(
     on_player_complete=None,
 ) -> int:
     """Audit player artifacts with a resumable boundary after each player."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
     sqlite_path = next(
         (parent / "viewer_session.sqlite3" for parent in tft_files[0].parents
