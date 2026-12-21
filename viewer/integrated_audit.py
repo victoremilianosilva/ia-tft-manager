@@ -848,6 +848,8 @@ def build_integrated_audit_index(
             composition_state = state.get("composition") if isinstance(state.get("composition"), dict) else {}
             composition_id = composition_id or composition_state.get("composition_id")
             composition_version = composition_version if composition_version is not None else composition_state.get("composition_version")
+            strategy_phase = _event_ppo_strategy_phase(event)
+            native_fields = _event_native_identity_fields(event)
             decision = {
                 "source": "structured_player_log",
                 "sequence_id": event.get("sequence_id"),
@@ -863,8 +865,17 @@ def build_integrated_audit_index(
                 "action": action,
                 "normalized_category": category,
                 "semantic_normalization": normalize_ppo_action(action),
-                "strategy": event.get("strategy"),
-                "strategy_reason": event.get("strategy_reason"),
+                "strategy": strategy_phase.get("strategy"),
+                "strategy_reason": strategy_phase.get("strategy_reason"),
+                "ppo_strategy_decision": strategy_phase.get("ppo_strategy_decision"),
+                "strategy_source": strategy_phase.get("strategy_source"),
+                "stage": strategy_phase.get("stage"),
+                "phase": strategy_phase.get("phase"),
+                "round": strategy_phase.get("round"),
+                "player_decision_sequence": native_fields.get("player_decision_sequence"),
+                "decision_sequence": native_fields.get("decision_sequence"),
+                "engine_match_id": native_fields.get("engine_match_id"),
+                "engine_instance_id": native_fields.get("engine_instance_id"),
                 "source_payload": event.get("source_payload") or {
                     "action": event.get("action"),
                     "state_before": event.get("state_before"),
