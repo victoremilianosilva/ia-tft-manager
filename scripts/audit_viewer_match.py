@@ -4778,9 +4778,37 @@ def _run_main() -> int:
         "schema_version": contextual_ppo_evaluator_audit["schema_version"],
         "decision_context_count": contextual_ppo_evaluator_audit["decision_context_count"],
         "assessment_counts": contextual_ppo_evaluator_audit["assessment_counts"],
+        "evaluator_status_counts": contextual_ppo_evaluator_audit["evaluator_status_counts"],
+        "stale_evaluator_context_count": contextual_ppo_evaluator_audit["stale_evaluator_context_count"],
+        "alignment_reason_counts": contextual_ppo_evaluator_audit["alignment_reason_counts"],
     }
     markdown_documents["audit_comparacao_contextual_ppo_evaluator.md"] = (
         format_contextual_ppo_evaluator_audit(contextual_ppo_evaluator_audit)
+    )
+
+    # Reconcile counts without conflating player-local, Engine-global and
+    # Viewer-persistence sequence domains. This is reporting-only and reuses
+    # already materialized metrics; it performs no new inference or Evaluator call.
+    try:
+        from viewer.audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    except ImportError:
+        from audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    metric_reconciliation = build_metric_reconciliation(
+        decision_context=report.get("decision_context_metrics"),
+        integrated=report.get("integrated_audit_metrics"),
+        session_events=report.get("session_event_metrics"),
+        evaluator_decisions=report.get("action_evaluator_decision_metrics"),
+        contextual_evaluator=report.get("contextual_ppo_evaluator_metrics"),
+    )
+    report["metric_reconciliation"] = metric_reconciliation
+    markdown_documents["audit_reconciliacao_metricas.md"] = (
+        format_metric_reconciliation(metric_reconciliation)
     )
 
     # Canonical end-to-end decision trace. Context records are replayed from
