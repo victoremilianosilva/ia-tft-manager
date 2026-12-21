@@ -25,6 +25,8 @@ def test_unmatched_actions_and_stale_contexts_are_explicit():
             "native_v2_matched_action_count": 520,
             "legacy_matched_action_count": 6,
             "identity_mismatch_count": 4,
+            "evaluator_status_counts": {"available": 314, "stale": 212},
+            "evaluator_reason_counts": {"stale_snapshot": 212},
             "reconciliation": {"matched": 526, "unmatched": 10, "context_identity_unavailable": 3},
             "inference_without_action_reason_counts": {"action_not_emitted": 3},
             "action_without_context_reason_counts": {"context_missing": 10},
@@ -43,3 +45,5 @@ def test_unmatched_actions_and_stale_contexts_are_explicit():
     assert audit["decision_matching"]["reconciliation_categories"]["context_identity_unavailable"] == 3
     assert audit["evaluator_availability"]["stale_context_count"] == 212
     assert audit["evaluator_availability"]["contextual_status_counts"]["stale"] == 212
+    assert audit["evaluator_availability"]["source_status_counts"]["stale"] == 212
+    assert audit["evaluator_availability"]["source_reason_counts"]["stale_snapshot"] == 212
