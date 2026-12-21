@@ -631,7 +631,7 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"- Etapas registradas: {len(stages)}.",
         f"- Soma das durações das etapas concluídas: {completed_duration:.3f} s.",
         f"- Pico de RSS observado pelo processo: {peak_label}.",
-        f"- Telemetria completa: {'sim' if metrics.get('complete') else 'não'}.",
+        f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
         "",
         "| Etapa | Estado | Duração (s) | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
         "|---|---|---:|---:|---:|---:|---:|---|",
