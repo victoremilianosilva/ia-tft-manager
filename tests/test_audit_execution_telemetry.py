@@ -19,6 +19,7 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     assert measured["records_processed"] == 2
     assert measured["progress_records"] == 2
     assert measured["duration_seconds"] >= 0
+    assert measured["records_per_second"] is not None
     assert measured["status"] == "completed"
     assert "process_peak_rss_bytes" in measured
     assert metrics["complete"] is True
@@ -28,6 +29,8 @@ def test_failed_stage_preserves_last_live_progress_count():
     monitor = AuditResourceMonitor()
     stage = monitor.start("interrupted")
     monitor.progress(stage, 17)
+    live_metrics = monitor.to_dict()["stages"][0]
+    assert live_metrics["records_per_second"] is not None
 
     monitor.finish(stage, error=RuntimeError("interrupted"))
 
