@@ -5,6 +5,7 @@ from viewer.integrated_audit import (
     reconcile_integrated_evaluator_comparisons,
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
+    _event_native_identity_fields, _event_ppo_strategy_phase,
 )
 
 
