@@ -1756,12 +1756,11 @@ def build_action_evaluator_decision_audit(
         legal_source = legal_source if isinstance(legal_source, dict) else {}
         action_source = str(legal_source.get("action_source") or "unavailable")
         action_coverage_by_source[action_source] += 1
-        # Explicit forced/fallback events are not PPO outputs. Legacy events
-        # without provenance remain eligible for matching for backward
-        # compatibility, while their source stays visible as "unavailable".
-        if action_source not in {"policy", "unavailable"}:
-            continue
-        action_count += 1
+        # Keep every identified execution event available for context
+        # correlation. Only policy-selected (and legacy unknown-source) events
+        # contribute to the PPO action denominator.
+        if action_source in {"policy", "unavailable"}:
+            action_count += 1
         base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
         if base_key is not None:
             reconciliation_db.execute(
@@ -2287,6 +2286,12 @@ def build_action_evaluator_decision_audit(
     action_without_context_count = 0
     for event in (decision_timeline or []):
         if not isinstance(event, dict):
+            continue
+        legal = event.get("legal_action_audit")
+        source = legal.get("action_source") if isinstance(legal, dict) else None
+        if source == "forced_or_fallback":
+            # Forced execution events are tracked in their dedicated bucket
+            # below, not in policy action-without-context totals.
             continue
         key = _action_decision_identity_key(
             event.get("match_id") or match_id,
