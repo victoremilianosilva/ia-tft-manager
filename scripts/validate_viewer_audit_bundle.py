@@ -158,15 +158,26 @@ def _load_resource_telemetry(output_dir: Path) -> dict[str, Any]:
     return {}
 
 
+def _resolve_benchmark_command(command: list[str]) -> list[str]:
+    """Bind generic Python launchers to the interpreter running this validator."""
+    if not command:
+        raise ValueError("benchmark command cannot be empty")
+    executable = Path(command[0]).name.casefold()
+    if executable in {"python", "python.exe"}:
+        return [sys.executable, *command[1:]]
+    return list(command)
+
+
 def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, Any]:
     """Run one audit command with bounded output capture and report available stage telemetry."""
+    resolved_command = _resolve_benchmark_command(command)
     output_dir.mkdir(parents=True, exist_ok=True)
     peak_rss_bytes = None
     peak_rss_method = "unavailable"
     started = time.perf_counter()
     with tempfile.TemporaryFile(mode="w+b") as stdout_file, tempfile.TemporaryFile(mode="w+b") as stderr_file:
         process = subprocess.Popen(
-            command, cwd=cwd, stdout=stdout_file, stderr=stderr_file
+            resolved_command, cwd=cwd, stdout=stdout_file, stderr=stderr_file
         )
         memory_reader = None
         try:
@@ -239,7 +250,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
             "checkpoint_hit": stage.get("checkpoint_hit"),
         })
     return {
-        "command": list(command),
+        "command": list(resolved_command),
         "working_directory": str(cwd.resolve()),
         "output_directory": str(output_dir.resolve()),
         "platform": platform.platform(),
