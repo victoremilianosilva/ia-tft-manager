@@ -6,6 +6,7 @@ from viewer.integrated_audit import (
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
     _event_native_identity_fields, _event_ppo_strategy_phase,
+    _action_decision_identity_key,
 )
 
 
