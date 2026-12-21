@@ -205,6 +205,8 @@ def audit_training_provenance(
 
         global_checkpoint = artifact.get("global_checkpoint")
         global_path = None
+        if not global_checkpoint:
+            result["errors"].append("artifact_manifest global_checkpoint ausente")
         if global_checkpoint:
             for reference_root in (root, artifact_root):
                 try:
