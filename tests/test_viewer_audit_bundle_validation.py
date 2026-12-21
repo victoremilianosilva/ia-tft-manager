@@ -76,6 +76,19 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         self.assertTrue(any("broken internal link" in error for error in result["errors"]))
 
 
+    def test_benchmark_resolves_generic_python_to_active_interpreter(self):
+        from scripts.validate_viewer_audit_bundle import benchmark
+
+        result = benchmark(
+            ["python", "-c", "import sys; print(sys.executable)"],
+            cwd=self.root,
+            output_dir=self.root,
+        )
+
+        assert result["exit_code"] == 0
+        assert result["command"][0] == sys.executable
+        assert sys.executable in result["stdout_tail"]
+
     def test_benchmark_bounds_captured_output_and_reports_stage_throughput(self):
         from scripts.validate_viewer_audit_bundle import benchmark
 
