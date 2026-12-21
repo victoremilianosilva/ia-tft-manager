@@ -50,6 +50,26 @@ def _jsonable(value: Any):
 
 
 
+
+_NATIVE_DECISION_IDENTITY_FIELDS = (
+    "match_id", "engine_match_id", "episode_id", "engine_instance_id",
+    "decision_sequence", "player_decision_sequence", "player_id", "round", "stage",
+)
+
+
+def _backfill_decision_identity_from_context(
+    diagnostic: dict, context_record: dict
+) -> dict:
+    """Copy exact native identity from the same PPO context when action metadata is incomplete."""
+    if not isinstance(diagnostic, dict) or not isinstance(context_record, dict):
+        return diagnostic
+    for field in _NATIVE_DECISION_IDENTITY_FIELDS:
+        if diagnostic.get(field) is None and context_record.get(field) is not None:
+            diagnostic[field] = context_record[field]
+    return diagnostic
+
+
+
 def _attach_native_board_geometry(state: dict, audit_snapshot: dict) -> None:
     """Preserve the root native board contract in per-player timeline snapshots."""
     if not isinstance(state, dict) or not isinstance(audit_snapshot, dict):
