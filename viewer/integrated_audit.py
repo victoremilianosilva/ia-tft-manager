@@ -1628,6 +1628,103 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
 
 
 
+
+def _event_source_payload(event: dict) -> dict:
+    payload = event.get("source_payload")
+    return payload if isinstance(payload, dict) else {}
+
+
+def _event_policy_diagnostics(event: dict) -> dict:
+    diagnostics = event.get("policy_diagnostics")
+    if not isinstance(diagnostics, dict):
+        diagnostics = _event_source_payload(event).get("policy_diagnostics")
+    return diagnostics if isinstance(diagnostics, dict) else {}
+
+
+def _event_native_identity_fields(event: dict) -> dict:
+    """Read exact native identity from the action record or its PPO diagnostic envelope.
+
+    This is a source-field projection only: it never guesses from timestamps,
+    event order, evaluator identity, or nearby records.
+    """
+    diagnostics = _event_policy_diagnostics(event)
+    payload = _event_source_payload(event)
+    context = event.get("decision_context")
+    if not isinstance(context, dict):
+        context = payload.get("decision_context")
+    if not isinstance(context, dict):
+        context = {}
+    fields = {
+        "player_id": ("player_id",),
+        "round": ("round", "player_round"),
+        "player_decision_sequence": ("player_decision_sequence",),
+        "engine_match_id": ("engine_match_id", "episode_id"),
+        "decision_sequence": ("decision_sequence",),
+        "engine_instance_id": ("engine_instance_id",),
+        "stage": ("stage",),
+    }
+    result = {}
+    for output, candidates in fields.items():
+        value = event.get(output)
+        if value is None:
+            for source in (diagnostics, context, payload):
+                for candidate in candidates:
+                    value = source.get(candidate)
+                    if value is not None:
+                        break
+                if value is not None:
+                    break
+        result[output] = value
+    return result
+
+
+def _event_ppo_strategy_phase(event: dict) -> dict:
+    """Project PPO-owned strategy and native phase from structured decision data."""
+    diagnostics = _event_policy_diagnostics(event)
+    payload = _event_source_payload(event)
+    context = event.get("decision_context")
+    if not isinstance(context, dict):
+        context = payload.get("decision_context")
+    if not isinstance(context, dict):
+        context = {}
+    strategy_decision = (
+        event.get("ppo_strategy_decision")
+        or diagnostics.get("strategy_decision")
+        or diagnostics.get("ppo_strategy_decision")
+        or payload.get("ppo_strategy_decision")
+    )
+    if not isinstance(strategy_decision, dict):
+        strategy_decision = {}
+    active_strategy = strategy_decision.get("active_strategy")
+    strategy = (
+        active_strategy if isinstance(active_strategy, str) and active_strategy
+        else event.get("strategy") or context.get("strategy")
+    )
+    strategy_reason = (
+        strategy_decision.get("boundary_reason")
+        or strategy_decision.get("reason")
+        or event.get("strategy_reason")
+        or context.get("strategy_reason")
+    )
+    stage = event.get("stage")
+    if stage is None:
+        stage = diagnostics.get("stage", context.get("stage", payload.get("stage")))
+    round_number = event.get("round")
+    if round_number is None:
+        round_number = diagnostics.get("round", context.get("round", payload.get("round")))
+    return {
+        "strategy": strategy,
+        "strategy_reason": strategy_reason,
+        "ppo_strategy_decision": strategy_decision or None,
+        "strategy_source": "ppo_strategy_decision.active_strategy" if active_strategy else (
+            "legacy_action_context" if strategy is not None else "unavailable"
+        ),
+        "stage": stage,
+        "round": round_number,
+        "phase": stage,
+    }
+
+
 def _action_decision_identity_key(
     match_id: Any, player_id: Any, round_number: Any,
     player_sequence: Any, engine_match_id: Any, decision_sequence: Any,
@@ -1737,14 +1834,15 @@ def build_action_evaluator_decision_audit(
         if not isinstance(event, dict):
             continue
         action_count += 1
-        pid = _player_id(event.get("player_id", event.get("player")))
-        rnd = _round(event.get("round"))
-        player_sequence = event.get("player_decision_sequence")
+        native_fields = _event_native_identity_fields(event)
+        strategy_phase = _event_ppo_strategy_phase(event)
+        pid = _player_id(event.get("player_id", native_fields.get("player_id")))
+        rnd = _round(event.get("round", native_fields.get("round")))
+        player_sequence = native_fields.get("player_decision_sequence")
         event_match = event.get("match_id") or match_id
-        event_engine_match_id = (
-            event.get("engine_match_id")
-            if event.get("engine_match_id") is not None else event.get("episode_id")
-        )
+        event_engine_match_id = native_fields.get("engine_match_id")
+        event_decision_sequence = native_fields.get("decision_sequence")
+        event_engine_instance_id = native_fields.get("engine_instance_id")
         if pid is not None:
             action_coverage_by_player[str(pid)] += 1
         if rnd is not None:
@@ -1760,12 +1858,12 @@ def build_action_evaluator_decision_audit(
                 "INSERT INTO action_base_identity(base_key, engine_match_id, decision_sequence, engine_instance_id) VALUES (?, ?, ?, ?)",
                 (encode_base_identity_key(base_key),
                  str(event_engine_match_id) if event_engine_match_id is not None else None,
-                 str(event.get("decision_sequence")) if event.get("decision_sequence") is not None else None,
-                 str(event.get("engine_instance_id")) if event.get("engine_instance_id") is not None else None),
+                 str(event_decision_sequence) if event_decision_sequence is not None else None,
+                 str(event_engine_instance_id) if event_engine_instance_id is not None else None),
             )
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
-            event_engine_match_id, event.get("decision_sequence"),
+            event_engine_match_id, event_decision_sequence,
         )
         if key is None:
             unindexed_action_count += 1
@@ -1777,7 +1875,10 @@ def build_action_evaluator_decision_audit(
                     "match_id": event_match, "player_id": pid, "round": rnd,
                     "player_decision_sequence": player_sequence,
                     "engine_match_id": event_engine_match_id,
-                    "decision_sequence": event.get("decision_sequence"),
+                    "decision_sequence": event_decision_sequence,
+                    "engine_instance_id": event_engine_instance_id,
+                    "stage": strategy_phase.get("stage"), "phase": strategy_phase.get("phase"),
+                    "strategy": strategy_phase.get("strategy"),
                     "step": event.get("step"), "action_name": event.get("action_name"),
                     "reason": (
                         "partial_native_identity"
@@ -1797,14 +1898,20 @@ def build_action_evaluator_decision_audit(
             legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
             action_projection = {
                 "step": event.get("step"),
-                "player_decision_sequence": event.get("player_decision_sequence"),
-                "decision_sequence": event.get("decision_sequence"),
+                "player_decision_sequence": player_sequence,
+                "decision_sequence": event_decision_sequence,
                 "engine_match_id": event_engine_match_id,
-                "engine_instance_id": event.get("engine_instance_id"),
+                "engine_instance_id": event_engine_instance_id,
                 "composition_id": event.get("composition_id"),
                 "composition_version": event.get("composition_version"),
                 "action_name": event.get("action_name"),
-                "strategy": event.get("strategy"),
+                "strategy": strategy_phase.get("strategy"),
+                "strategy_reason": strategy_phase.get("strategy_reason"),
+                "ppo_strategy_decision": strategy_phase.get("ppo_strategy_decision"),
+                "strategy_source": strategy_phase.get("strategy_source"),
+                "stage": strategy_phase.get("stage"),
+                "phase": strategy_phase.get("phase"),
+                "round": strategy_phase.get("round"),
                 "action": event.get("action"),
                 "legal_action_audit": legal_audit,
                 "action_mask_before": event.get("action_mask_before"),
