@@ -17,12 +17,17 @@ def test_sequence_gaps_keep_distinct_counter_scopes():
 
 def test_unmatched_actions_and_stale_contexts_are_explicit():
     audit = build_metric_reconciliation(
+        decision_context={"record_count": 540},
         evaluator_decisions={
             "decision_context_count": 536,
             "ppo_action_count": 536,
             "matched_action_count": 526,
+            "native_v2_matched_action_count": 520,
+            "legacy_matched_action_count": 6,
             "identity_mismatch_count": 4,
-            "reconciliation": {"matched": 526, "unmatched": 10},
+            "reconciliation": {"matched": 526, "unmatched": 10, "context_identity_unavailable": 3},
+            "inference_without_action_reason_counts": {"action_not_emitted": 3},
+            "action_without_context_reason_counts": {"context_missing": 10},
         },
         contextual_evaluator={
             "evaluator_status_counts": {"available": 314, "stale": 212, "missing": 10},
@@ -32,5 +37,9 @@ def test_unmatched_actions_and_stale_contexts_are_explicit():
     )
 
     assert audit["decision_matching"]["unmatched_action_count"] == 10
+    assert audit["decision_matching"]["context_stream_minus_policy_context_delta"] == 4
+    assert audit["decision_matching"]["native_v2_matched_action_count"] == 520
+    assert audit["decision_matching"]["legacy_matched_action_count"] == 6
+    assert audit["decision_matching"]["reconciliation_categories"]["context_identity_unavailable"] == 3
     assert audit["evaluator_availability"]["stale_context_count"] == 212
     assert audit["evaluator_availability"]["contextual_status_counts"]["stale"] == 212
