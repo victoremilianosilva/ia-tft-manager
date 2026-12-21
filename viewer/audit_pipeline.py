@@ -35,12 +35,17 @@ def _read_json_if_valid(path: Path | None) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def _sha256_file(path: Path) -> str:
+def _canonical_markdown_stats(path: Path) -> tuple[int, str]:
+    """Hash UTF-8 Markdown with universal newline normalization, using bounded memory."""
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    size_bytes = 0
+    # newline=None converts CRLF and lone CR to LF while streaming text.
+    with path.open("r", encoding="utf-8", newline=None) as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), ""):
+            canonical = chunk.encode("utf-8")
+            digest.update(canonical)
+            size_bytes += len(canonical)
+    return size_bytes, digest.hexdigest()
 
 
 def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
@@ -56,10 +61,11 @@ def _write_audit_bundle_manifest(audit_dir: Path) -> dict:
         if path.name.endswith((".tmp", ".temp")):
             raise ValueError(f"Arquivo temporário encontrado no pacote de auditoria: {relative}")
         stat = path.stat()
+        canonical_size, canonical_digest = _canonical_markdown_stats(path)
         files.append({
             "path": relative,
-            "size_bytes": stat.st_size,
-            "sha256": _sha256_file(path),
+            "size_bytes": canonical_size,
+            "sha256": canonical_digest,
             "modified_ns": stat.st_mtime_ns,
         })
     if not files:
