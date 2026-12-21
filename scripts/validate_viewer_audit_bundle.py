@@ -269,6 +269,26 @@ def parse_generation_trace(path: Path) -> dict[str, Any]:
     }
 
 
+def _benchmark_command_signature(command: list[str]) -> list[str]:
+    """Ignore only disposable output destinations when comparing repeated runs."""
+    signature = []
+    skip_next = False
+    output_flags = {"--out-dir", "--markdown-dir"}
+    for token in command:
+        if skip_next:
+            signature.append("<output-path>")
+            skip_next = False
+            continue
+        if token in output_flags:
+            signature.append(token)
+            skip_next = True
+        elif any(token.startswith(flag + "=") for flag in output_flags):
+            signature.append(token.split("=", 1)[0] + "=<output-path>")
+        else:
+            signature.append(token)
+    return signature
+
+
 def compare_with_generation_trace(current: dict[str, Any], baseline: dict[str, Any]) -> dict[str, Any]:
     baseline_stages = {
         str(stage.get("name")): stage.get("duration_seconds")
@@ -351,9 +371,13 @@ def main() -> int:
             current = result.get("benchmark")
             if not isinstance(baseline, dict) or not isinstance(current, dict):
                 raise ValueError("baseline/current JSON does not contain benchmark metrics")
-            same_setup = all(
-                baseline.get(key) == current.get(key)
-                for key in ("command", "working_directory", "platform", "python_version")
+            same_setup = (
+                _benchmark_command_signature(baseline.get("command", []))
+                == _benchmark_command_signature(current.get("command", []))
+                and all(
+                    baseline.get(key) == current.get(key)
+                    for key in ("working_directory", "platform", "python_version")
+                )
             )
             comparisons = {}
             for key in ("duration_seconds", "process_peak_rss_bytes", "telemetry_peak_rss_bytes",
