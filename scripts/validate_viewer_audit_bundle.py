@@ -248,6 +248,7 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
             "input_file_count": stage.get("input_file_count"),
             "input_bytes": stage.get("input_bytes"),
             "checkpoint_hit": stage.get("checkpoint_hit"),
+            "file_profiles": stage.get("file_profiles"),
         })
     return {
         "command": list(resolved_command),
