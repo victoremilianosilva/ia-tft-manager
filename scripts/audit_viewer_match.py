@@ -4164,6 +4164,13 @@ def _run_main() -> int:
         help="recalcula o SHA-256 do checkpoint referenciado pela sessão (leitura integral opcional)",
     )
     args = parser.parse_args()
+
+    # Fail before expensive parsing/aggregation if a required semantic dependency
+    # is missing. The module is cached and reused by the end-to-end trace stage.
+    from viewer.decision_trace_audit import (
+        build_end_to_end_decision_trace,
+        format_end_to_end_decision_trace,
+    )
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
     if args.max_memory_mb is not None and args.max_memory_mb <= 0:
@@ -4873,10 +4880,6 @@ def _run_main() -> int:
     # Canonical end-to-end decision trace. Context records are replayed from
     # their verified partition manifest; the trace does not infer matches from
     # round proximity and keeps the Evaluator recommendation diagnostic-only.
-    from viewer.decision_trace_audit import (
-        build_end_to_end_decision_trace,
-        format_end_to_end_decision_trace,
-    )
     trace_checkpoint_stage = f"end_to_end_decision_trace_v4_{checkpoint_match_key}"
     trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
