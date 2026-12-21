@@ -228,6 +228,8 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
             "name": stage.get("name"),
             "status": stage.get("status"),
             "duration_seconds": duration,
+            "cpu_seconds": stage.get("cpu_seconds"),
+            "cpu_to_wall_ratio": stage.get("cpu_to_wall_ratio"),
             "records_processed": records,
             "records_per_second": throughput,
             "input_file_count": stage.get("input_file_count"),
