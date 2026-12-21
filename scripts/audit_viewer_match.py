@@ -3288,10 +3288,6 @@ def audit_session_inputs(
     on_player_complete=None,
 ) -> int:
     """Audit player artifacts with a resumable boundary after each player."""
-    try:
-        from viewer.partitioned_artifacts import DiskBackedJsonEntries
-    except ImportError:
-        from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
     sqlite_path = next(
         (parent / "viewer_session.sqlite3" for parent in tft_files[0].parents
@@ -3300,7 +3296,7 @@ def audit_session_inputs(
     ) if tft_files else None
     sqlite_reader = None
     if sqlite_path is not None:
-        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader, SQLitePlayerEventEntries
         stat = sqlite_path.stat()
         signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
         cache_key = str(sqlite_path.resolve())
@@ -3341,10 +3337,11 @@ def audit_session_inputs(
                 )
         elif sqlite_reader is not None:
             player_id = int(player_key) - 1 if str(player_key).isdigit() else None
-            entries = DiskBackedJsonEntries()
-            if player_id is not None:
-                entries.extend(sqlite_reader.iter_player_events(player_id))
-            if len(entries):
+            entries = (
+                SQLitePlayerEventEntries(sqlite_reader, player_id)
+                if player_id is not None else None
+            )
+            if entries is not None and len(entries):
                 doc = {
                     "schema_version": 2,
                     "match_id": sqlite_reader.match_id,
@@ -3352,15 +3349,9 @@ def audit_session_inputs(
                     "player_number": player_id + 1,
                     "entries": entries,
                 }
-                try:
-                    audit_json(sqlite_path, doc, report, loop_window, comp_window)
-                    structured_available = True
-                finally:
-                    final_entries = doc.get("entries")
-                    if callable(getattr(final_entries, "close", None)):
-                        final_entries.close()
+                audit_json(sqlite_path, doc, report, loop_window, comp_window)
+                structured_available = True
             else:
-                entries.close()
                 report.setdefault("notes", []).append(
                     f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
                 )
@@ -5301,13 +5292,29 @@ def _run_main() -> int:
         )
         if coverage_audit is None:
             if (session_root / "viewer_session.sqlite3").is_file():
+                sqlite_path = session_root / "viewer_session.sqlite3"
+                sqlite_stat = sqlite_path.stat()
+                sqlite_signature = (
+                    int(sqlite_stat.st_size), int(sqlite_stat.st_mtime_ns),
+                    int(sqlite_stat.st_ctime_ns),
+                )
+                sqlite_cache_key = str(sqlite_path.resolve())
+                sqlite_integrity_preverified = (
+                    _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(sqlite_cache_key)
+                    == sqlite_signature
+                )
                 coverage_audit = build_sqlite_session_coverage_audit(
                     session_root,
                     player_log_paths=tft_files,
+                    verify_integrity=not sqlite_integrity_preverified,
                     progress_callback=lambda count: resource_monitor.progress(
                         coverage_stage, count
                     ),
                 )
+                # Reuse the verified identity only while the exact file signature
+                # remains unchanged; otherwise the coverage reader performs its
+                # own integrity check before profiling the database.
+                _SQLITE_INTEGRITY_VERIFICATION_CACHE[sqlite_cache_key] = sqlite_signature
             else:
                 coverage_audit = build_artifact_coverage_audit(
                     session_root,
