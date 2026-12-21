@@ -39,7 +39,14 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
     manifest_path = audit_dir / MANIFEST_NAME
     if not manifest_path.is_file() or manifest_path.is_symlink():
         return {"ok": False, "errors": [f"manifest missing or unsafe: {MANIFEST_NAME}"], "checked_files": 0}
-    text = manifest_path.read_text(encoding="utf-8")
+    try:
+        text = manifest_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        return {
+            "ok": False,
+            "errors": [f"cannot read manifest: {type(exc).__name__}: {exc}"],
+            "checked_files": 0,
+        }
     entries = MANIFEST_ROW.findall(text)
     errors: list[str] = []
     seen: set[str] = set()
@@ -49,9 +56,12 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
             continue
         seen.add(relative)
         raw_target = audit_dir / relative
-        target = raw_target.resolve()
         try:
+            target = raw_target.resolve()
             target.relative_to(audit_dir.resolve())
+        except (OSError, RuntimeError):
+            errors.append(f"unsafe manifest path: {relative}")
+            continue
         except ValueError:
             errors.append(f"manifest path escapes audit bundle: {relative}")
             continue
@@ -68,7 +78,11 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
         if target.suffix.casefold() != ".md":
             errors.append(f"non-Markdown manifest entry: {relative}")
             continue
-        size, digest = canonical_markdown_digest(target)
+        try:
+            size, digest = canonical_markdown_digest(target)
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"cannot hash manifest file {relative}: {type(exc).__name__}: {exc}")
+            continue
         if size != int(expected_size):
             errors.append(f"canonical size mismatch: {relative} expected={expected_size} actual={size}")
         if digest != expected_digest:
