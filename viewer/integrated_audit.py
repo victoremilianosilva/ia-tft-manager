@@ -2256,7 +2256,10 @@ def build_action_evaluator_decision_audit(
             )
             if any(left is None or right is None for left, right in composition_pairs):
                 reconciliation["composition_identity_unavailable"] += 1
-            elif any(str(left) != str(right) for left, right in composition_pairs):
+            if any(
+                left is not None and right is not None and str(left) != str(right)
+                for left, right in composition_pairs
+            ):
                 reconciliation["composition_identity_mismatch"] += 1
             if any(left is None or right is None for left, right in action_identity_pairs):
                 action_match_status = "identity_unavailable"
