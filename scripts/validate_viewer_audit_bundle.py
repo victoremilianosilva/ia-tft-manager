@@ -234,17 +234,17 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
 def parse_generation_trace(path: Path) -> dict[str, Any]:
     """Read historical Viewer generation timings from the compact Markdown trace."""
     content = path.read_text(encoding="utf-8")
-    total_match = re.search(r"(?m)^- Duração:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*s\\s*$", content)
+    total_match = re.search(r"(?m)^- Duração:\s*([0-9]+(?:\.[0-9]+)?)\s*s\s*$", content)
     if total_match is None:
         raise ValueError("generation trace does not contain total duration")
     lines = content.splitlines()
     stages = []
     for index, line in enumerate(lines):
-        match = re.search(r"Etapa concluída:\\s*([a-zA-Z0-9_.-]+)", line)
+        match = re.search(r"Etapa concluída:\s*([a-zA-Z0-9_-]+)", line)
         if match is None:
             continue
         detail_line = lines[index + 2] if index + 2 < len(lines) else ""
-        duration_match = re.search(r"duration_seconds['\\\"]?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)", detail_line)
+        duration_match = re.search(r"""duration_seconds['"]?\s*:\s*([0-9]+(?:\.[0-9]+)?)""", detail_line)
         if duration_match is None:
             continue
         stages.append({
