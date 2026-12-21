@@ -48,8 +48,21 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
             errors.append(f"duplicate manifest entry: {relative}")
             continue
         seen.add(relative)
-        target = audit_dir / relative
-        if not target.is_file() or target.is_symlink():
+        raw_target = audit_dir / relative
+        target = raw_target.resolve()
+        try:
+            target.relative_to(audit_dir.resolve())
+        except ValueError:
+            errors.append(f"manifest path escapes audit bundle: {relative}")
+            continue
+        current = raw_target
+        unsafe_symlink = False
+        while current != audit_dir and current != current.parent:
+            if current.is_symlink():
+                unsafe_symlink = True
+                break
+            current = current.parent
+        if unsafe_symlink or not target.is_file():
             errors.append(f"missing or unsafe manifest file: {relative}")
             continue
         size, digest = canonical_markdown_digest(target)
@@ -60,23 +73,36 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
     if not entries:
         errors.append("manifest contains no file entries")
 
-    # Check relative Markdown links, excluding URL, mailto, and fragment-only links.
-    for source in sorted(audit_dir.rglob("*.md")):
+    # Check relative Markdown links and manifest closure in a streaming pass.
+    markdown_files = sorted(audit_dir.rglob("*.md"))
+    for source in markdown_files:
         if source.is_symlink():
             errors.append(f"symlink report is not allowed: {source.relative_to(audit_dir)}")
             continue
-        for destination in MARKDOWN_LINK.findall(source.read_text(encoding="utf-8")):
-            destination = destination.split("#", 1)[0].strip()
-            if not destination or destination.startswith(("http://", "https://", "mailto:")):
-                continue
-            target = (source.parent / destination).resolve()
-            try:
-                target.relative_to(audit_dir.resolve())
-            except ValueError:
-                errors.append(f"link escapes audit bundle: {source.relative_to(audit_dir)} -> {destination}")
-                continue
-            if not target.is_file():
-                errors.append(f"broken internal link: {source.relative_to(audit_dir)} -> {destination}")
+        try:
+            with source.open("r", encoding="utf-8") as stream:
+                for line in stream:
+                    for destination in MARKDOWN_LINK.findall(line):
+                        destination = destination.split("#", 1)[0].strip()
+                        if not destination or destination.startswith(("http://", "https://", "mailto:")):
+                            continue
+                        target = (source.parent / destination).resolve()
+                        try:
+                            target.relative_to(audit_dir.resolve())
+                        except ValueError:
+                            errors.append(f"link escapes audit bundle: {source.relative_to(audit_dir)} -> {destination}")
+                            continue
+                        if not target.is_file():
+                            errors.append(f"broken internal link: {source.relative_to(audit_dir)} -> {destination}")
+        except (OSError, UnicodeError) as exc:
+            errors.append(f"cannot read Markdown report {source.relative_to(audit_dir)}: {type(exc).__name__}: {exc}")
+
+    unmanifested = sorted(
+        path.relative_to(audit_dir).as_posix()
+        for path in markdown_files
+        if path.name != MANIFEST_NAME and path.relative_to(audit_dir).as_posix() not in seen
+    )
+    errors.extend(f"unmanifested Markdown file: {relative}" for relative in unmanifested)
     return {"ok": not errors, "errors": errors, "checked_files": len(entries)}
 
 
