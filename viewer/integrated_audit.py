@@ -842,6 +842,7 @@ def build_integrated_audit_index(
             group = group_for(pid, rnd, event_match)
             action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
             category = PPO_ACTION_CATEGORIES.get(action)
+            strategy_phase = _event_ppo_strategy_phase(event)
             state = _state(event)
             composition_id = state.get("active_composition_id") or state.get("composition_id")
             composition_version = state.get("active_composition_version", state.get("composition_version"))
@@ -1851,10 +1852,12 @@ def build_action_evaluator_decision_audit(
         total_action_event_count += 1
         native_fields = _event_native_identity_fields(event)
         strategy_phase = _event_ppo_strategy_phase(event)
-        pid = _player_id(
-            event.get("player_id") if event.get("player_id") is not None
-            else native_fields.get("player_id")
-        )
+        raw_player_id = event.get("player_id")
+        if raw_player_id is None:
+            raw_player_id = native_fields.get("player_id")
+        if raw_player_id is None:
+            raw_player_id = event.get("player")
+        pid = _player_id(raw_player_id)
         rnd = _round(
             event.get("round") if event.get("round") is not None
             else native_fields.get("round")
