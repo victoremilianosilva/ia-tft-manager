@@ -1756,10 +1756,10 @@ def build_action_evaluator_decision_audit(
         legal_source = legal_source if isinstance(legal_source, dict) else {}
         action_source = str(legal_source.get("action_source") or "unavailable")
         action_coverage_by_source[action_source] += 1
-        # Only policy-selected actions belong in PPO action/context matching.
-        # Forced/fallback events remain visible in total event/source coverage,
-        # but must not inflate PPO counts or be mistaken for policy outputs.
-        if action_source != "policy":
+        # Explicit forced/fallback events are not PPO outputs. Legacy events
+        # without provenance remain eligible for matching for backward
+        # compatibility, while their source stays visible as "unavailable".
+        if action_source not in {"policy", "unavailable"}:
             continue
         action_count += 1
         base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
