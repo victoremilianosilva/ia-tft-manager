@@ -1507,6 +1507,84 @@ def test_action_evaluator_identity_scopes_reused_player_sequences_by_engine_epis
     assert all(record["identity_scope"] == "native-v2" for record in audit["records"])
 
 
+
+def test_action_evaluator_matches_exact_native_decision_when_composition_is_unset():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
+        "player_id": 0, "round": 1, "player_round": 1,
+        "player_decision_sequence": 0, "decision_sequence": 0,
+        "composition_id": None, "composition_version": None,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 1,
+        "player_decision_sequence": 0, "decision_sequence": 0,
+        "engine_match_id": 41, "composition_id": None, "composition_version": None,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["native_v2_matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_unavailable"] == 0
+    assert audit["reconciliation"]["composition_identity_unavailable"] == 1
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 0
+
+
+def test_action_evaluator_keeps_decision_pair_exact_but_reports_composition_metadata_mismatch():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
+        "player_id": 0, "round": 1, "player_round": 1,
+        "player_decision_sequence": 1, "decision_sequence": 10,
+        "composition_id": "comp-before", "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 1,
+        "player_decision_sequence": 1, "decision_sequence": 10,
+        "engine_match_id": 41, "composition_id": "comp-after", "composition_version": 2,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 0
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 1
+
+
+def test_legacy_action_identity_can_pair_without_native_engine_fields():
+    context = {
+        "match_id": "viewer-session", "player_id": 0, "round": 2,
+        "player_round": 2, "player_decision_sequence": 3,
+        "composition_id": None, "composition_version": None,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 2,
+        "player_decision_sequence": 3,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["native_v2_matched_action_count"] == 0
+    assert audit["legacy_matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_unavailable"] == 0
+
+
+
 def test_action_evaluator_partial_native_identity_never_falls_back_to_legacy_key():
     context = {
         "match_id": "viewer-session", "engine_match_id": 41,
