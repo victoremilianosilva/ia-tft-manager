@@ -64,6 +64,11 @@ def test_stale_or_misaligned_state_is_inconclusive_and_never_compared():
     record["evaluator_status"] = "stale"
     audit = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert audit["assessment_counts"] == {"inconclusive_state_or_identity": 1}
+    assert audit["evaluator_status_counts"] == {"stale": 1}
+    assert audit["stale_evaluator_context_count"] == 1
+    assert audit["alignment_reason_counts"] == {
+        "evaluator_snapshot_unavailable_or_stale": 1
+    }
 
 
 def test_composition_version_mismatch_is_not_compared():
