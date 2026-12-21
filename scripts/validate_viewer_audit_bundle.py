@@ -231,6 +231,76 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
     }
 
 
+def parse_generation_trace(path: Path) -> dict[str, Any]:
+    """Read historical Viewer generation timings from the compact Markdown trace."""
+    content = path.read_text(encoding="utf-8")
+    total_match = re.search(r"(?m)^- Duração:\\s*([0-9]+(?:\\.[0-9]+)?)\\s*s\\s*$", content)
+    if total_match is None:
+        raise ValueError("generation trace does not contain total duration")
+    lines = content.splitlines()
+    stages = []
+    for index, line in enumerate(lines):
+        match = re.search(r"Etapa concluída:\\s*([a-zA-Z0-9_.-]+)", line)
+        if match is None:
+            continue
+        detail_line = lines[index + 2] if index + 2 < len(lines) else ""
+        duration_match = re.search(r"duration_seconds['\\\"]?\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)", detail_line)
+        if duration_match is None:
+            continue
+        stages.append({
+            "name": match.group(1),
+            "duration_seconds": float(duration_match.group(1)),
+        })
+    return {
+        "source": str(path.resolve()),
+        "duration_seconds": float(total_match.group(1)),
+        "stages": stages,
+        "process_peak_rss_bytes": None,
+        "stage_record_operations_per_second": None,
+    }
+
+
+def compare_with_generation_trace(current: dict[str, Any], baseline: dict[str, Any]) -> dict[str, Any]:
+    baseline_stages = {
+        str(stage.get("name")): stage.get("duration_seconds")
+        for stage in baseline.get("stages", []) if isinstance(stage, dict)
+    }
+    current_stages = {
+        str(stage.get("name")): stage.get("duration_seconds")
+        for stage in current.get("stages", []) if isinstance(stage, dict)
+    }
+    stage_comparisons = {}
+    for name, before in sorted(baseline_stages.items()):
+        after = current_stages.get(name)
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)) and before != 0:
+            stage_comparisons[name] = {
+                "baseline_seconds": before,
+                "current_seconds": after,
+                "delta_percent": round((after - before) / abs(before) * 100.0, 3),
+            }
+    before_total = baseline.get("duration_seconds")
+    after_total = current.get("duration_seconds")
+    total = {
+        "baseline_seconds": before_total,
+        "current_seconds": after_total,
+        "delta_percent": (
+            round((after_total - before_total) / abs(before_total) * 100.0, 3)
+            if isinstance(before_total, (int, float))
+            and isinstance(after_total, (int, float)) and before_total != 0 else None
+        ),
+    }
+    return {
+        "baseline_source": baseline.get("source"),
+        "total_duration": total,
+        "stage_durations": stage_comparisons,
+        "memory_comparison": "unavailable_in_historical_generation_trace",
+        "interpretation": (
+            "Historical total/stage timings are compared. The old trace has no peak RSS or per-stage throughput; "
+            "compare those metrics only against a newer JSON benchmark baseline."
+        ),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit-dir", type=Path, help="validate an existing Markdown audit bundle")
@@ -243,6 +313,10 @@ def main() -> int:
         "--compare-json", type=Path,
         help="compare this benchmark with a prior JSON result from the same command/session/environment",
     )
+    parser.add_argument(
+        "--baseline-trace", type=Path,
+        help="compare against an existing audit_generation_diagnostics generation_trace.md",
+    )
     args = parser.parse_args()
     result: dict[str, Any] = {}
     if args.audit_dir:
@@ -251,6 +325,16 @@ def main() -> int:
         if not args.output_dir:
             parser.error("--output-dir is required with --benchmark-command")
         result["benchmark"] = benchmark(args.benchmark_command, cwd=args.cwd, output_dir=args.output_dir.resolve())
+    if args.compare_json and args.baseline_trace:
+        parser.error("use only one of --compare-json or --baseline-trace")
+    if args.baseline_trace:
+        try:
+            if "benchmark" not in result:
+                raise ValueError("--baseline-trace requires --benchmark-command")
+            baseline = parse_generation_trace(args.baseline_trace)
+            result["comparison"] = compare_with_generation_trace(result["benchmark"], baseline)
+        except (OSError, UnicodeError, ValueError) as exc:
+            parser.error(f"não foi possível ler baseline de geração: {exc}")
     if args.compare_json:
         try:
             baseline_document = json.loads(args.compare_json.read_text(encoding="utf-8"))
