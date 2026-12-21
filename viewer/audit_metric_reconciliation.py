@@ -169,6 +169,18 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
     ])
     for status, count in sorted((availability.get("contextual_status_counts") or {}).items()):
         lines.append(f"| {status} | {count} |")
+    lines.extend([
+        "",
+        "### Status no correlator de decisão exata",
+        "",
+        "| Status | Decisões |",
+        "|---|---:|",
+    ])
+    for status, count in sorted((availability.get("source_status_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend(["", "### Motivos reportados pelo correlator", ""])
+    for reason, count in sorted((availability.get("source_reason_counts") or {}).items()):
+        lines.append(f"- {reason}: {count}")
     lines.extend(["", "### Motivos de desalinhamento", ""])
     for reason, count in sorted((availability.get("alignment_reason_counts") or {}).items()):
         lines.append(f"- {reason}: {count}")
