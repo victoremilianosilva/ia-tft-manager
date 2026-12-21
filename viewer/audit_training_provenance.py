@@ -164,7 +164,14 @@ def audit_training_provenance(
             try:
                 global_path = _safe_child(root, global_checkpoint)
             except (ValueError, OSError):
-                global_path = _safe_child(artifact_root, global_checkpoint)
+                global_path = artifact_root / "__invalid_global_checkpoint_reference__"
+            if not global_path.is_file():
+                try:
+                    artifact_relative_path = _safe_child(artifact_root, global_checkpoint)
+                except (ValueError, OSError):
+                    artifact_relative_path = artifact_root / "__invalid_global_checkpoint_reference__"
+                if artifact_relative_path.is_file():
+                    global_path = artifact_relative_path
             if not global_path.is_file():
                 result["errors"].append("global_checkpoint aponta para arquivo inexistente")
 
