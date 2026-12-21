@@ -675,6 +675,25 @@ class AuditCheckpointStore:
                 pass
 
 
+STAGE_PERFORMANCE_CATEGORIES = {
+    "player_logs": "parsing/serialização",
+    "issue_deduplication": "agregação/SQLite",
+    "composition_diagnostics": "diagnóstico de composição",
+    "integrated_correlation": "agregação/SQLite",
+    "decision_context_audit": "SQLite/contexto",
+    "action_evaluator_decisions": "correlação de identidade",
+    "end_to_end_decision_trace": "agregação multi-stream",
+    "planner_controller_coverage": "cobertura/SQLite",
+    "economic_controller_decisions": "agregação econômica",
+    "strategic_planner_decisions": "agregação estratégica",
+    "artifact_coverage": "filesystem/SQLite",
+    "markdown_consolidation": "Markdown/agregação",
+    "markdown_persistence": "Markdown/filesystem",
+    "execution_status_publication": "publicação/filesystem",
+    "temporary_store_cleanup": "filesystem/SQLite",
+}
+
+
 def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
     """Render bounded stage telemetry for the human-readable audit bundle."""
     stages = [
@@ -700,8 +719,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"- Pico de RSS observado pelo processo: {peak_label}.",
         f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
         "",
-        "| Etapa | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
-        "|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+        "| Etapa | Categoria | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for stage in stages:
         duration = stage.get("duration_seconds")
@@ -709,7 +728,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         throughput = stage.get("records_per_second")
         input_bytes = stage.get("input_bytes")
         lines.append(
-            f"| {stage.get('name', 'unknown')} | {stage.get('status', 'unknown')} | "
+            f"| {stage.get('name', 'unknown')} | {STAGE_PERFORMANCE_CATEGORIES.get(stage.get('name'), 'outras etapas')} | "
+            f"{stage.get('status', 'unknown')} | "
             f"{duration if duration is not None else '—'} | "
             f"{stage.get('cpu_seconds', '—')} | "
             f"{stage.get('cpu_to_wall_ratio', '—')} | "
@@ -744,8 +764,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
     ])
     for stage in slowest:
         lines.append(
-            f"| {stage.get('name', 'unknown')} | {stage.get('duration_seconds')} | "
-            f"{stage.get('input_file_count', '—')} | {stage.get('input_bytes', '—')} |"
+            f"| {stage.get('name', 'unknown')} ({STAGE_PERFORMANCE_CATEGORIES.get(stage.get('name'), 'outras etapas')}) | "
+            f"{stage.get('duration_seconds')} | {stage.get('input_file_count', '—')} | {stage.get('input_bytes', '—')} |"
         )
     lines.extend([
         "",
@@ -763,7 +783,7 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         "",
         "## Interpretação",
         "",
-        "- Os rankings indicam hotspots por etapa e footprint; não atribuem causalidade a CPU, serialização, SQLite ou filesystem sem profiling de chamadas.",
+        "- As categorias são agrupamentos operacionais pela responsabilidade da etapa, não atribuição por call stack. Os rankings indicam hotspots por etapa e footprint; não atribuem causalidade a CPU, serialização, SQLite ou filesystem sem profiling de chamadas.",
         "- Bytes de entrada representam a soma do tamanho dos arquivos declarados para a etapa, não bytes efetivamente lidos pelo processo.",
         "- CPU (s) é tempo de CPU do processo durante a etapa; CPU/wall pode exceder 1 quando há trabalho paralelo em múltiplas threads.\n- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
         "- Registros/s é calculado por etapa quando há contagem e duração disponíveis; etapas com escopo diferente não devem ser somadas como registros únicos.",
