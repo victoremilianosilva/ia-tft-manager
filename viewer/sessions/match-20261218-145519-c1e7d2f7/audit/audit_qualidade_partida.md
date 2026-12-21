@@ -7,6 +7,9 @@ Relatório principal consolidado. Os capítulos abaixo preservam integralmente o
 - [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.
 - [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.
 - [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.
+- [Reconciliação de métricas](audit_reconciliacao_metricas.md): escopo de sequências, pareamento, identidades e disponibilidade do Evaluator.
+- [Proveniência do treinamento](audit_proveniencia_treinamento.md): vínculo entre checkpoint, artifact manifest e run manifest da sessão.
+- [Performance da auditoria](audit_performance.md): duração, throughput, entradas e pico de memória por etapa.
 - [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.
 - [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.
 
@@ -36,18 +39,20 @@ Os capítulos históricos preservam análises agregadas e diagnósticos anterior
 - [Audit Ouro Excedente Ppo](audit_qualidade_partida_capitulo_020.md)
 - [Audit Planner Controller Cobertura](audit_qualidade_partida_capitulo_021.md)
 - [Audit Ppo](audit_qualidade_partida_capitulo_022.md)
-- [Audit Relatorio Comportamental](audit_qualidade_partida_capitulo_023.md)
-- [Audit Report Achados](audit_qualidade_partida_capitulo_024.md)
-- [Audit Report Geral](audit_qualidade_partida_capitulo_025.md)
-- [Audit Resultados](audit_qualidade_partida_capitulo_026.md)
-- [Audit Sessao Integrado](audit_qualidade_partida_capitulo_027.md)
-- [Audit Strategic Planner](audit_qualidade_partida_capitulo_028.md)
-- [Audit Trilha Decisao Ppo](audit_qualidade_partida_capitulo_029.md)
+- [Audit Proveniencia Treinamento](audit_qualidade_partida_capitulo_023.md)
+- [Audit Reconciliacao Metricas](audit_qualidade_partida_capitulo_024.md)
+- [Audit Relatorio Comportamental](audit_qualidade_partida_capitulo_025.md)
+- [Audit Report Achados](audit_qualidade_partida_capitulo_026.md)
+- [Audit Report Geral](audit_qualidade_partida_capitulo_027.md)
+- [Audit Resultados](audit_qualidade_partida_capitulo_028.md)
+- [Audit Sessao Integrado](audit_qualidade_partida_capitulo_029.md)
+- [Audit Strategic Planner](audit_qualidade_partida_capitulo_030.md)
+- [Audit Trilha Decisao Ppo](audit_qualidade_partida_capitulo_031.md)
 
 ## Integridade e escopo
 
-- Relatórios de origem incorporados: 22.
-- Capítulos gerados: 29.
+- Relatórios de origem incorporados: 24.
+- Capítulos gerados: 31.
 - Comparações legadas entre evaluators e PPO não são apresentadas como auditoria principal.
 - Índices diagnósticos estruturados permanecem no JSON interno da auditoria.
 - Cada capítulo preserva o texto-fonte integralmente; se uma seção indivisível exceder o limite-alvo, ela não é truncada.

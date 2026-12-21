@@ -17,19 +17,24 @@
 | context_stream_record_count | 761 |
 | policy_decision_context_count | 761 |
 | context_stream_minus_policy_context_delta | 0 |
-| ppo_action_count | 536 |
+| ppo_action_count | 534 |
+| total_action_event_count | 536 |
+| forced_or_fallback_action_count | 2 |
+| action_source_unavailable_count | 0 |
 | matched_action_count | 526 |
 | native_v2_matched_action_count | 526 |
 | legacy_matched_action_count | 0 |
-| action_minus_matched_delta | 10 |
-| unmatched_action_count | 10 |
+| action_minus_matched_delta | 8 |
+| unmatched_action_count | 8 |
 | overmatched_action_count | 0 |
 | identity_mismatch_count | 0 |
+| origem da ação: forced_or_fallback | 2 |
+| origem da ação: policy | 534 |
 | reconciliação: action_context_identity_mismatch | 0 |
 | reconciliação: action_context_identity_unavailable | 8 |
 | reconciliação: action_identity_unavailable | 2 |
 | reconciliação: action_source_unavailable | 0 |
-| reconciliação: action_without_context | 2 |
+| reconciliação: action_without_context | 0 |
 | reconciliação: action_without_context_source_unknown | 0 |
 | reconciliação: ambiguous_action_identity | 0 |
 | reconciliação: ambiguous_context_identity | 0 |
@@ -48,7 +53,6 @@
 | reconciliação: policy_action_without_context | 0 |
 | reconciliação: policy_actions | 534 |
 | inferência sem ação: no_counterpart_for_player_sequence | 227 |
-| ação sem contexto: action_identity_unavailable_forced_or_fallback | 2 |
 
 ## Disponibilidade do Evaluator
 

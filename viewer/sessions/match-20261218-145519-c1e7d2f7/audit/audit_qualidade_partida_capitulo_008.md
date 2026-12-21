@@ -12,7 +12,23 @@
 | legal_action_kind_agreement | 155 |
 | legal_action_kind_divergence_inconclusive | 112 |
 
-Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva.
+- Contextos stale identificados pelo status de origem: 212.
+
+### Status de disponibilidade do Evaluator
+
+| Status | Contextos |
+|---|---:|
+| available | 541 |
+| stale | 212 |
+| unavailable | 8 |
+
+### Motivos de alinhamento
+
+- evaluator_snapshot_unavailable_or_stale: 212
+- exact_native_decision_identity: 314
+- ppo_action_not_exactly_correlated: 235
+
+Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva. Contextos stale ou sem identidade exata ficam fora da comparação ex-ante.
 
 ## Por tipo de ação PPO
 

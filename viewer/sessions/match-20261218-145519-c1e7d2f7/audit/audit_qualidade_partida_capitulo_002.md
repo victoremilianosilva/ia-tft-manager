@@ -4,7 +4,7 @@
 - Schema: v2
 - Match: c1e7d2f7-5dc6-40dc-9d58-542160b61762
 - Contextos de decisão: 761
-- Ações PPO observadas: 536
+- Ações PPO observadas: 534
 - Entrega de dados nativos ao PPO: {'delivered': 761}
 - Recomendações do Evaluator detectadas na entrada da política: 0
 - Pares native-v2 com identidade exata: 526
@@ -41,7 +41,7 @@
 | action_context_identity_unavailable | 8 |
 | action_identity_unavailable | 2 |
 | action_source_unavailable | 0 |
-| action_without_context | 2 |
+| action_without_context | 0 |
 | action_without_context_source_unknown | 0 |
 | ambiguous_action_identity | 0 |
 | ambiguous_context_identity | 0 |
@@ -346,7 +346,6 @@
 
 | Causa | Registros |
 |---|---:|
-| action_identity_unavailable_forced_or_fallback | 2 |
 
 ## Causas das inferências sem ação
 
