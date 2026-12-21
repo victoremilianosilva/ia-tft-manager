@@ -20,6 +20,8 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     assert measured["progress_records"] == 2
     assert measured["duration_seconds"] >= 0
     assert measured["records_per_second"] is not None
+    assert measured["cpu_seconds"] is not None
+    assert measured["cpu_to_wall_ratio"] is not None
     assert measured["status"] == "completed"
     assert "process_peak_rss_bytes" in measured
     assert metrics["complete"] is True
@@ -27,6 +29,7 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     markdown = format_audit_resource_metrics_markdown(metrics)
     assert "| fixture | completed |" in markdown
     assert "Registros/s" in markdown
+    assert "CPU/wall" in markdown
     assert "Etapas mais custosas" in markdown
     assert "Maiores footprints de entrada" in markdown
 
