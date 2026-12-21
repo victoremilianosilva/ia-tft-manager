@@ -1676,6 +1676,15 @@ class PlayerJsonLogWriter:
                         if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else 0.0,
                     combat_evidence=_combat_evidence_for_player(player_id, after_audit),
                 )
+            elif action_type == 6 and self._pass_logged[player_id]:
+                # Keep every PPO PASS in the structured audit stream so it can
+                # pair with its exact decision context. The human-readable .tft
+                # timeline remains deduplicated to avoid repetitive text.
+                self._append_entry(
+                    player_id, timestamp=timestamp, timestamp_iso=timestamp_iso, step=step,
+                    round_number=round_number, stage=stage, round_in_stage=round_in_stage,
+                    event_type="action", text="", tag=None, data=primary_data,
+                )
             elif action_type != 6 or not self._pass_logged[player_id]:
                 tag = "pos_rew" if reward > 0 else "neg_rew" if reward < 0 else None
                 line = (
