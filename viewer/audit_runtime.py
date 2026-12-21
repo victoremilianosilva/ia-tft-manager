@@ -350,6 +350,15 @@ class AuditResourceMonitor:
                         {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
                         if "_started_at" in stage else {}
                     ),
+                    "records_per_second": (
+                        round(
+                            float(stage.get("records_processed", stage.get("progress_records", 0)))
+                            / float(stage.get("duration_seconds", time.perf_counter() - stage.get("_started_at", time.perf_counter()))),
+                            3,
+                        )
+                        if float(stage.get("duration_seconds", time.perf_counter() - stage.get("_started_at", time.perf_counter()))) > 0
+                        else None
+                    ),
                 }
                 for stage in self._stages
             ],
