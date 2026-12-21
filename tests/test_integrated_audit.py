@@ -509,7 +509,8 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     )
 
     assert audit["decision_context_count"] == 3
-    assert audit["ppo_action_count"] == 2
+    assert audit["ppo_action_count"] == 1
+    # Both execution events remain correlated; the forced one is not a PPO action.
     assert audit["matched_action_count"] == 2
     assert audit["evaluator_status_counts"] == {
         "available": 1, "stale": 1, "unavailable": 1,
@@ -607,9 +608,8 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     assert audit["matched_action_count"] == 0
     assert audit["reconciliation"]["ambiguous_action_identity"] == 1
     assert audit["reconciliation"]["inference_without_action"] == 0
-    # Two duplicate actions share a context identity, so they are ambiguous,
-    # not actions with no context. Only the forced action has no context.
-    assert audit["reconciliation"]["action_without_context"] == 1
+    # Forced execution without a context is isolated from policy action gaps.
+    assert audit["reconciliation"]["action_without_context"] == 0
     assert audit["reconciliation"]["action_identity_unavailable"] == 1
     assert audit["reconciliation"]["forced_or_fallback_without_context"] == 1
 
