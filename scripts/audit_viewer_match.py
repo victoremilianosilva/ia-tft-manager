@@ -4823,6 +4823,8 @@ def _run_main() -> int:
         "schema_version": evaluator_decision_audit["schema_version"],
         "decision_context_count": evaluator_decision_audit["decision_context_count"],
         "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
+        "total_action_event_count": evaluator_decision_audit["total_action_event_count"],
+        "coverage": evaluator_decision_audit["coverage"],
         "matched_action_count": evaluator_decision_audit["matched_action_count"],
         "native_v2_matched_action_count": evaluator_decision_audit["native_v2_matched_action_count"],
         "legacy_matched_action_count": evaluator_decision_audit["legacy_matched_action_count"],
