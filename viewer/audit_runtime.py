@@ -232,6 +232,7 @@ def _windows_peak_working_set_bytes() -> int | None:
 
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
         process = kernel32.GetCurrentProcess()
         counters = ProcessMemoryCountersEx()
         counters.cb = ctypes.sizeof(counters)
