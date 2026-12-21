@@ -309,6 +309,7 @@ class AuditResourceMonitor:
             "progress_records": 0,
             "process_peak_rss_before_bytes": _rss_bytes(),
             "_started_at": time.perf_counter(),
+            "_started_cpu": time.process_time(),
         }
         self._stages.append(stage)
         self._persist()
@@ -329,6 +330,11 @@ class AuditResourceMonitor:
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
         stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
+        stage["cpu_seconds"] = round(time.process_time() - stage.pop("_started_cpu"), 6)
+        stage["cpu_to_wall_ratio"] = (
+            round(stage["cpu_seconds"] / stage["duration_seconds"], 3)
+            if stage["duration_seconds"] > 0 else None
+        )
         peak_rss = _rss_bytes()
         stage["process_peak_rss_after_bytes"] = peak_rss
         stage["process_peak_rss_bytes"] = peak_rss
@@ -387,6 +393,23 @@ class AuditResourceMonitor:
                 records = stage.get("progress_records", 0)
             return round(float(records) / float(duration), 3) if duration > 0 else None
 
+        def stage_cpu_metrics(stage: dict[str, Any]) -> dict[str, float | None]:
+            cpu = stage.get("cpu_seconds")
+            if not isinstance(cpu, (int, float)):
+                started = stage.get("_started_cpu")
+                cpu = time.process_time() - started if isinstance(started, (int, float)) else None
+            duration = stage.get("duration_seconds")
+            if not isinstance(duration, (int, float)):
+                started_wall = stage.get("_started_at")
+                duration = time.perf_counter() - started_wall if isinstance(started_wall, (int, float)) else None
+            ratio = (
+                round(float(cpu) / float(duration), 3)
+                if isinstance(cpu, (int, float)) and isinstance(duration, (int, float)) and duration > 0
+                else None
+            )
+            return {"cpu_seconds": round(float(cpu), 6) if isinstance(cpu, (int, float)) else None,
+                    "cpu_to_wall_ratio": ratio}
+
         peaks = [
             stage["process_peak_rss_bytes"]
             for stage in self._stages
@@ -398,11 +421,12 @@ class AuditResourceMonitor:
             "memory_budget_bytes": self.max_memory_bytes,
             "stages": [
                 {
-                    **{key: value for key, value in stage.items() if key != "_started_at"},
+                    **{key: value for key, value in stage.items() if key not in {"_started_at", "_started_cpu"}},
                     **(
                         {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
                         if "_started_at" in stage else {}
                     ),
+                    **stage_cpu_metrics(stage),
                     "records_per_second": stage_throughput(stage),
 
                 }
