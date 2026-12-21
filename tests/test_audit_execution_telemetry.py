@@ -141,3 +141,58 @@ def test_player_log_audit_records_per_file_batch_profile(tmp_path):
     profile = report["player_log_profile"][0]
     assert profile["duration_seconds"] >= 0
     assert profile["records_per_second"] is None or profile["records_per_second"] > 0
+
+
+
+def test_player_audit_consumes_sqlite_events_without_intermediate_disk_copy(tmp_path):
+    from unittest.mock import patch
+
+    from scripts.audit_viewer_match import (
+        _active_entries_before_elimination,
+        audit_session_inputs,
+    )
+    from viewer.sqlite_audit_reader import SQLitePlayerEventEntries
+    from viewer.sqlite_store import ViewerSQLiteStore
+
+    database = tmp_path / "viewer_session.sqlite3"
+    store = ViewerSQLiteStore(database, match_id="player-stream-match")
+    store.set_metadata({
+        "termination_status": "completed",
+        "finished": True,
+    })
+    store.append_player_events([{
+        "player_id": 0,
+        "sequence_id": 1,
+        "step": 1,
+        "event_type": "action",
+        "payload": {"action_name": "PASS"},
+    }])
+    store.close()
+
+    player_log = tmp_path / "player_1_log.tft"
+    player_log.write_text("legacy text timeline", encoding="utf-8")
+    report = {"entries_read": 0}
+
+    def inspect_stream(_path, document, current_report, _loop_window, _comp_window):
+        source_entries = document["entries"]
+        assert isinstance(source_entries, SQLitePlayerEventEntries)
+        assert len(source_entries) == 1
+        assert [entry["sequence_id"] for entry in source_entries.iter_sorted()] == [1]
+        active, ignored = _active_entries_before_elimination(
+            source_entries, compact_in_place=True
+        )
+        assert len(active) == 1
+        assert ignored == 0
+        active.close()
+        current_report["entries_read"] += 1
+
+    with (
+        patch("scripts.audit_viewer_match.audit_json", side_effect=inspect_stream),
+        patch("scripts.audit_viewer_match.audit_text"),
+    ):
+        audit_session_inputs(
+            [player_log], [], report, loop_window=4, comp_window=8
+        )
+
+    assert report["entries_read"] == 1
+    assert report["player_log_profile"][0]["records_processed"] == 1
