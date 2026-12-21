@@ -474,6 +474,54 @@ def test_player_snapshot_marks_opgg_composition_source():
 
 
 
+
+def test_action_log_identity_is_backfilled_only_from_its_exact_native_context():
+    from viewer.player_logs import _backfill_decision_identity_from_context
+
+    diagnostic = {
+        "action_name": "MOVE_BENCH",
+        "decision_sequence": None,
+        "engine_match_id": 41,
+        "player_decision_sequence": 1,
+        "round": 1,
+    }
+    context = {
+        "match_id": "match-exact",
+        "engine_match_id": 41,
+        "episode_id": 41,
+        "engine_instance_id": "engine-exact",
+        "decision_sequence": 1,
+        "player_decision_sequence": 1,
+        "player_id": 0,
+        "round": 1,
+        "stage": 1,
+    }
+
+    result = _backfill_decision_identity_from_context(diagnostic, context)
+
+    assert result["match_id"] == "match-exact"
+    assert result["decision_sequence"] == 1
+    assert result["engine_instance_id"] == "engine-exact"
+    assert result["player_decision_sequence"] == 1
+    assert result["engine_match_id"] == 41
+    assert result["player_id"] == 0
+    assert result["stage"] == 1
+
+
+def test_action_log_identity_backfill_never_overwrites_or_invents_identity():
+    from viewer.player_logs import _backfill_decision_identity_from_context
+
+    diagnostic = {"decision_sequence": 99, "engine_match_id": None}
+    context = {"decision_sequence": 1, "engine_match_id": None}
+
+    result = _backfill_decision_identity_from_context(diagnostic, context)
+
+    assert result["decision_sequence"] == 99
+    assert result["engine_match_id"] is None
+    assert "player_decision_sequence" not in result
+
+
+
 def test_new_shadow_snapshot_does_not_fabricate_legacy_strategy_fields():
     snapshot = _snapshot()
     audit = dict(snapshot["audit_players"][0])
