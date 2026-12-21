@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -181,6 +182,11 @@ def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, A
             "checkpoint_hit": stage.get("checkpoint_hit"),
         })
     return {
+        "command": list(command),
+        "working_directory": str(cwd.resolve()),
+        "output_directory": str(output_dir.resolve()),
+        "platform": platform.platform(),
+        "python_version": sys.version.split()[0],
         "exit_code": exit_code,
         "duration_seconds": round(elapsed, 3),
         "output_file_count": output_file_count,
@@ -207,6 +213,10 @@ def main() -> int:
     parser.add_argument("--cwd", type=Path, default=Path.cwd())
     parser.add_argument("--output-dir", type=Path, help="bundle directory to measure after benchmark")
     parser.add_argument("--json-out", type=Path, help="write machine-readable results")
+    parser.add_argument(
+        "--compare-json", type=Path,
+        help="compare this benchmark with a prior JSON result from the same command/session/environment",
+    )
     args = parser.parse_args()
     result: dict[str, Any] = {}
     if args.audit_dir:
@@ -215,6 +225,41 @@ def main() -> int:
         if not args.output_dir:
             parser.error("--output-dir is required with --benchmark-command")
         result["benchmark"] = benchmark(args.benchmark_command, cwd=args.cwd, output_dir=args.output_dir.resolve())
+    if args.compare_json:
+        try:
+            baseline_document = json.loads(args.compare_json.read_text(encoding="utf-8"))
+            baseline = baseline_document.get("benchmark", baseline_document)
+            current = result.get("benchmark")
+            if not isinstance(baseline, dict) or not isinstance(current, dict):
+                raise ValueError("baseline/current JSON does not contain benchmark metrics")
+            same_setup = all(
+                baseline.get(key) == current.get(key)
+                for key in ("command", "working_directory", "platform", "python_version")
+            )
+            comparisons = {}
+            for key in ("duration_seconds", "process_peak_rss_bytes", "telemetry_peak_rss_bytes",
+                        "output_bytes", "stage_record_operations_per_second"):
+                before, after = baseline.get(key), current.get(key)
+                if isinstance(before, (int, float)) and isinstance(after, (int, float)) and before != 0:
+                    comparisons[key] = {
+                        "baseline": before,
+                        "current": after,
+                        "delta_percent": round((after - before) / abs(before) * 100.0, 3),
+                    }
+                else:
+                    comparisons[key] = {"baseline": before, "current": after, "delta_percent": None}
+            result["comparison"] = {
+                "same_command_environment": same_setup,
+                "baseline_file": str(args.compare_json.resolve()),
+                "metrics": comparisons,
+                "interpretation": (
+                    "Comparação de mesma configuração declarada; confirme que a sessão de entrada e o estado do cache também são equivalentes."
+                    if same_setup else
+                    "Configuração diferente; diferenças não devem ser interpretadas como regressão causal."
+                ),
+            }
+        except (OSError, UnicodeError, json.JSONDecodeError, ValueError, TypeError) as exc:
+            parser.error(f"não foi possível comparar benchmark: {exc}")
     if not result:
         parser.error("provide --audit-dir and/or --benchmark-command")
     rendered = json.dumps(result, indent=2, ensure_ascii=False)
