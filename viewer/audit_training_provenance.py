@@ -175,6 +175,10 @@ def audit_training_provenance(
     try:
         artifact = _load_json(artifact_manifest_path)
         artifact_root = artifact_manifest_path.parent
+        if artifact.get("artifact_id") != "tft.ppo.native-training-backup":
+            result["errors"].append("artifact_manifest artifact_id incompatível")
+        if artifact.get("artifact_version") != 1:
+            result["errors"].append("artifact_manifest artifact_version incompatível")
         checkpoint_file = _safe_child(artifact_root, artifact.get("checkpoint_file"))
         if not checkpoint_file.is_file():
             raise FileNotFoundError("artifact_manifest checkpoint_file não existe")
@@ -200,8 +204,8 @@ def audit_training_provenance(
         result["errors"].extend(_validate_run_manifest(run_manifest_file))
 
         global_checkpoint = artifact.get("global_checkpoint")
+        global_path = None
         if global_checkpoint:
-            global_path = None
             for reference_root in (root, artifact_root):
                 try:
                     candidate = _safe_child(reference_root, global_checkpoint)
@@ -224,10 +228,25 @@ def audit_training_provenance(
                 )
 
         if verify_checkpoint_hash:
-            actual_checkpoint_sha = _sha256_file(checkpoint_candidate)
-            result["checkpoint_hash_verified"] = actual_checkpoint_sha == expected_checkpoint_sha
-            if expected_checkpoint_sha and actual_checkpoint_sha != expected_checkpoint_sha:
-                result["errors"].append("checkpoint SHA-256 diverge dos metadados da sessão")
+            paths_to_verify = {
+                str(item.resolve()): item
+                for item in (checkpoint_candidate, checkpoint_file, global_path)
+                if item is not None
+            }
+            verified_hashes = {}
+            for label_path, path_to_verify in paths_to_verify.items():
+                actual_sha = _sha256_file(path_to_verify)
+                verified_hashes[label_path] = actual_sha == artifact_checkpoint_sha
+                if expected_checkpoint_sha and actual_sha != expected_checkpoint_sha:
+                    result["errors"].append(
+                        f"checkpoint SHA-256 diverge dos metadados da sessão: {path_to_verify.name}"
+                    )
+                if actual_sha != artifact_checkpoint_sha:
+                    result["errors"].append(
+                        f"checkpoint SHA-256 diverge do artifact_manifest: {path_to_verify.name}"
+                    )
+            result["checkpoint_hash_verified"] = bool(verified_hashes) and all(verified_hashes.values())
+            result["checkpoint_hashes_verified"] = verified_hashes
         else:
             result["warnings"].append(
                 "O hash binário do checkpoint não foi recalculado para evitar uma leitura integral adicional; "
