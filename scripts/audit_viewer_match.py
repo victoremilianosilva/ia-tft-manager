@@ -4265,6 +4265,22 @@ def _run_main() -> int:
         verify_checkpoint_hash=args.verify_checkpoint_provenance,
     )
     report["training_provenance"] = training_provenance
+    if training_provenance.get("status") == "invalid":
+        add_issue(
+            report, "HIGH", "TRAINING_PROVENANCE_INVALID", "Sessão", "?",
+            None,
+            "A cadeia de proveniência do checkpoint/run manifest contém referências ou hashes inválidos.",
+            training_provenance,
+        )
+    elif training_provenance.get("status") in {
+        "checkpoint_present_manifest_not_found", "ambiguous_artifact_manifest", "partial"
+    }:
+        add_issue(
+            report, "MEDIUM", "TRAINING_PROVENANCE_INCOMPLETE", "Sessão", "?",
+            None,
+            "A proveniência do checkpoint não pôde ser confirmada integralmente; consulte o relatório específico.",
+            training_provenance,
+        )
     try:
         from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     except ImportError:
