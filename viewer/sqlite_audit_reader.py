@@ -128,12 +128,45 @@ class ViewerSQLiteAuditReader:
                     raise ValueError("Payload SQLite precisa ser um objeto JSON.")
                 yield value
 
+    def player_event_count(self, player_id: int) -> int:
+        """Return the exact event count without decoding or copying payloads."""
+        return int(self.connection.execute(
+            "SELECT COUNT(*) FROM player_events WHERE match_id=? AND player_id=?",
+            (self.match_id, int(player_id)),
+        ).fetchone()[0])
+
     def iter_player_events(self, player_id: int) -> Iterator[dict[str, Any]]:
         return self._iter_payloads(
             """SELECT payload_json FROM player_events
                WHERE match_id=? AND player_id=? ORDER BY sequence_id, rowid""",
             (self.match_id, int(player_id)),
         )
+
+class SQLitePlayerEventEntries:
+    """Replayable, sorted player-event view backed directly by the read-only session DB.
+
+    The audit's elimination filter consumes this interface once and spills only
+    retained active events to its existing disk-backed sequence. This avoids an
+    intermediate JSON dump/reload of every source event.
+    """
+
+    def __init__(self, reader: ViewerSQLiteAuditReader, player_id: int):
+        self.reader = reader
+        self.player_id = int(player_id)
+        self._count = reader.player_event_count(self.player_id)
+
+    def __len__(self) -> int:
+        return self._count
+
+    def iter_sorted(self) -> Iterator[dict[str, Any]]:
+        # sequence_id is unique per (match_id, player_id), so this is the same
+        # stable order used by DiskBackedJsonEntries.iter_sorted().
+        return self.reader.iter_player_events(self.player_id)
+
+    def close(self) -> None:
+        # The owning audit_session_inputs scope owns and closes the reader.
+        return None
+
 
     def iter_session_events(self) -> Iterator[dict[str, Any]]:
         return self._iter_payloads(
