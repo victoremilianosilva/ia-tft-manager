@@ -6,7 +6,7 @@ from typing import Any
 
 def _count(mapping: dict[str, Any] | None, key: str) -> int | None:
     value = mapping.get(key) if isinstance(mapping, dict) else None
-    return int(value) if isinstance(value, (int, float)) else None
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 def build_metric_reconciliation(
@@ -79,7 +79,8 @@ def build_metric_reconciliation(
     if not isinstance(coverage, dict):
         coverage = {}
     action_origin_counts = coverage.get("actions_by_source")
-    if not isinstance(action_origin_counts, dict):
+    action_origin_counts_available = isinstance(action_origin_counts, dict)
+    if not action_origin_counts_available:
         action_origin_counts = {}
     action_origin_counts = {
         str(source): int(count)
@@ -98,8 +99,8 @@ def build_metric_reconciliation(
             "ppo_action_count": actions,
             "total_action_event_count": _count(evaluator_decisions, "total_action_event_count"),
             "action_origin_counts": dict(sorted(action_origin_counts.items())),
-            "forced_or_fallback_action_count": action_origin_counts.get("forced_or_fallback", 0),
-            "action_source_unavailable_count": action_origin_counts.get("unavailable", 0),
+            "forced_or_fallback_action_count": action_origin_counts.get("forced_or_fallback") if action_origin_counts_available else None,
+            "action_source_unavailable_count": action_origin_counts.get("unavailable") if action_origin_counts_available else None,
             "matched_action_count": matched,
             "native_v2_matched_action_count": _count(evaluator_decisions, "native_v2_matched_action_count"),
             "legacy_matched_action_count": _count(evaluator_decisions, "legacy_matched_action_count"),
@@ -124,7 +125,7 @@ def build_metric_reconciliation(
                 (evaluator_decisions.get("evaluator_reason_counts") or {}).items()
             )),
             "contextual_status_counts": dict(sorted(contextual_status_counts.items())),
-            "stale_context_count": _count(contextual_evaluator, "stale_evaluator_context_count") or 0,
+            "stale_context_count": _count(contextual_evaluator, "stale_evaluator_context_count"),
             "alignment_reason_counts": dict(sorted(
                 (contextual_evaluator.get("alignment_reason_counts") or {}).items()
             )),
