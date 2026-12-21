@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -78,20 +79,123 @@ def validate_bundle(audit_dir: Path) -> dict[str, Any]:
     return {"ok": not errors, "errors": errors, "checked_files": len(entries)}
 
 
+def _tail_text(stream, limit: int = 4000) -> str:
+    stream.flush()
+    stream.seek(0, os.SEEK_END)
+    size = stream.tell()
+    stream.seek(max(0, size - limit), os.SEEK_SET)
+    return stream.read(limit).decode("utf-8", errors="replace")
+
+
+def _load_resource_telemetry(output_dir: Path) -> dict[str, Any]:
+    candidates = (
+        output_dir / "audit_resource_metrics.json",
+        output_dir / ".audit_internal" / "audit_resource_metrics.json",
+    )
+    for path in candidates:
+        if not path.is_file():
+            continue
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        if isinstance(value, dict):
+            return value
+    return {}
+
+
 def benchmark(command: list[str], *, cwd: Path, output_dir: Path) -> dict[str, Any]:
-    """Run an audit command once and capture coarse, reproducible wall/volume metrics."""
+    """Run one audit command with bounded output capture and report available stage telemetry."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    peak_rss_bytes = None
+    peak_rss_method = "unavailable"
     started = time.perf_counter()
-    completed = subprocess.run(command, cwd=cwd, check=False, capture_output=True, text=True)
+    with tempfile.TemporaryFile(mode="w+b") as stdout_file, tempfile.TemporaryFile(mode="w+b") as stderr_file:
+        process = subprocess.Popen(
+            command, cwd=cwd, stdout=stdout_file, stderr=stderr_file
+        )
+        memory_reader = None
+        try:
+            import psutil  # type: ignore[import-not-found]
+            memory_reader = psutil.Process(process.pid)
+            peak_rss_method = "psutil_sampled_peak_working_set" if os.name == "nt" else "psutil_sampled_rss"
+        except (ImportError, OSError, AttributeError):
+            memory_reader = None
+
+        while process.poll() is None:
+            if memory_reader is not None:
+                try:
+                    info = memory_reader.memory_info()
+                    sample = getattr(info, "peak_wset", None) if os.name == "nt" else info.rss
+                    if sample is None:
+                        sample = info.rss
+                    peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
+                except (OSError, AttributeError):
+                    memory_reader = None
+                    peak_rss_method = "unavailable"
+            time.sleep(0.05)
+        exit_code = int(process.returncode or 0)
+        if memory_reader is not None:
+            try:
+                info = memory_reader.memory_info()
+                sample = getattr(info, "peak_wset", None) if os.name == "nt" else info.rss
+                if sample is None:
+                    sample = info.rss
+                peak_rss_bytes = max(int(sample), peak_rss_bytes or 0)
+            except (OSError, AttributeError):
+                pass
+        stdout_tail = _tail_text(stdout_file)
+        stderr_tail = _tail_text(stderr_file)
     elapsed = time.perf_counter() - started
-    files = [path for path in output_dir.rglob("*") if path.is_file() and not path.is_symlink()]
-    output_bytes = sum(path.stat().st_size for path in files)
+
+    output_file_count = 0
+    output_bytes = 0
+    for path in output_dir.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            output_file_count += 1
+            output_bytes += path.stat().st_size
+
+    telemetry = _load_resource_telemetry(output_dir)
+    stages = []
+    stage_record_operations = 0
+    for stage in telemetry.get("stages", []) if isinstance(telemetry.get("stages"), list) else []:
+        if not isinstance(stage, dict):
+            continue
+        duration = stage.get("duration_seconds")
+        records = stage.get("records_processed")
+        throughput = (
+            round(float(records) / float(duration), 3)
+            if isinstance(records, (int, float)) and isinstance(duration, (int, float))
+            and duration > 0 else None
+        )
+        if isinstance(records, (int, float)):
+            stage_record_operations += int(records)
+        stages.append({
+            "name": stage.get("name"),
+            "status": stage.get("status"),
+            "duration_seconds": duration,
+            "records_processed": records,
+            "records_per_second": throughput,
+            "input_file_count": stage.get("input_file_count"),
+            "input_bytes": stage.get("input_bytes"),
+            "checkpoint_hit": stage.get("checkpoint_hit"),
+        })
     return {
-        "exit_code": completed.returncode,
+        "exit_code": exit_code,
         "duration_seconds": round(elapsed, 3),
-        "output_file_count": len(files),
+        "output_file_count": output_file_count,
         "output_bytes": output_bytes,
-        "stdout_tail": completed.stdout[-4000:],
-        "stderr_tail": completed.stderr[-4000:],
+        "process_peak_rss_bytes": peak_rss_bytes,
+        "process_peak_rss_method": peak_rss_method,
+        "telemetry_peak_rss_bytes": telemetry.get("observed_process_peak_rss_bytes"),
+        "stage_record_operations": stage_record_operations,
+        "stage_record_operations_per_second": (
+            round(stage_record_operations / elapsed, 3) if elapsed > 0 else None
+        ),
+        "stages": stages,
+        "telemetry_complete": telemetry.get("complete"),
+        "stdout_tail": stdout_tail,
+        "stderr_tail": stderr_tail,
     }
 
 
