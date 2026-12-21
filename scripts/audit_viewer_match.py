@@ -4155,6 +4155,10 @@ def _run_main() -> int:
         "--max-memory-mb", type=int, default=None,
         help="limite opcional de pico de RSS em MiB; ao exceder, a auditoria aborta sem publicar relatório completo",
     )
+    parser.add_argument(
+        "--verify-checkpoint-provenance", action="store_true",
+        help="recalcula o SHA-256 do checkpoint referenciado pela sessão (leitura integral opcional)",
+    )
     args = parser.parse_args()
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
@@ -4242,6 +4246,24 @@ def _run_main() -> int:
             "Metadados de sessão ausentes: SQLite e metadata.json legado não encontrados."
         )
     try:
+        from viewer.audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
+    except ImportError:
+        from audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
+    repository_root = Path(__file__).resolve().parents[1]
+    training_provenance = audit_training_provenance(
+        report.get("session_metadata"),
+        repository_root=repository_root,
+        session_root=session_root,
+        verify_checkpoint_hash=args.verify_checkpoint_provenance,
+    )
+    report["training_provenance"] = training_provenance
+    try:
         from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
     except ImportError:
         from audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
@@ -4263,6 +4285,8 @@ def _run_main() -> int:
         repository_root / "viewer" / "audit_runtime.py",
         repository_root / "viewer" / "integrated_audit.py",
         repository_root / "viewer" / "contextual_ppo_evaluator_audit.py",
+        repository_root / "viewer" / "audit_metric_reconciliation.py",
+        repository_root / "viewer" / "audit_training_provenance.py",
         repository_root / "viewer" / "composition_diagnostics.py",
         repository_root / "viewer" / "planner_controller_audit.py",
         repository_root / "viewer" / "strategic_direction_pivot_audit.py",
@@ -4388,6 +4412,9 @@ def _run_main() -> int:
     markdown_inputs["_markdown_general"] = general_md
     markdown_inputs["_markdown_evidence"] = evidence_md
     markdown_documents = build_shadow_markdown_reports(markdown_inputs)
+    markdown_documents["audit_proveniencia_treinamento.md"] = (
+        format_training_provenance(training_provenance)
+    )
     # BUY_XP coverage is generated from the same in-memory session reports.
     add_buy_xp_coverage_report(markdown_documents)
     add_hold_baseline_report(markdown_documents)
