@@ -54,9 +54,14 @@ def build_metric_reconciliation(
         else "partial_evidence"
     )
 
+    context_stream_records = _count(decision_context, "record_count")
     contexts = _count(evaluator_decisions, "decision_context_count")
     actions = _count(evaluator_decisions, "ppo_action_count")
     matched = _count(evaluator_decisions, "matched_action_count")
+    context_stream_delta = (
+        context_stream_records - contexts
+        if context_stream_records is not None and contexts is not None else None
+    )
     reconciliation = evaluator_decisions.get("reconciliation")
     if not isinstance(reconciliation, dict):
         reconciliation = {}
@@ -74,15 +79,31 @@ def build_metric_reconciliation(
         "sequence_scopes": sequence_scopes,
         "sequence_reconciliation_status": sequence_status,
         "decision_matching": {
-            "decision_context_count": contexts,
+            "context_stream_record_count": context_stream_records,
+            "policy_decision_context_count": contexts,
+            "context_stream_minus_policy_context_delta": context_stream_delta,
             "ppo_action_count": actions,
             "matched_action_count": matched,
+            "native_v2_matched_action_count": _count(evaluator_decisions, "native_v2_matched_action_count"),
+            "legacy_matched_action_count": _count(evaluator_decisions, "legacy_matched_action_count"),
             "unmatched_action_count": unmatched,
             "identity_mismatch_count": _count(evaluator_decisions, "identity_mismatch_count"),
+            "evaluator_reason_counts": dict(sorted(
+                (evaluator_decisions.get("evaluator_reason_counts") or {}).items()
+            )),
             "reconciliation_categories": dict(sorted(reconciliation.items())),
+            "inference_without_action_reason_counts": dict(sorted(
+                (evaluator_decisions.get("inference_without_action_reason_counts") or {}).items()
+            )),
+            "action_without_context_reason_counts": dict(sorted(
+                (evaluator_decisions.get("action_without_context_reason_counts") or {}).items()
+            )),
         },
         "evaluator_availability": {
             "source_status_counts": dict(sorted(status_counts.items())),
+            "source_reason_counts": dict(sorted(
+                (evaluator_decisions.get("evaluator_reason_counts") or {}).items()
+            )),
             "contextual_status_counts": dict(sorted(contextual_status_counts.items())),
             "stale_context_count": _count(contextual_evaluator, "stale_evaluator_context_count") or 0,
             "alignment_reason_counts": dict(sorted(
@@ -94,7 +115,9 @@ def build_metric_reconciliation(
             "Lacunas de engine_global_sequence pertencem ao contador global de eventos do Engine; não são o mesmo domínio da sequência local do jogador.",
             "Lacunas de session_event_sequence pertencem ao contador de persistência do Viewer.",
             "Esses contadores não devem ser somados nem comparados como se compartilhassem a mesma origem, início ou granularidade.",
-            "Decisões sem pareamento são reportadas como ações PPO menos pares exatos; não são promovidas a pareamentos por proximidade temporal.",
+            "O contador do stream de contexto e o número de policy_decision_context são exibidos separadamente; qualquer delta permanece visível para investigação.",
+            "Decisões sem pareamento são detalhadas pelas categorias do reconciliation do correlator, além da diferença entre ações PPO e pares exatos; não são promovidas a pareamentos por proximidade temporal.",
+            "Contagens de identidade native-v2 e legacy permanecem separadas; identidade legacy nunca é promovida a pareamento exato.",
             "Contextos stale permanecem indisponíveis para comparação ex-ante e nunca são tratados como dados válidos ou como zero.",
         ],
     }
@@ -120,13 +143,20 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
     lines.extend(["", "## Pareamento de decisões", "", "| Métrica | Registros |", "|---|---:|"])
     matching = audit.get("decision_matching") or {}
     for key in (
-        "decision_context_count", "ppo_action_count", "matched_action_count",
-        "unmatched_action_count", "identity_mismatch_count",
+        "context_stream_record_count", "policy_decision_context_count",
+        "context_stream_minus_policy_context_delta", "ppo_action_count",
+        "matched_action_count", "native_v2_matched_action_count",
+        "legacy_matched_action_count", "unmatched_action_count",
+        "identity_mismatch_count",
     ):
         value = matching.get(key)
         lines.append(f"| {key} | {value if value is not None else 'indisponível'} |")
     for category, count in sorted((matching.get("reconciliation_categories") or {}).items()):
         lines.append(f"| reconciliação: {category} | {count} |")
+    for category, count in sorted((matching.get("inference_without_action_reason_counts") or {}).items()):
+        lines.append(f"| inferência sem ação: {category} | {count} |")
+    for category, count in sorted((matching.get("action_without_context_reason_counts") or {}).items()):
+        lines.append(f"| ação sem contexto: {category} | {count} |")
     availability = audit.get("evaluator_availability") or {}
     lines.extend([
         "",
