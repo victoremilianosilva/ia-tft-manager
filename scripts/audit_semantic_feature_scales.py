@@ -386,6 +386,18 @@ def run_audit(checkpoint_path: Path, batch_path: Path, output_dir: Path):
         lines.append(
             f"| {name} | {stats.get('l2')} | {stats.get('mean_abs')} | {stats.get('zero_fraction')} |"
         )
+    lines += ["", "## Activation magnitude groups", "",
+              "| Activation | Min | Max | Mean | Std |", "|---|---:|---:|---:|---:|"]
+    for name, stats in gradients["activation_magnitude_groups"].items():
+        lines.append(
+            f"| {name} | {stats['min']} | {stats['max']} | {stats['mean']} | {stats['std']} |"
+        )
+    lines += ["", "## Activation gradient groups", "",
+              "| Activation | L2 | Mean abs | Zero fraction |", "|---|---:|---:|---:|"]
+    for name, stats in gradients["activation_gradient_groups"].items():
+        lines.append(
+            f"| {name} | {stats.get('l2')} | {stats.get('mean_abs')} | {stats.get('zero_fraction')} |"
+        )
     lines += [
         "", "## Interpretation boundaries", "",
         "- Global features retain their individual v9 scales; they are not universally constrained to [0,1].",
