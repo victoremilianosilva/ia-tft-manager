@@ -589,3 +589,45 @@ def test_trace_exposes_compact_gru_continuity_and_ppo_unit_intent():
         "engine_or_episode_identity_changed": 1
     }
     assert audit["unit_intent_metrics"]["ppo_action_grounded"] == 2
+
+
+def test_temporal_outcomes_cover_round_horizons_and_report_compact_deltas():
+    outcomes = [
+        {"match_id": "session-a", "engine_match_id": 42, "player_id": 0, "round": 3, "step": 12,
+         "state_after": {"hp": 96, "gold": 17, "level": 5, "xp": 2, "board_quality_score": 0.85}},
+        {"match_id": "session-a", "engine_match_id": 42, "player_id": 0, "round": 4, "step": 13,
+         "state_after": {"hp": 90, "gold": 21, "level": 6, "xp": 0}},
+        {"match_id": "session-a", "engine_match_id": 42, "player_id": 0, "round": 6, "step": 14,
+         "state_after": {"hp": 72, "gold": 30, "level": 7, "xp": 4}},
+        {"match_id": "session-a", "engine_match_id": 42, "player_id": 0, "round": 9, "step": 15,
+         "placement": 1, "match_finished": True, "state_after": {"hp": 0, "gold": 5, "level": 8, "xp": 0}},
+    ]
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [], outcomes,
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    temporal = audit["records"][0]["temporal_outcomes"]
+    assert temporal["status"] == "observed"
+    assert temporal["horizons"]["immediate"]["delta_from_decision_state"]["hp"] == -4
+    assert temporal["horizons"]["immediate"]["delta_from_decision_state"]["gold"] == -3
+    assert temporal["horizons"]["next_round"]["round_distance"] == 1
+    assert temporal["horizons"]["medium_term"]["round_distance"] == 3
+    assert temporal["horizons"]["match_end"]["placement"] == 1
+    assert temporal["terminal_status"] == "match_finished"
+    assert temporal["interpretation"] == "temporal_correlation_only_not_causality"
+
+
+def test_temporal_outcome_does_not_cross_engine_episode_and_marks_missing_window():
+    wrong_episode = {
+        "match_id": "session-a", "engine_match_id": 43,
+        "player_id": 0, "round": 4, "step": 12, "placement": 2,
+        "state_after": {"hp": 80},
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [], [wrong_episode],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    temporal = audit["records"][0]["temporal_outcomes"]
+    assert temporal["status"] == "unobserved"
+    assert temporal["terminal_status"] == "window_incomplete"
+    assert temporal["coverage"]["missing"] == ["immediate", "next_round", "medium_term", "match_end"]
