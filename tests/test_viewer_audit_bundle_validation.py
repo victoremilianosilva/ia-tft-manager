@@ -41,6 +41,26 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
         self.assertIn("| report.md |", manifest)
 
 
+    def test_later_persistence_stage_preserves_reports_and_refreshes_manifest(self):
+        from scripts.audit_viewer_match import finalize_markdown_documents
+
+        finalize_markdown_documents(self.root, {
+            "audit_qualidade_partida.md": "# Quality index\n",
+            "audit_qualidade_partida_capitulo_001.md": "# Composition Intelligence\n",
+        })
+        finalize_markdown_documents(
+            self.root, {"audit_performance.md": "# Performance\n"}, prune_stale=False
+        )
+
+        result = validate_bundle(self.root)
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual(result["checked_files"], 3)
+        self.assertTrue((self.root / "audit_qualidade_partida.md").is_file())
+        self.assertTrue((self.root / "audit_qualidade_partida_capitulo_001.md").is_file())
+        manifest = (self.root / "audit_bundle_manifest.md").read_text(encoding="utf-8")
+        self.assertIn("| audit_performance.md |", manifest)
+        self.assertIn("| audit_qualidade_partida.md |", manifest)
+
     def test_manifest_is_portable_between_lf_and_crlf_checkouts(self):
         report = self.root / "report.md"
         report.write_bytes(b"# Header\r\n\r\nBody\r\n")
