@@ -1936,7 +1936,7 @@ def build_action_evaluator_decision_audit(
                 (encode_base_identity_key(base_key),
                  str(event_engine_match_id) if event_engine_match_id is not None else None,
                  str(event_decision_sequence) if event_decision_sequence is not None else None,
-                 str(event.get("engine_instance_id")) if event.get("engine_instance_id") is not None else None),
+                 str(event_engine_instance_id) if event_engine_instance_id is not None else None),
             )
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
@@ -1944,7 +1944,14 @@ def build_action_evaluator_decision_audit(
         )
         if key is None:
             unindexed_action_count += 1
-            if (event_engine_match_id is None) != (event_decision_sequence is None):
+            if (
+                (event_engine_match_id is None) != (event_decision_sequence is None)
+                or (
+                    event_engine_instance_id is not None
+                    and event_engine_match_id is None
+                    and event_decision_sequence is None
+                )
+            ):
                 # Do not downgrade a partially populated native identity to legacy.
                 partial_native_action_count += 1
             if len(action_identity_unavailable_samples) < 100:
@@ -2164,7 +2171,14 @@ def build_action_evaluator_decision_audit(
         )
         if key is None:
             reconciliation["context_identity_unavailable"] += 1
-            if (context_engine_match_id is None) != (context.get("decision_sequence") is None):
+            if (
+                (context_engine_match_id is None) != (context.get("decision_sequence") is None)
+                or (
+                    context.get("engine_instance_id") is not None
+                    and context_engine_match_id is None
+                    and context.get("decision_sequence") is None
+                )
+            ):
                 reconciliation["partial_native_identity_contexts"] += 1
                 reason_counts["partial_native_identity"] += 1
             else:
