@@ -1103,6 +1103,11 @@ class ViewerSession:
             del self.live_events[:1000]
         return event
 
+    def _reset_player_recurrent_memory(self, player_id: int) -> None:
+        """Clear one seat's GRU state and invalidate its engine/episode owner."""
+        self.recurrent_states[player_id].zero_()
+        self.recurrent_identity_by_player[player_id] = None
+
     def _action_for_player(self, player_id: int):
         if self.policy is None or self.obs is None or self.masks is None:
             return [6, 0, 0, 0, 0, 0], {}
@@ -1191,7 +1196,7 @@ class ViewerSession:
         current_trait_ids = semantic_state["items"]["trait_ids"].detach()
         identity_changed = self.recurrent_identity_by_player[player_id] != identity
         if identity_changed:
-            self.recurrent_states[player_id].zero_()
+            self._reset_player_recurrent_memory(player_id)
             self.active_strategies[player_id] = -1
             self.active_composition_features[player_id].zero_()
             self.active_composition_candidate_identities[player_id] = None
@@ -1836,8 +1841,7 @@ class ViewerSession:
             player_state = self.public_state.get("players", [])
             player = next((p for p in player_state if int(p.get("player_id", -1)) == player_id), {})
             if not player.get("alive", True):
-                self.recurrent_states[player_id].zero_()
-                self.recurrent_identity_by_player[player_id] = None
+                self._reset_player_recurrent_memory(player_id)
                 self.active_strategies[player_id] = -1
                 self.strategy_age[player_id] = 0
                 self.strategy_outcome_ema[player_id] = 0.0

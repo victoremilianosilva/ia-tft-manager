@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from action_contract import ACTION_DIMS
@@ -477,3 +478,88 @@ def test_batched_gru_input_projection_matches_cell_outputs_and_gradients(monkeyp
             actual_parameter.grad, expected_parameter.grad, atol=1e-6, rtol=1e-5
         )
 
+
+
+
+@pytest.mark.parametrize("deterministic", [True, False])
+def test_sequential_inference_returns_hidden_state_for_the_next_decision(deterministic):
+    from action_contract import MASK_SHAPES
+    from semantic_fixtures import semantic_policy_state
+
+    torch.manual_seed(20261222)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    policy.eval()
+    semantic = semantic_policy_state(1)
+    masks = {
+        name: torch.ones((1, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    observations = [torch.tensor([[0.25]]), torch.tensor([[0.75]])]
+    initial = torch.zeros(1, 32)
+
+    with torch.inference_mode():
+        first = policy._get_action_and_value_impl(
+            observations[0], masks=masks, deterministic=deterministic,
+            semantic_state=semantic, recurrent_state=initial,
+            return_recurrent_state=True,
+        )
+        state_after_first = first[-1]
+        second_chained = policy._get_action_and_value_impl(
+            observations[1], masks=masks, deterministic=deterministic,
+            semantic_state=semantic, recurrent_state=state_after_first,
+            return_recurrent_state=True,
+        )
+        second_reset = policy._get_action_and_value_impl(
+            observations[1], masks=masks, deterministic=deterministic,
+            semantic_state=semantic, recurrent_state=torch.zeros_like(initial),
+            return_recurrent_state=True,
+        )
+
+    assert torch.isfinite(state_after_first).all()
+    assert torch.isfinite(second_chained[-1]).all()
+    assert not torch.allclose(second_chained[-1], second_reset[-1])
+
+
+@pytest.mark.parametrize("deterministic", [True, False])
+def test_episode_start_resets_only_the_matching_agents_hidden_state(deterministic):
+    from action_contract import MASK_SHAPES
+    from semantic_fixtures import semantic_policy_state
+
+    torch.manual_seed(20261223)
+    policy = TFTPolicy(obs_dim=1, action_dims=ACTION_DIMS, hidden_size=32)
+    policy.eval()
+    batch_size = 2
+    semantic = semantic_policy_state(batch_size)
+    masks = {
+        name: torch.ones((batch_size, *shape), dtype=torch.bool)
+        for name, shape in MASK_SHAPES.items()
+    }
+    observations = torch.tensor([[0.2], [0.8]])
+    initial = torch.stack([torch.full((32,), 3.0), torch.full((32,), -2.0)])
+    episode_start = torch.tensor([True, False])
+
+    with torch.inference_mode():
+        batched = policy._get_action_and_value_impl(
+            observations, masks=masks, deterministic=deterministic,
+            semantic_state=semantic, recurrent_state=initial,
+            episode_start=episode_start, return_recurrent_state=True,
+        )
+        reset_agent = policy._get_action_and_value_impl(
+            observations[:1], masks={
+                name: value[:1] for name, value in masks.items()
+            }, deterministic=deterministic,
+            semantic_state=semantic_policy_state(1),
+            recurrent_state=torch.zeros_like(initial[:1]),
+            return_recurrent_state=True,
+        )
+        continuing_agent = policy._get_action_and_value_impl(
+            observations[1:], masks={
+                name: value[1:] for name, value in masks.items()
+            }, deterministic=deterministic,
+            semantic_state=semantic_policy_state(1),
+            recurrent_state=initial[1:],
+            return_recurrent_state=True,
+        )
+
+    torch.testing.assert_close(batched[-1][0], reset_agent[-1][0])
+    torch.testing.assert_close(batched[-1][1], continuing_agent[-1][0])
