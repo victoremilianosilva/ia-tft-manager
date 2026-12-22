@@ -1134,6 +1134,7 @@ def test_semantic_v9_preserves_economy_progression_and_shop_context():
     })
     row["stage"] = 5
     row["round"] = 31
+    player["strategic_state"]["round"] = 31
 
     shop_offer = _unit(True, "TFT_TestChampion", 1, 3)
     shop_offer["uuid"] = "unit-shop-context-0"
