@@ -557,10 +557,15 @@ def test_trace_exposes_compact_gru_continuity_and_ppo_unit_intent():
     second_action["player_decision_sequence"] = 8
     second_action["decision_sequence"] = 102
     second_action["step"] = 11
+    second_action["policy_diagnostics"] = first_action["policy_diagnostics"]
 
     first_evaluator = _evaluator_record()
     second_evaluator = _evaluator_record()
     second_evaluator["player_decision_sequence"] = 8
+    second_evaluator["evaluator_identity"] = {
+        **second_evaluator["evaluator_identity"],
+        "match_id": 42, "sequence": 102,
+    }
     second_evaluator["diagnostic_identity"] = {
         **second_evaluator["diagnostic_identity"],
         "sequence": 8, "player_sequence": 8, "global_sequence": 902,
