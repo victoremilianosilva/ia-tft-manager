@@ -30,7 +30,10 @@ can be reconciled without timestamp matching, row proximity, or inferred IDs.
 
 A native identity requires a valid Viewer match, player, round, per-player
 sequence, and the complete pair `engine_match_id` + `decision_sequence`.
-When `engine_instance_id` is present, it is part of the identity key.
+When `engine_instance_id` is present, it is retained as an exact guard against
+cross-instance matches and included in the public `decision_id`. It is kept
+outside the base join key so an instance mismatch can be classified explicitly
+rather than silently becoming an unmatched record.
 
 The key is serialized as a compact JSON array in this order:
 
@@ -42,14 +45,14 @@ The key is serialized as a compact JSON array in this order:
   player_id,
   round,
   player_decision_sequence,
-  decision_sequence,
-  engine_instance_id_or_null
+  decision_sequence
 ]
 ```
 
-The public `decision_id` is `decision-v1:` followed by that compact JSON
-serialization. Original source values remain available in the sibling identity
-fields; key normalization does not rewrite the source payload.
+The public `decision_id` is `decision-v1:` followed by the compact JSON
+serialization of `[identity_key, engine_instance_id_or_null]`. Original source
+values remain available in the sibling identity fields; key normalization does
+not rewrite the source payload.
 
 ### Legacy identity: `legacy-v1`
 
