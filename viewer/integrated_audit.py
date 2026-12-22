@@ -853,7 +853,7 @@ def build_integrated_audit_index(
             )
             decision_id = (
                 "decision-v1:" + json.dumps(
-                    decision_identity_key,
+                    [decision_identity_key, native_fields.get("engine_instance_id")],
                     ensure_ascii=False, separators=(",", ":"),
                 )
                 if decision_identity_key is not None else None
@@ -1818,7 +1818,6 @@ def _action_decision_identity_key(
     return (
         "native-v2", str(match_id), str(engine_match_id),
         player_id, round_number, player_sequence, decision_sequence,
-        engine_instance_id,
     )
 
 
