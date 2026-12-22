@@ -598,6 +598,7 @@ def test_semantic_v7_checkpoint_has_explicit_v8_warm_start_path():
     import copy
     import hashlib
     import json
+
     catalog = {"TFT_TestChampion": 17}
     current = build_semantic_state_checkpoint_contract(catalog)
     historical = copy.deepcopy(current)
