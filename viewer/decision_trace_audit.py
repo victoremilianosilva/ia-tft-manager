@@ -311,9 +311,9 @@ def _temporal_outcome_summary(decision_round: int | None, decision_state: dict, 
         placement = outcome.get("placement", compact.get("placement"))
         round_value = _round(outcome.get("round"))
         distance = round_value - decision_round if round_value is not None and decision_round is not None else None
-        horizon = ("immediate" if distance == 0 else "next_round" if distance == 1
+        horizon = ("match_end" if placement is not None or outcome.get("match_finished") is True
+                   else "immediate" if distance == 0 else "next_round" if distance == 1
                    else "medium_term" if distance is not None and 2 <= distance <= 4
-                   else "match_end" if placement is not None or outcome.get("match_finished") is True
                    else None)
         if horizon is None or horizons[horizon] is not None:
             continue
@@ -1135,7 +1135,7 @@ def build_end_to_end_decision_trace(
         "limitations": [
             "Ação/contexto só é matched quando a auditoria de identidade nativa confirma a chave exata.",
             "Snapshots do Evaluator exigem identidade de engine, jogador, round, sequência global e composição/version exatas.",
-            "Outcome é vínculo temporal posterior no mesmo jogador/round, não causalidade.",
+            "Outcome é vínculo temporal posterior no mesmo jogador e episódio de engine, com horizontes por round/step; não causalidade.",
             "Ausência de evidência é reportada como não observável; não é inferida nem preenchida.",
             "Recomendação do Evaluator é baseline diagnóstico e nunca target/action do PPO.",
         ],
