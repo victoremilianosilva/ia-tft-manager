@@ -823,6 +823,9 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                                     "gold_before_interest", "interest_if_resolved_now",
                                 )
                             },
+                            "reward_trace": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("reward_trace"),
                         },
                     })
     return result
@@ -914,7 +917,7 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{opportunity_summary} | "
                 f"{(str(row['reward_trace'].get('opportunity_cost')) + '/' + str(row['reward_trace'].get('opportunity_cost_status'))) if row.get('reward_trace') and row['reward_trace'].get('opportunity_cost') is not None else '—'} | "
                 f"{row.get('action_source') or '—'} | "
-                f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | 
+                f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
                 f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"
             )
