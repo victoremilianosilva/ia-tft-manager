@@ -82,6 +82,18 @@ void test_blocks_explicitly_repeated_move() {
 // Oscilações
 // ---------------------------------------------------------
 
+void test_board_swap_tracks_displaced_unit_in_oscillation_history() {
+    AntiLoopEngine engine;
+    const auto lillia = make_unit("lillia", 21);
+    const auto rakan = make_unit("rakan", 22);
+    engine.register_move("board_swap", 0, 23, rakan, lillia);
+    engine.register_move("board_move", 0, 22, lillia);
+    engine.register_move("board_swap", 22, 23, lillia, rakan);
+    engine.register_move("board_swap", 23, 22, lillia, rakan);
+    engine.register_move("board_move", 22, 0, lillia);
+    assert(engine.is_oscillating(lillia, 0, 23, std::string{"board_swap"}));
+}
+
 void test_detects_repeated_position_oscillation() {
     AntiLoopEngine engine;
     const auto nasus = make_unit("nasus-1", 1);
@@ -500,6 +512,36 @@ void test_round_boundary_clears_local_blocks_but_retains_state_visits() {
     assert(engine.get_state().blocked_moves == 0);
 }
 
+
+void test_versioned_snapshot_restores_history_metrics_and_index() {
+    AntiLoopEngine engine(AntiLoopConfig{20, 10, 2});
+    const auto unit = make_unit("snapshot-unit", 17);
+    const auto signature = make_signature(unit, 6);
+    engine.register_move("board_move", 6, 7, unit);
+    engine.register_state(signature);
+    engine.record_execution_attempt();
+
+    const auto snapshot = engine.capture_snapshot();
+    assert(engine.validate_snapshot(snapshot));
+
+    engine.register_move("board_move", 7, 8, unit);
+    engine.register_state(make_signature(unit, 8));
+    engine.record_execution_block("cycle");
+
+    assert(engine.restore_snapshot(snapshot));
+    assert(engine.get_state().move_history_size == 1);
+    assert(engine.get_state().known_states == 1);
+    assert(engine.was_state_seen(signature));
+    assert(engine.get_metrics().execution_attempts == 1);
+    assert(engine.get_metrics().execution_blocks == 0);
+
+    auto invalid = snapshot;
+    invalid.version = 999;
+    assert(!engine.restore_snapshot(invalid));
+    assert(engine.get_state().move_history_size == 1);
+    assert(engine.was_state_seen(signature));
+}
+
 } // namespace
 
 int main() {
@@ -507,6 +549,7 @@ int main() {
     test_blocks_reverse_swap_with_different_unit_identity();
     test_blocks_explicitly_repeated_move();
 
+    test_board_swap_tracks_displaced_unit_in_oscillation_history();
     test_detects_repeated_position_oscillation();
     test_detects_bench_board_oscillation();
     test_blocks_bench_board_replacement_oscillation_between_units();
@@ -527,6 +570,7 @@ int main() {
     test_round_boundary_clears_local_blocks_but_retains_state_visits();
     test_reset_clears_move_and_state_history();
     test_reset_preserves_execution_metrics_like_python();
+    test_versioned_snapshot_restores_history_metrics_and_index();
     test_mask_diagnostics_accumulate_and_survive_reset();
 
     return 0;

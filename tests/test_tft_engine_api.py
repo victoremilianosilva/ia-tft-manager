@@ -2,8 +2,42 @@
 import numpy as np
 import pytest
 ACTION_DIMS = (9, 5, 9, 28, 28, 28)
+
+PACKED_MASK_LAYOUT = (
+    ("type_mask", (9,)),
+    ("shop_mask", (5,)),
+    ("bench_source_mask", (9,)),
+    ("board_target_mask", (28,)),
+    ("board_source_mask", (28,)),
+    ("board_move_target_masks", (28, 28)),
+    ("bench_move_source_mask", (9,)),
+    ("bench_to_board_target_masks", (9, 28)),
+    ("item_inventory_mask", (9,)),
+    ("item_component_first_mask", (10,)),
+    ("item_component_pair_masks", (10, 10)),
+    ("item_target_mask", (37,)),
+)
+
+
+def unpack_packed_action_masks(packed):
+    assert isinstance(packed, np.ndarray)
+    assert packed.dtype == np.bool_
+    assert packed.shape == (8, 1280)
+
+    players = []
+    for row in packed:
+        masks = {}
+        offset = 0
+        for name, shape in PACKED_MASK_LAYOUT:
+            width = int(np.prod(shape))
+            masks[name] = row[offset:offset + width].reshape(shape)
+            offset += width
+        assert offset == packed.shape[1]
+        players.append(masks)
+    return players
+
 try:
-    from tft_engine import TFTLobby
+    from tft_engine import LobbyBatchManager, TFTLobby
 except ImportError:
     pytest.skip(
         "tft_engine ainda nao foi compilado.",
@@ -246,7 +280,8 @@ def test_observation_reward_done_and_mask_formats():
         assert observations.dtype == np.float32
 
         # Máscaras retornadas pelo reset.
-        masks = reset_result["action_masks"]
+        packed_masks = reset_result["action_masks"]
+        masks = unpack_packed_action_masks(packed_masks)
         assert len(masks) == 8
 
         expected_shapes = {
@@ -289,7 +324,8 @@ def test_observation_reward_done_and_mask_formats():
         assert step_result["dones"].shape == (8,)
         assert step_result["dones"].dtype == np.bool_
 
-        assert len(step_result["action_masks"]) == 8
+        assert step_result["action_masks"].shape == (8, 1280)
+        assert step_result["action_masks"].dtype == np.bool_
 
     finally:
         engine.close()
@@ -390,7 +426,7 @@ def test_default_action_masks_have_valid_fallbacks():
 
     try:
         result = engine.reset()
-        masks_by_player = result["action_masks"]
+        masks_by_player = unpack_packed_action_masks(result["action_masks"])
 
         assert len(masks_by_player) == 8
 
@@ -718,6 +754,7 @@ def test_opgg_adapter_resolves_units_through_native_catalog():
 
 def test_native_composition_intelligence_emits_per_player_diagnostics(monkeypatch):
     import json
+    monkeypatch.setenv("TFT_VIEWER_DIAGNOSTICS", "1")
     monkeypatch.setenv("TFT_COMPOSITION_INTELLIGENCE_ENABLED", "1")
     monkeypatch.setenv("TFT_COMPOSITION_DIAGNOSTICS_MODE", "audit")
 
@@ -732,7 +769,7 @@ def test_native_composition_intelligence_emits_per_player_diagnostics(monkeypatc
         assert isinstance(lines, list)
         assert lines, "native strategic runtime must emit diagnostic snapshots"
         records = [json.loads(line) for line in lines]
-        assert all(record.get("schema_version") == 2 for record in records)
+        assert all(record.get("schema_version") == 3 for record in records)
         sequences = [record["sequence"] for record in records]
         assert sequences == sorted(sequences)
         assert len(sequences) == len(set(sequences))
@@ -875,7 +912,7 @@ def test_engine_instance_identity_is_distinct_from_seed_and_episode():
         for reset in (first_reset, second_reset):
             structured = reset["native_state_snapshot"]
             assert structured["contract_id"] == "tft.native-state-snapshot"
-            assert structured["contract_version"] == 6
+            assert structured["contract_version"] == 8
             assert structured["source_namespace"] == "tft.engine.observation-snapshot"
             assert structured["engine_instance_id"] == reset["engine_instance_id"]
             assert structured["episode_id"] == reset["episode_id"]
@@ -975,13 +1012,13 @@ def test_elimination_retires_item_ownership_in_native_snapshot():
         engine.close()
 
 
-def test_native_snapshot_v6_exposes_unit_traits_and_board_evaluation():
+def test_native_snapshot_v7_exposes_unit_traits_and_board_evaluation():
     engine = TFTLobby(seed=20261119)
     try:
         reset = engine.reset()
         snapshot = reset["native_state_snapshot"]
         assert snapshot["contract_id"] == "tft.native-state-snapshot"
-        assert snapshot["contract_version"] == 6
+        assert snapshot["contract_version"] == 8
         assert snapshot["board_geometry_id"] == "tft.board-grid.rectangular-4x7"
         assert snapshot["board_geometry_version"] == 1
         assert snapshot["board_rows"] == 4
@@ -1514,3 +1551,31 @@ def test_audit_snapshot_publishes_identity_bound_combat_damage_events(monkeypatc
                 assert event["source_unit_uuid"] == ""
     finally:
         engine.close()
+
+
+
+def test_lobby_batch_manager_exposes_aggregated_strategic_profile_metrics():
+    manager = LobbyBatchManager(
+        lobby_count=2,
+        base_seed=20261209,
+        catalog_path="",
+        item_catalog_path="",
+        worker_count=0,
+    )
+    try:
+        manager.set_strategic_profile_metrics_enabled(True)
+        metrics = manager.get_strategic_profile_capture_metrics()
+        expected = {
+            "calls", "total_nanoseconds", "before_calls", "before_nanoseconds",
+            "after_calls", "after_nanoseconds", "candidate_evaluations",
+            "trait_recalculations", "lobbies",
+        }
+        assert expected.issubset(metrics)
+        assert metrics["calls"] == 0
+        assert metrics["candidate_evaluations"] == 0
+        assert metrics["trait_recalculations"] == 0
+        assert len(metrics["lobbies"]) == 2
+        assert [row["lobby_index"] for row in metrics["lobbies"]] == [0, 1]
+        assert all(row["calls"] == 0 for row in metrics["lobbies"])
+    finally:
+        manager.close()

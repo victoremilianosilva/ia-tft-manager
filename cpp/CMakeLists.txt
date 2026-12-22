@@ -5,6 +5,8 @@ project(tft_combat_engine
     LANGUAGES CXX
 )
 
+find_package(Threads REQUIRED)
+
 # =========================================================
 # Configuração global
 # =========================================================
@@ -12,6 +14,11 @@ project(tft_combat_engine
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Counterfactual replay is an offline experiment capability. It is opt-in and
+# never linked into the normal tft_engine/PPO training module.
+option(TFT_BUILD_COUNTERFACTUAL_TOOLS
+    "Build offline counterfactual experiment infrastructure" OFF)
 
 # Composition-direction hysteresis is tunable without editing engine logic.
 set(TFT_COMP_DIRECTION_MIN_RELATIVE_ADVANTAGE "0.20" CACHE STRING
@@ -157,6 +164,14 @@ function(configure_tft_module target)
     endif()
 endfunction()
 
+# TftEngine.cpp is a large translation unit on MSVC and can exceed
+# the default COFF section limit without /bigobj.
+function(enable_tft_bigobj target)
+    if(MSVC)
+        target_compile_options(${target} PRIVATE /bigobj)
+    endif()
+endfunction()
+
 # =========================================================
 # Módulo: combate
 #
@@ -248,10 +263,11 @@ if(EXISTS "${TFT_LOBBY_SOURCE}")
 
     target_link_libraries(
         tft_engine
-        PRIVATE nlohmann_json::nlohmann_json
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
     )
 
     configure_tft_module(tft_engine)
+    enable_tft_bigobj(tft_engine)
 
     target_compile_definitions(
         tft_engine
@@ -285,11 +301,80 @@ endif()
 
 include(CTest)
 
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_subdirectory(counterfactual)
+endif()
+
 if(BUILD_TESTING)
+    # Manifest contract is tested in the regular CI, but its production
+    # library is only built when the offline tools option is explicitly enabled.
+    add_executable(
+        test_counterfactual_experiment_manifest
+        tests/test_counterfactual_experiment_manifest.cpp
+        src/counterfactual/ExperimentManifest.cpp
+    )
+    configure_tft_module(test_counterfactual_experiment_manifest)
+    enable_tft_test_assertions(test_counterfactual_experiment_manifest)
+    add_test(
+        NAME counterfactual_experiment_manifest
+        COMMAND test_counterfactual_experiment_manifest
+    )
+
+    add_executable(test_native_worker_pool tests/test_native_worker_pool.cpp)
+    configure_tft_module(test_native_worker_pool)
+    enable_tft_test_assertions(test_native_worker_pool)
+    target_link_libraries(test_native_worker_pool PRIVATE Threads::Threads)
+    add_test(NAME native_worker_pool COMMAND test_native_worker_pool)
+
+    # NativeDecisionContext: immutable typed view over one correlated snapshot.
+    add_executable(
+        test_native_decision_context
+        tests/test_native_decision_context.cpp
+    )
+    configure_tft_module(test_native_decision_context)
+    enable_tft_test_assertions(test_native_decision_context)
+    add_test(
+        NAME native_decision_context
+        COMMAND test_native_decision_context
+    )
+
+    add_executable(
+        test_native_spatial_context
+        tests/test_native_spatial_context.cpp
+    )
+    configure_tft_module(test_native_spatial_context)
+    enable_tft_test_assertions(test_native_spatial_context)
+    add_test(
+        NAME native_spatial_context
+        COMMAND test_native_spatial_context
+    )
+
+    add_executable(test_semantic_sha256 tests/test_semantic_sha256.cpp)
+    configure_tft_module(test_semantic_sha256)
+    target_link_libraries(test_semantic_sha256 PRIVATE nlohmann_json::nlohmann_json)
+    add_test(NAME semantic_sha256 COMMAND test_semantic_sha256)
+
+    add_executable(test_semantic_projection_v9 tests/test_semantic_projection_v9.cpp)
+    configure_tft_module(test_semantic_projection_v9)
+    target_link_libraries(test_semantic_projection_v9 PRIVATE nlohmann_json::nlohmann_json)
+    enable_tft_test_assertions(test_semantic_projection_v9)
+    add_test(NAME semantic_projection_v9 COMMAND test_semantic_projection_v9)
 
     # -----------------------------------------------------
     # Composition Intelligence (isolated shadow foundation)
     # -----------------------------------------------------
+
+    add_executable(
+        test_composition_target_level_planner
+        tests/test_composition_target_level_planner.cpp
+    )
+    configure_tft_module(test_composition_target_level_planner)
+    target_link_libraries(test_composition_target_level_planner PRIVATE nlohmann_json::nlohmann_json)
+    enable_tft_test_assertions(test_composition_target_level_planner)
+    add_test(
+        NAME composition_target_level_planner
+        COMMAND test_composition_target_level_planner
+    )
 
     add_executable(
         test_active_composition_manager
@@ -621,6 +706,18 @@ if(BUILD_TESTING)
     enable_tft_test_assertions(test_action_evaluator)
     add_test(NAME test_action_evaluator COMMAND test_action_evaluator)
 
+    # Conservative temporal consequence attribution contract (no reward magnitude).
+    add_executable(
+        test_temporal_attribution
+        tests/test_temporal_attribution.cpp
+    )
+    configure_tft_module(test_temporal_attribution)
+    enable_tft_test_assertions(test_temporal_attribution)
+    add_test(
+        NAME temporal_attribution
+        COMMAND test_temporal_attribution
+    )
+
     add_executable(test_reward_model tests/test_reward_model.cpp)
     target_include_directories(test_reward_model PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
     add_test(NAME test_reward_model COMMAND test_reward_model)
@@ -725,6 +822,18 @@ if(BUILD_TESTING)
         COMMAND test_action_mask_engine
     )
 
+    # Zero-copy immutable view over the compact native decision owner.
+    add_executable(
+        test_native_opportunity_context
+        tests/test_native_opportunity_context.cpp
+        src/lobby/EconomyEngine.cpp
+    )
+    configure_tft_module(test_native_opportunity_context)
+    add_test(
+        NAME native_opportunity_context
+        COMMAND test_native_opportunity_context
+    )
+
     # -----------------------------------------------------
     # Importação dos módulos Python
     # -----------------------------------------------------
@@ -820,6 +929,7 @@ if(BUILD_TESTING)
     )
 
     configure_tft_module(test_tft_engine_pool)
+    enable_tft_bigobj(test_tft_engine_pool)
 
     # CombatEngine.cpp includes "CombatEngine.hpp" without the combat/ prefix.
     target_include_directories(
@@ -936,6 +1046,7 @@ if(BUILD_TESTING)
     )
 
     configure_tft_module(test_tft_combat_anti_loop_soak)
+    enable_tft_bigobj(test_tft_combat_anti_loop_soak)
 
     # CombatEngine.cpp usa #include "CombatEngine.hpp" sem prefixo.
     # O teste de integração precisa também do diretório específico de combate.
@@ -1021,4 +1132,41 @@ if(BUILD_TESTING)
         )
     endif()
 
+
+
+
+endif()
+
+# Offline native dataset producer. This executable is opt-in and never linked
+# into the PPO module or its training hot path.
+if(TFT_BUILD_COUNTERFACTUAL_TOOLS)
+    add_executable(
+        counterfactual_experiment_runner
+        tests/counterfactual_experiment_runner.cpp
+        src/lobby/TftEngine.cpp
+        src/lobby/ChampionCatalog.cpp
+        src/lobby/UnitInstanceFactory.cpp
+        src/lobby/UnitPool.cpp
+        src/lobby/ShopEngine.cpp
+        src/lobby/EconomyEngine.cpp
+        src/combat/CombatEngine.cpp
+        src/decision/AntiLoopEngine.cpp
+        src/decision/MoveValidator.cpp
+        src/decision/ActionMaskEngine.cpp
+    )
+    configure_tft_module(counterfactual_experiment_runner)
+    enable_tft_bigobj(counterfactual_experiment_runner)
+    target_include_directories(
+        counterfactual_experiment_runner
+        PRIVATE "${TFT_COMBAT_INCLUDE_DIR}"
+    )
+    target_link_libraries(
+        counterfactual_experiment_runner
+        PRIVATE nlohmann_json::nlohmann_json Threads::Threads
+    )
+    target_compile_definitions(
+        counterfactual_experiment_runner
+        PRIVATE
+            TFT_DEFAULT_CATALOG_PATH="${CMAKE_CURRENT_SOURCE_DIR}/../data/units_gerado.json"
+    )
 endif()

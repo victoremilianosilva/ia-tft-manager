@@ -430,6 +430,9 @@ struct CombatConfig
     bool record_mana = false;
 
     bool record_abilities = false;
+
+    // Test/profile-only counters for proving event-loop work is indexed.
+    bool collect_effect_profile = false;
 };
 
 

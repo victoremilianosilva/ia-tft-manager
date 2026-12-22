@@ -1,7 +1,8 @@
 #pragma once
 
-// Best-effort, read-only JSONL recorder for the native canonical strategic cycle.
-// It observes value snapshots only; it never calls back into or mutates the planner.
+// Best-effort, read-only in-memory recorder for the native canonical strategic cycle.
+// The Viewer drains these value snapshots into its session SQLite store; this recorder
+// never calls back into or mutates the planner.
 
 #include "strategy/UnifiedStrategicStateMachine.hpp"
 
@@ -9,11 +10,11 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <mutex>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace tft::strategy {
 
@@ -25,16 +26,55 @@ struct StrategicCycleAuditContext {
 
 class StrategicDirectionPivotAuditRecorder {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 2;
+        std::uint32_t version{kVersion};
+        std::map<std::int32_t, std::uint64_t> sequences;
+        std::map<std::int32_t, std::string> last_fingerprints;
+        std::vector<std::string> pending_records;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return Snapshot{Snapshot::kVersion, sequences_, last_fingerprints_, records_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion ||
+            snapshot.sequences.size() != snapshot.last_fingerprints.size()) return false;
+        for (const auto& [player_id, sequence] : snapshot.sequences) {
+            const auto fingerprint = snapshot.last_fingerprints.find(player_id);
+            if (player_id < 0 || sequence == 0 ||
+                fingerprint == snapshot.last_fingerprints.end() ||
+                fingerprint->second.empty()) return false;
+        }
+        for (const auto& record : snapshot.pending_records)
+            if (record.empty()) return false;
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto sequences = snapshot.sequences;
+        auto fingerprints = snapshot.last_fingerprints;
+        auto records = snapshot.pending_records;
+        std::lock_guard<std::mutex> lock(mutex_);
+        sequences_.swap(sequences);
+        last_fingerprints_.swap(fingerprints);
+        records_.swap(records);
+        return true;
+    }
+
     explicit StrategicDirectionPivotAuditRecorder(std::filesystem::path output)
         : output_(std::move(output)) {}
 
-    // Returns false on invalid context or any I/O/serialization failure.
+    // Returns false on invalid context, duplicate evidence or serialization failure.
     // All failures are contained so callers can safely invoke this from the native runtime.
     bool append(const StrategicCycleAuditContext& context,
                 const StrategicCycleInput& input,
                 const StrategicCycleResult& result) noexcept {
         try {
-            // No sidecar means no audit serialization or file work. The
+            // An empty sink token disables optional audit serialization. The
             // state machine is still updated by its caller independently.
             if (output_.empty()) return false;
             if (context.player_id < 0 || context.match_id == 0) return false;
@@ -64,13 +104,8 @@ public:
             const auto previous = last_fingerprints_.find(context.player_id);
             if (previous != last_fingerprints_.end() && previous->second == fingerprint)
                 return false;
-            if (!output_.parent_path().empty())
-                std::filesystem::create_directories(output_.parent_path());
-            std::ofstream stream(output_, std::ios::out | std::ios::app);
-            if (!stream.is_open()) return false;
-            stream << record.dump() << '\n';
-            stream.flush();
-            if (!stream.good()) return false;
+            // Persisted by the Viewer through its session SQLite store.
+            records_.push_back(record.dump());
             sequences_[context.player_id] = next_sequence;
             last_fingerprints_[context.player_id] = fingerprint;
             return true;
@@ -81,11 +116,29 @@ public:
 
     const std::filesystem::path& output_path() const noexcept { return output_; }
 
+    std::vector<std::string> get_records() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return records_;
+    }
+
+    void clear_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        records_.clear();
+    }
+
+    std::vector<std::string> drain_records() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<std::string> result;
+        result.swap(records_);
+        return result;
+    }
+
     void reset_session() noexcept {
         try {
             std::lock_guard<std::mutex> lock(mutex_);
             sequences_.clear();
             last_fingerprints_.clear();
+            records_.clear();
         } catch (...) {
         }
     }
@@ -168,6 +221,7 @@ private:
         nlohmann::json support = nlohmann::json::array();
         nlohmann::json shop = nlohmann::json::array();
         nlohmann::json carry = {
+            {"available", false},
             {"eligible", nullptr},
             {"champion_id", nullptr},
             {"cost", nullptr},
@@ -206,6 +260,46 @@ private:
                         {"copies", 1},
                         {"source_sequence", input.evaluation_sequence}
                     });
+                }
+            }
+            // Carry availability is observable even when no pivot is being
+            // evaluated. Previously this stayed null on ordinary snapshots.
+            if (!input.exploration.units.empty()) {
+                carry["available"] = true;
+                const DirectionDiscoveryUnit* best_carry = nullptr;
+                const auto rank = [](const DirectionDiscoveryUnit& unit) {
+                    return (unit.star >= 2 ? 4 : 0) +
+                        (unit.cost >= 4 ? 2 : 0) +
+                        (unit.copies_owned > 0 ? 1 : 0) +
+                        (unit.in_shop ? 1 : 0);
+                };
+                for (const auto& unit : input.exploration.units) {
+                    if (!unit.carry_potential) continue;
+                    if (!best_carry || rank(unit) > rank(*best_carry))
+                        best_carry = &unit;
+                }
+                if (best_carry) {
+                    const bool eligible = best_carry->star >= 2 ||
+                        best_carry->cost == 4 || best_carry->cost == 5;
+                    carry = {
+                        {"available", true},
+                        {"eligible", eligible},
+                        {"champion_id", best_carry->champion_id},
+                        {"cost", best_carry->cost},
+                        {"star", best_carry->star},
+                        {"reason", best_carry->star >= 2 ? "carry_already_two_star" :
+                            (best_carry->cost >= 4 ? "carry_cost_four_or_five" :
+                                "carry_below_two_star_and_cost_four")}
+                    };
+                } else {
+                    carry = {
+                        {"available", true},
+                        {"eligible", false},
+                        {"champion_id", nullptr},
+                        {"cost", nullptr},
+                        {"star", nullptr},
+                        {"reason", "no_carry_candidate_in_current_direction_evidence"}
+                    };
                 }
             }
         }
@@ -249,6 +343,7 @@ private:
                 if (required.carry) {
                     const bool eligible = star >= 2 || required.cost == 4 || required.cost == 5;
                     carry = {
+                        {"available", true},
                         {"eligible", eligible},
                         {"champion_id", required.champion_id},
                         {"cost", required.cost},
@@ -281,7 +376,8 @@ private:
                         {"satisfied", trait.satisfied}
                     });
                 }
-                carry["eligible"] = evaluated->carry_eligible;
+                if (carry.value("available", false))
+                    carry["eligible"] = evaluated->carry_eligible;
             } else {
                 feasibility["missing_data"].push_back("pivot_evaluation_result_unavailable");
             }
@@ -339,9 +435,10 @@ private:
     }
 
     std::filesystem::path output_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::map<std::int32_t, std::uint64_t> sequences_;
     std::map<std::int32_t, std::string> last_fingerprints_;
+    std::vector<std::string> records_;
 };
 
 } // namespace tft::strategy

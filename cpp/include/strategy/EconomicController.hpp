@@ -31,6 +31,7 @@ public:
             (!std::isfinite(c.hp) || c.hp < 0.0 || c.hp > 100.0), "hp");
         reject_if(c.evidence.gold && c.gold < 0, "gold");
         reject_if(c.evidence.level && (c.level < 1 || c.level > 10), "level");
+        reject_if(c.evidence.stage && (c.stage < 1 || c.stage > 7), "stage");
         reject_if(c.evidence.xp && c.xp < 0, "xp");
         reject_if(c.evidence.xp_to_next && c.xp_to_next < 0, "xp_to_next");
         reject_if(c.evidence.interest_if_resolved_now &&
@@ -89,6 +90,7 @@ public:
         record(c.evidence.hp, "hp");
         record(c.evidence.gold, "gold");
         record(c.evidence.level, "level");
+        record(c.evidence.stage, "stage");
         record(c.evidence.xp_to_next, "xp_to_next");
         record(c.evidence.streaks, "win_loss_streaks");
         record(c.evidence.relative_board_power, "relative_board_power");
@@ -104,6 +106,7 @@ public:
         const bool streak_available = c.evidence.streaks;
         const bool progression_available = c.evidence.progression_plan;
         const bool level_available = c.evidence.level && c.evidence.xp_to_next;
+        const bool stage_available = c.evidence.stage;
         const int available_groups = static_cast<int>(survival_available) +
             static_cast<int>(board_available) + static_cast<int>(economy_available) +
             static_cast<int>(streak_available) + static_cast<int>(progression_available) +
@@ -182,7 +185,7 @@ public:
                     (c.progression_plan == ProgressionPlan::LevelToNine ? 0.56 : 0.0))
                 : 0.0;
             scores[static_cast<int>(EconomicPosture::InvestExperience)] =
-                plan_weight + 0.20 * clamp01((c.stage - 3.0) / 3.0) +
+                plan_weight + (stage_available ? 0.20 * clamp01((c.stage - 3.0) / 3.0) : 0.0) +
                 0.18 * clamp01((8.0 - c.level) / 4.0) +
                 0.14 * economy_pressure -
                 (survival_available ? 0.28 * out.survival_pressure : 0.0);

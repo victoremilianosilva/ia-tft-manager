@@ -9,13 +9,18 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+
+import numpy as np
 from collections.abc import Mapping, Sequence
 
-SEMANTIC_STATE_CONTRACT_ID = "tft.ppo.semantic-native-state.v8"
-SEMANTIC_STATE_CONTRACT_VERSION = 8
+SEMANTIC_STATE_CONTRACT_ID = "tft.ppo.semantic-native-state.v9"
+SEMANTIC_STATE_CONTRACT_VERSION = 9
 SEMANTIC_ENTITY_SLOTS = 28 + 9 + 5
 SEMANTIC_ENTITY_FEATURES = 45
-SEMANTIC_GLOBAL_FEATURES = 70
+SEMANTIC_GLOBAL_FEATURES = 72
+# Fixed offsets for explicit v8 -> v9 checkpoint migration.
+SEMANTIC_V8_GLOBAL_FEATURES = 70
+SEMANTIC_V8_ITEM_OFFSET = SEMANTIC_V8_GLOBAL_FEATURES + SEMANTIC_ENTITY_SLOTS * SEMANTIC_ENTITY_FEATURES
 SEMANTIC_ITEM_COMPONENT_FEATURES = 10
 SEMANTIC_ITEM_SEMANTIC_FEATURES = 17
 SEMANTIC_ITEM_TARGETS = 37
@@ -35,6 +40,50 @@ SEMANTIC_ITEM_STATE_DIM = (
     + SEMANTIC_ANVIL_OPTIONS * SEMANTIC_ANVIL_OPTION_FEATURES
 )
 SEMANTIC_NUMERIC_DIM = SEMANTIC_ITEM_OFFSET + SEMANTIC_ITEM_STATE_DIM
+# Canonical feature groups used by the read-only Viewer delivery audit.
+# These names mirror the v9 projection contract below; they are not policy inputs.
+SEMANTIC_DOMAIN_FEATURES = {
+    "economy_and_progression": (
+        "gold/200", "level/10", "xp/10", "win_streak/10", "loss_streak/10",
+        "gold_before_interest/200", "interest_if_resolved_now/5",
+    ),
+    "board_bench_shop_and_unit_identity": (
+        "board_capacity/9", "bench_capacity/9", "occupied", "champion_id_valid",
+        "star/3", "cost/5",
+    ),
+    "items_inventory_and_target_fit": (
+        "item_state.components", "item_state.inventory", "item_state.recipes",
+        "item_state.inventory_target_fit", "item_state.recipe_target_fit",
+        "item_state.anvil_state", "item_state.anvil_options",
+    ),
+    "active_composition_and_core_units": (
+        "active_composition_valid", "active_composition_member",
+        "active_composition_core_member", "composition_target_level_available",
+        "composition_target_level/10",
+    ),
+    "strategic_direction_and_pivot_references": (
+        "direction_valid", "pivot_candidate_valid", "direction_reference_member",
+        "pivot_reference_member",
+    ),
+    "unit_priorities_and_opportunity_costs": (
+        "planner_outputs_valid", "opportunity_cost_available",
+        "strategic_priority/100", "strategic_intent/6", "opportunity_cost/100",
+    ),
+    "lineup_selection_entry_exit_and_deferred_units": (
+        "lineup_selected", "lineup_target",
+    ),
+    "board_quality_and_positioning_evidence": (
+        "board_quality_score", "board_positional_score", "board_structural_score",
+        "board_exposed_carries/9", "board_frontline_count/9",
+        "board_isolated_frontline_count/9", "board_important_bench_units_unplayed/9",
+        "board_frontline_lane_count/7", "board_exposed_main_carries/9",
+        "board_fragile_frontline_count/9", "board_missing_frontline_count/9",
+        "board_missing_backline_count/9", "board_active_trait_count/28",
+        "board_strategic_fit_score", "board_unit_quality_score",
+        "board_trait_coherence_score",
+    ),
+}
+
 SEMANTIC_ID_EMBED_DIM = 16
 SEMANTIC_TRAIT_SLOTS = 10
 SEMANTIC_TRAIT_VOCAB_SIZE = 65536
@@ -50,6 +99,73 @@ SEMANTIC_POLICY_STATE_KEYS = frozenset({
 })
 
 
+def build_policy_input_dimension_contract(
+    observation_carrier_dim: int,
+    semantic_state_contract: Mapping,
+    semantic_encoder_input_dim: int,
+) -> dict:
+    """Describe the complete native PPO input boundary without conflating carrier and features."""
+    if type(observation_carrier_dim) is not int or observation_carrier_dim != 1:
+        raise ValueError(
+            "Native PPO observation carrier must have exactly one neutral scalar feature; "
+            f"received {observation_carrier_dim!r}."
+        )
+    if not isinstance(semantic_state_contract, Mapping):
+        raise TypeError("semantic_state_contract must be a mapping.")
+    semantic_contract = semantic_state_contract.get("contract")
+    if not isinstance(semantic_contract, Mapping):
+        raise ValueError("semantic_state_contract.contract is missing.")
+    if (
+        semantic_contract.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        or semantic_contract.get("version") != SEMANTIC_STATE_CONTRACT_VERSION
+    ):
+        raise ValueError("Policy input dimensions require the active semantic-state v9 contract.")
+    if type(semantic_encoder_input_dim) is not int or semantic_encoder_input_dim <= 0:
+        raise ValueError("semantic_encoder_input_dim must be a positive integer.")
+
+    return {
+        "contract_id": "tft.ppo.policy-input-dimensions.v1",
+        "version": 1,
+        "observation_carrier": {
+            "shape": ["agent", observation_carrier_dim],
+            "dtype": "float32",
+            "dimension": observation_carrier_dim,
+            "role": "neutral_scalar_carrier",
+            "semantic_features": False,
+        },
+        "semantic_state": {
+            "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+            "contract_version": SEMANTIC_STATE_CONTRACT_VERSION,
+            "numeric": {"shape": ["agent", SEMANTIC_NUMERIC_DIM], "dtype": "float32"},
+            "champion_ids": {"shape": ["agent", SEMANTIC_ENTITY_SLOTS], "dtype": "int64"},
+            "trait_ids": {
+                "shape": ["agent", SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS],
+                "dtype": "int64",
+            },
+            "item_blocks": {
+                "components": ["agent", SEMANTIC_ITEM_COMPONENT_FEATURES],
+                "inventory": ["agent", 9, SEMANTIC_ITEM_SEMANTIC_FEATURES],
+                "recipes": ["agent", 100, SEMANTIC_ITEM_SEMANTIC_FEATURES],
+                "inventory_target_fit": ["agent", 9, SEMANTIC_ITEM_TARGETS],
+                "recipe_target_fit": ["agent", 100, SEMANTIC_ITEM_TARGETS],
+                "anvil_state": ["agent", 3],
+                "anvil_options": ["agent", SEMANTIC_ANVIL_OPTIONS, SEMANTIC_ANVIL_OPTION_FEATURES],
+            },
+        },
+        "policy_encoder": {
+            "semantic_encoder_input_dim": semantic_encoder_input_dim,
+        },
+        "input_components": [
+            "neutral_observation_carrier",
+            "semantic_state.numeric",
+            "semantic_state.champion_ids",
+            "semantic_state.trait_ids",
+            "action_masks",
+        ],
+    }
+
+
+
 def semantic_policy_state_keys(state_dict: Mapping) -> set[str]:
     """Return every semantic-policy parameter present in a checkpoint state dict."""
     if not isinstance(state_dict, Mapping):
@@ -59,23 +175,23 @@ def semantic_policy_state_keys(state_dict: Mapping) -> set[str]:
 
 
 def validate_semantic_policy_state_dict(state_dict: Mapping) -> None:
-    """Require the complete v8 semantic encoder parameter set."""
+    """Require the complete v9 semantic encoder parameter set."""
     present = semantic_policy_state_keys(state_dict)
     if present != SEMANTIC_POLICY_STATE_KEYS:
         missing = sorted(SEMANTIC_POLICY_STATE_KEYS - present)
         unexpected = sorted(present - SEMANTIC_POLICY_STATE_KEYS)
         raise ValueError(
-            "Semantic v8 policy weights are incomplete: "
+            "Semantic v9 policy weights are incomplete: "
             f"missing={missing}, unexpected={unexpected}"
         )
 
 
-def semantic_item_state_tensors(numeric):
-    """Expose named item/anvil tensors from the identity-bound semantic row."""
+def semantic_item_state_tensors(numeric, trait_ids=None):
+    """Expose item/anvil views and native categorical trait IDs from a v9 batch."""
     if not isinstance(numeric, __import__("torch").Tensor):
         raise TypeError("semantic numeric input must be a torch tensor")
     if numeric.ndim != 2 or numeric.shape[-1] != SEMANTIC_NUMERIC_DIM:
-        raise ValueError("semantic numeric input has an incompatible v8 shape")
+        raise ValueError("semantic numeric input has an incompatible v9 shape")
     import torch
     batch = numeric.shape[0]
     offset = SEMANTIC_ITEM_OFFSET
@@ -105,18 +221,27 @@ def semantic_item_state_tensors(numeric):
     entity_numeric = numeric[:, SEMANTIC_ENTITY_OFFSET:SEMANTIC_ITEM_OFFSET].reshape(
         batch, SEMANTIC_ENTITY_SLOTS, SEMANTIC_ENTITY_FEATURES
     )
-    raw_trait_ids = (
-        entity_numeric[:, :, 29:29 + SEMANTIC_TRAIT_SLOTS]
-        * SEMANTIC_TRAIT_VOCAB_SIZE
-    )
-    if (
-        not torch.isfinite(raw_trait_ids).all()
-        or (raw_trait_ids < 0).any()
-        or (raw_trait_ids > SEMANTIC_TRAIT_VOCAB_SIZE).any()
-        or not torch.allclose(raw_trait_ids, raw_trait_ids.round(), atol=1e-4, rtol=0.0)
+    if trait_ids is None:
+        raw_trait_ids = (
+            entity_numeric[:, :, 29:29 + SEMANTIC_TRAIT_SLOTS]
+            * SEMANTIC_TRAIT_VOCAB_SIZE
+        )
+        if (
+            not torch.isfinite(raw_trait_ids).all()
+            or (raw_trait_ids < 0).any()
+            or (raw_trait_ids > SEMANTIC_TRAIT_VOCAB_SIZE).any()
+            or not torch.allclose(raw_trait_ids, raw_trait_ids.round(), atol=1e-4, rtol=0.0)
+        ):
+            raise ValueError("semantic trait hash IDs are outside the canonical integer vocabulary")
+        trait_ids = raw_trait_ids.round().long()
+    elif (
+        not isinstance(trait_ids, torch.Tensor)
+        or trait_ids.dtype != torch.long
+        or trait_ids.shape != (batch, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS)
+        or (trait_ids < 0).any()
+        or (trait_ids > SEMANTIC_TRAIT_VOCAB_SIZE).any()
     ):
-        raise ValueError("semantic trait hash IDs are outside the canonical integer vocabulary")
-    trait_ids = raw_trait_ids.round().long()
+        raise ValueError("native semantic trait ID tensor has an incompatible v9 shape or value")
     return {
         "trait_ids": trait_ids,
         "components": components,
@@ -132,6 +257,7 @@ def semantic_item_state_tensors(numeric):
     }
 
 
+
 def _finite_number(value, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"native semantic field {field} must be numeric")
@@ -141,10 +267,69 @@ def _finite_number(value, field: str) -> float:
     return result
 
 
+SEMANTIC_INTENT_UNKNOWN = 6
+SEMANTIC_INTENT_CLASSES = 7
+SEMANTIC_INTENT_FEATURE_INDEX = 40
+UNIT_INTENT_UNKNOWN = SEMANTIC_INTENT_UNKNOWN
+
+
+def _unit_priority_features(priority_by_id: Mapping, native_id):
+    """Return planner features without converting missing evidence into KEEP."""
+    if native_id is None:
+        return (0, SEMANTIC_INTENT_UNKNOWN, 0.0, 0, False)
+    return priority_by_id.get(
+        native_id, (0, SEMANTIC_INTENT_UNKNOWN, 0.0, 0, False)
+    )
+
+
 def _non_negative_int(value, field: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise ValueError(f"native semantic field {field} must be a non-negative integer")
     return value
+
+
+def _strategic_owner_provenance_identity(strategic: Mapping) -> dict | None:
+    """Build the exact v9 identity extension directly from its native snapshot."""
+    evidence = strategic.get("composition_target_level_evidence")
+    if not isinstance(evidence, Mapping):
+        return None
+    return {
+        "contract_id": strategic.get("contract_id"),
+        "contract_version": strategic.get("contract_version"),
+        "strategic_context_sequence": strategic.get("strategic_context_sequence"),
+        "active_composition_id": strategic.get("active_composition_id"),
+        "active_composition_version": strategic.get("active_composition_version"),
+        "composition_target_level_valid": strategic.get("composition_target_level_valid"),
+        "composition_target_level_evidence_current": strategic.get("composition_target_level_evidence_current"),
+        "composition_target_level_composition_id": strategic.get("composition_target_level_composition_id"),
+        "composition_target_level": strategic.get("composition_target_level"),
+        "composition_target_level_previous": strategic.get("composition_target_level_previous"),
+        "composition_target_level_revision_reason": strategic.get("composition_target_level_revision_reason"),
+        "composition_target_level_plan_version": strategic.get("composition_target_level_plan_version"),
+        "composition_target_level_composition_version": strategic.get("composition_target_level_composition_version"),
+        "composition_target_level_selected_round": strategic.get("composition_target_level_selected_round"),
+        "composition_target_level_reason": strategic.get("composition_target_level_reason"),
+        "composition_target_level_provenance": strategic.get("composition_target_level_provenance"),
+        "composition_target_level_evidence": dict(evidence),
+        "direction_identity": strategic.get("direction_identity"),
+        "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
+        "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
+        "pivot_source_composition_version": strategic.get("pivot_source_composition_version"),
+        "active_composition_valid": strategic.get("active_composition_valid"),
+        "direction_valid": strategic.get("direction_valid"),
+        "pivot_candidate_valid": strategic.get("pivot_candidate_valid"),
+        "opportunity_cost_available": strategic.get("opportunity_cost_available"),
+        "planner_outputs_valid": strategic.get("planner_outputs_valid"),
+        "planner_output_sequence": strategic.get("planner_output_sequence"),
+        "unit_priorities": strategic.get("unit_priorities"),
+        "lineup_selected_unit_ids": strategic.get("lineup_selected_unit_ids"),
+        "lineup_entry_unit_ids": strategic.get("lineup_entry_unit_ids"),
+        "lineup_exit_unit_ids": strategic.get("lineup_exit_unit_ids"),
+        "lineup_deferred_unit_ids": strategic.get("lineup_deferred_unit_ids"),
+        "opportunity_costs": strategic.get("opportunity_costs"),
+        "strategic_refresh_failed": strategic.get("strategic_refresh_failed"),
+        "strategic_refresh_failure_reason": strategic.get("strategic_refresh_failure_reason"),
+    }
 
 
 def catalog_identity(catalog_map: Mapping[str, int]) -> dict:
@@ -173,13 +358,13 @@ def build_semantic_state_checkpoint_contract(catalog_map: Mapping[str, int]) -> 
         "version": SEMANTIC_STATE_CONTRACT_VERSION,
         "source": {
             "contract_id": "tft.native-state-snapshot",
-            "contract_version": 6,
+            "contract_version": 8,
             "producer": "TFTEngine::get_audit_snapshot",
             "source_namespace": "tft.engine.observation-snapshot",
         },
         "strategic_owner_source": {
             "contract_id": "tft.strategic-owner-observation",
-            "contract_version": 3,
+            "contract_version": 4,
             "producer": "TFTEngine::get_audit_snapshot",
             "source_namespace": "tft.engine.strategic-owners",
             "identity": ["episode_id", "player_id", "round", "player_decision_sequence"],
@@ -201,7 +386,8 @@ def build_semantic_state_checkpoint_contract(catalog_map: Mapping[str, int]) -> 
             "board_fragile_frontline_count/9", "board_missing_frontline_count/9",
             "board_missing_backline_count/9", "board_active_trait_count/28",
             "board_strategic_fit_score", "board_unit_quality_score",
-            "board_trait_coherence_score",
+            "board_trait_coherence_score", "composition_target_level_available",
+            "composition_target_level/10",
         ],
         "entity_slots": {
             "order": ["board[0:28]", "bench[0:9]", "shop[0:5]"],
@@ -310,7 +496,7 @@ def validate_semantic_state_checkpoint_integrity(manifest: Mapping) -> None:
 def validate_semantic_state_warm_start_migration(
     manifest: Mapping, catalog_map: Mapping[str, int]
 ) -> None:
-    """Allow only reviewed semantic v2/v6/v7-to-v8 and owner v1/v2-to-v3 warm-starts."""
+    """Allow only reviewed semantic v2/v6/v7/v8-to-v9 and owner v1/v2/v3-to-v4 warm-starts."""
     validate_semantic_state_checkpoint_integrity(manifest)
     expected = build_semantic_state_checkpoint_contract(catalog_map)
     historical_payload = manifest.get("contract")
@@ -327,13 +513,13 @@ def validate_semantic_state_warm_start_migration(
         and historical_payload.get("source", {}).get("contract_version") == 3
         and historical_owner_source.get("contract_version") == 2
     ):
-        # Reviewed v2 -> v8 migration: native snapshot v3 -> v6 adds capacity,
+        # Reviewed v2 -> v9 migration: native snapshot v3 -> v7 adds capacity,
         # temporal facts, board/bench item-target profiles and structured item/anvil blocks. The semantic
         # entity stride expands while historical identity remains bound.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_source = dict(historical_payload.get("source", {}))
-        historical_source["contract_version"] = 6
+        historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
         historical_payload["source"] = historical_source
         historical_payload["global_features"] = expected["contract"]["global_features"]
         historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
@@ -362,18 +548,46 @@ def validate_semantic_state_warm_start_migration(
         )
         historical_payload["strategic_owner_source"] = historical_owner_source
     elif (
+        historical_payload.get("contract_id") == "tft.ppo.semantic-native-state.v8"
+        and historical_payload.get("version") == 8
+        and historical_payload.get("source", {}).get("contract_version") == 7
+        and historical_owner_source.get("contract_version") == 3
+    ):
+        # Reviewed v8 -> v9 migration: append two composition target-level
+        # features before entity slots and advance the native/owner source schemas.
+        historical_payload["contract_id"] = expected["contract"]["contract_id"]
+        historical_payload["version"] = expected["contract"]["version"]
+        historical_source = dict(historical_payload.get("source", {}))
+        historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
+        historical_payload["source"] = historical_source
+        historical_owner_source["contract_version"] = (
+            expected["contract"]["strategic_owner_source"]["contract_version"]
+        )
+        historical_payload["strategic_owner_source"] = historical_owner_source
+        historical_payload["global_features"] = expected["contract"]["global_features"]
+        historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
+        historical_encoder = dict(historical_payload.get("encoder", {}))
+        historical_encoder["numeric_plus_embedding_input_dim"] = (
+            expected["contract"]["encoder"]["numeric_plus_embedding_input_dim"]
+        )
+        historical_payload["encoder"] = historical_encoder
+    elif (
         historical_payload.get("contract_id") == "tft.ppo.semantic-native-state.v7"
         and historical_payload.get("version") == 7
         and historical_payload.get("source", {}).get("contract_version") == 5
         and historical_owner_source.get("contract_version") == 3
     ):
-        # Reviewed v7 -> v8 migration: append native BoardEvaluation outputs
+        # Reviewed v7 -> v9 migration: append native BoardEvaluation outputs
         # after the existing 54 global features; entity/item offsets move by 16.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_source = dict(historical_payload.get("source", {}))
         historical_source["contract_version"] = expected["contract"]["source"]["contract_version"]
         historical_payload["source"] = historical_source
+        historical_owner_source["contract_version"] = (
+            expected["contract"]["strategic_owner_source"]["contract_version"]
+        )
+        historical_payload["strategic_owner_source"] = historical_owner_source
         historical_payload["global_features"] = expected["contract"]["global_features"]
         historical_payload["numeric_dimension"] = expected["contract"]["numeric_dimension"]
         historical_encoder = dict(historical_payload.get("encoder", {}))
@@ -387,8 +601,8 @@ def validate_semantic_state_warm_start_migration(
         and historical_payload.get("source", {}).get("contract_version") == 5
         and historical_owner_source.get("contract_version") == 2
     ):
-        # Reviewed v6 -> v8 migration: preserve the v6 encoder/checkpoint lineage
-        # while adding v7 strategic context, v8 BoardEvaluation facts and owner v3.
+        # Reviewed v6 -> v9 migration: preserve the v6 encoder/checkpoint lineage
+        # while adding v7 strategic context, v8 BoardEvaluation facts and v9 target-level plan features and owner v4.
         historical_payload["contract_id"] = expected["contract"]["contract_id"]
         historical_payload["version"] = expected["contract"]["version"]
         historical_owner_source["contract_version"] = (
@@ -430,7 +644,23 @@ def validate_semantic_state_checkpoint_contract(manifest: Mapping, catalog_map: 
         raise ValueError("semantic_state_contract is incompatible with the native source/catalog projection")
 
 
-def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int]) -> dict:
+
+def _build_semantic_projection_context(catalog_map: Mapping[str, int]) -> dict:
+    """Prepare catalog lookups and a batch-local stable trait hash cache."""
+    catalog = dict(catalog_map)
+    return {
+        "catalog": catalog,
+        "known_catalog_ids": frozenset(catalog.values()),
+        "trait_hash_cache": {},
+    }
+
+
+def project_native_player_state(
+    metadata: Mapping,
+    catalog_map: Mapping[str, int],
+    *,
+    _projection_context: dict | None = None,
+) -> dict:
     if not isinstance(metadata, Mapping):
         raise TypeError("semantic projection metadata must be a mapping")
     state = metadata.get("native_player_state")
@@ -443,7 +673,7 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
         raise ValueError("semantic projection requires Engine identity")
     for field in ("episode_id", "decision_sequence", "player_decision_sequence", "lobby_index"):
         _non_negative_int(metadata.get(field), f"metadata.{field}")
-    if metadata.get("native_state_contract_id") != "tft.native-state-snapshot" or metadata.get("native_state_contract_version") != 6:
+    if metadata.get("native_state_contract_id") != "tft.native-state-snapshot" or metadata.get("native_state_contract_version") != 8:
         raise ValueError("unsupported native state snapshot contract")
     if metadata.get("native_state_producer") != "TFTEngine::get_audit_snapshot":
         raise ValueError("unexpected native state producer")
@@ -458,7 +688,7 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
         strategic.get("contract_id") != "tft.strategic-owner-observation"
         or isinstance(strategic_version, bool)
         or not isinstance(strategic_version, int)
-        or strategic_version != 3
+        or strategic_version != 4
         or strategic.get("producer") != "TFTEngine::get_audit_snapshot"
         or strategic.get("source_namespace") != "tft.engine.strategic-owners"
     ):
@@ -493,6 +723,9 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
         return result
 
     active_valid = strategic.get("active_composition_valid")
+    active_composition_version = _non_negative_int(
+        strategic.get("active_composition_version"), "active_composition_version"
+    )
     direction_valid = strategic.get("direction_valid")
     pivot_valid = strategic.get("pivot_candidate_valid")
     opportunity_available = strategic.get("opportunity_cost_available")
@@ -661,6 +894,128 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
     ):
         raise ValueError("native board evaluation counts exceed their canonical slot limits")
 
+    target_level_valid = strategic.get("composition_target_level_valid")
+    if not isinstance(target_level_valid, bool):
+        raise TypeError("composition_target_level_valid must be boolean")
+    target_level_evidence_current = strategic.get("composition_target_level_evidence_current")
+    if not isinstance(target_level_evidence_current, bool):
+        raise TypeError("composition_target_level_evidence_current must be boolean")
+    target_level_composition_id = strategic.get("composition_target_level_composition_id")
+    if not isinstance(target_level_composition_id, str):
+        raise TypeError("composition_target_level_composition_id must be a string")
+    target_level = _non_negative_int(
+        strategic.get("composition_target_level"), "composition_target_level"
+    )
+    target_level_previous = _non_negative_int(
+        strategic.get("composition_target_level_previous"),
+        "composition_target_level_previous",
+    )
+    target_level_revision_reason = strategic.get("composition_target_level_revision_reason")
+    if not isinstance(target_level_revision_reason, str):
+        raise TypeError("composition_target_level_revision_reason must be a string")
+    if target_level_previous > 0 and not target_level_revision_reason:
+        raise ValueError("previous target level requires a recorded revision reason")
+    if target_level_valid and target_level_previous > 0 and target_level_previous == target_level:
+        raise ValueError("target-level revision must change the selected level")
+    target_level_plan_version = _non_negative_int(
+        strategic.get("composition_target_level_plan_version"),
+        "composition_target_level_plan_version",
+    )
+    target_level_composition_version = _non_negative_int(
+        strategic.get("composition_target_level_composition_version"),
+        "composition_target_level_composition_version",
+    )
+    target_level_selected_round = _non_negative_int(
+        strategic.get("composition_target_level_selected_round"),
+        "composition_target_level_selected_round",
+    )
+    target_level_reason = strategic.get("composition_target_level_reason")
+    if not isinstance(target_level_reason, str):
+        raise TypeError("composition_target_level_reason must be a string")
+    target_level_provenance = strategic.get("composition_target_level_provenance")
+    if not isinstance(target_level_provenance, str):
+        raise TypeError("composition_target_level_provenance must be a string")
+    target_level_evidence = strategic.get("composition_target_level_evidence")
+    if not isinstance(target_level_evidence, Mapping):
+        raise TypeError("composition_target_level_evidence must be a mapping")
+    target_evidence_mask = _non_negative_int(
+        target_level_evidence.get("available_mask"),
+        "composition_target_level_evidence.available_mask",
+    )
+    if target_evidence_mask & ~2047:
+        raise ValueError("composition target-level evidence contains unknown availability bits")
+    evidence_round = _non_negative_int(
+        target_level_evidence.get("round"), "composition_target_level_evidence.round"
+    )
+    evidence_stage = _non_negative_int(
+        target_level_evidence.get("stage"), "composition_target_level_evidence.stage"
+    )
+    evidence_level = _non_negative_int(
+        target_level_evidence.get("current_level"), "composition_target_level_evidence.current_level"
+    )
+    evidence_gold = _non_negative_int(
+        target_level_evidence.get("gold"), "composition_target_level_evidence.gold"
+    )
+    evidence_hp = target_level_evidence.get("hp")
+    evidence_board_strength = target_level_evidence.get("board_strength")
+    evidence_carry_cost = _non_negative_int(
+        target_level_evidence.get("main_carry_cost"),
+        "composition_target_level_evidence.main_carry_cost",
+    )
+    evidence_carry_available = target_level_evidence.get("main_carry_available")
+    evidence_available_units = _non_negative_int(
+        target_level_evidence.get("available_target_units"),
+        "composition_target_level_evidence.available_target_units",
+    )
+    evidence_unit_count = _non_negative_int(
+        target_level_evidence.get("target_unit_count"),
+        "composition_target_level_evidence.target_unit_count",
+    )
+    evidence_total_cost = _non_negative_int(
+        target_level_evidence.get("target_unit_cost_total"),
+        "composition_target_level_evidence.target_unit_cost_total",
+    )
+    if not isinstance(evidence_carry_available, bool):
+        raise TypeError("composition target-level carry availability must be boolean")
+    if (
+        isinstance(evidence_hp, bool) or not isinstance(evidence_hp, (int, float))
+        or not math.isfinite(float(evidence_hp))
+        or isinstance(evidence_board_strength, bool)
+        or not isinstance(evidence_board_strength, (int, float))
+        or not math.isfinite(float(evidence_board_strength))
+    ):
+        raise ValueError("composition target-level numeric evidence must be finite")
+    if target_level_evidence_current and not target_level_valid:
+        raise ValueError("target-level evidence cannot be current without a selected plan")
+    if target_level_valid:
+        if (
+            not active_valid or not 1 <= target_level <= 10
+            or target_level_plan_version <= 0
+            or target_level_composition_version != active_composition_version
+            or target_level_composition_id != strategic.get("active_composition_id")
+            or target_level_selected_round <= 0
+            or target_level_selected_round > round_number
+            or not target_level_reason
+            or target_level_provenance != "native.composition-target-level.v1"
+        ):
+            raise ValueError("composition target-level plan is invalid or detached from active composition")
+        if target_level_evidence_current and (
+            target_evidence_mask != 2047
+            or evidence_round != round_number or evidence_stage != stage
+            or evidence_level != _non_negative_int(state.get("level"), "level")
+            or evidence_gold != _non_negative_int(state.get("gold"), "gold")
+            or abs(float(evidence_hp) - hp) > 1e-6
+            or not 0.0 <= float(evidence_hp) <= 100.0
+            or not 1 <= evidence_carry_cost <= 5
+            or not evidence_carry_available
+            or evidence_unit_count <= 0
+            or evidence_available_units > evidence_unit_count
+            or evidence_total_cost <= 0
+        ):
+            raise ValueError("composition target-level evidence is incomplete or detached from active game state")
+    elif target_level != 0:
+        raise ValueError("unavailable composition target level must not fabricate a numeric target")
+
     global_values = [
         hp / 100.0,
         damage_taken / 100.0,
@@ -705,6 +1060,8 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
         board_strategic_fit_score,
         board_unit_quality_score,
         board_trait_coherence_score,
+        float(target_level_valid and target_level_evidence_current),
+        target_level / 10.0 if target_level_valid and target_level_evidence_current else 0.0,
     ]
 
     planner_valid = strategic.get("planner_outputs_valid")
@@ -757,7 +1114,13 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
     deferred_set = validate_ids("lineup_deferred_unit_ids", deferred_ids)
     target_set = selected_set | entry_set | deferred_set
 
-    catalog = dict(catalog_map)
+    projection_context = (
+        _build_semantic_projection_context(catalog_map)
+        if _projection_context is None else _projection_context
+    )
+    catalog = projection_context["catalog"]
+    known_catalog_ids = projection_context["known_catalog_ids"]
+    trait_hash_cache = projection_context["trait_hash_cache"]
     observed_owned_ids = set()
     for group_name in ("board", "bench"):
         for entity in state[group_name]:
@@ -770,11 +1133,28 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
                         raise ValueError(
                             f"native UnitCopyProgress is missing owned champion {champion_name}"
                         )
-    known_catalog_ids = set(catalog.values())
     if not (set(copy_progress) & known_catalog_ids).issubset(observed_owned_ids):
         raise ValueError("native UnitCopyProgress contains known champions absent from board/bench")
+    # Older dict-backed evaluation fixtures predate the slot revision field.
+    # The native producer always publishes the five revisions; absent metadata
+    # therefore means a compatibility fixture with no revision history.
+    shop_offer_revisions = state.get("shop_offer_revisions", [0] * 5)
+    if (
+        not isinstance(shop_offer_revisions, Sequence)
+        or isinstance(shop_offer_revisions, (str, bytes))
+        or len(shop_offer_revisions) != 5
+    ):
+        raise ValueError("native shop_offer_revisions must contain five slot-aligned values")
+    shop_offer_revisions = [
+        _non_negative_int(value, f"shop_offer_revisions[{slot}]")
+        for slot, value in enumerate(shop_offer_revisions)
+    ]
+
     numeric = list(global_values)
     champion_ids = []
+    entity_occupied = []
+    entity_unit_uuids = []
+    observed_unit_uuids = set()
     for group_name, expected_count in (("board", 28), ("bench", 9), ("shop", 5)):
         entities = state.get(group_name)
         if not isinstance(entities, Sequence) or isinstance(entities, (str, bytes)) or len(entities) != expected_count:
@@ -785,6 +1165,19 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
             occupied = entity.get("occupied")
             if not isinstance(occupied, bool):
                 raise TypeError(f"native {group_name}[{slot}].occupied must be boolean")
+            unit_uuid = entity.get("uuid", "")
+            if not isinstance(unit_uuid, str):
+                raise TypeError(f"native {group_name}[{slot}].uuid must be a string")
+            if occupied:
+                if not unit_uuid:
+                    raise ValueError(f"occupied {group_name}[{slot}] has no physical unit UUID")
+                if unit_uuid in observed_unit_uuids:
+                    raise ValueError("native player snapshot contains duplicate physical unit UUIDs")
+                observed_unit_uuids.add(unit_uuid)
+            elif unit_uuid:
+                raise ValueError(f"empty {group_name}[{slot}] cannot retain a physical unit UUID")
+            entity_occupied.append(occupied)
+            entity_unit_uuids.append(unit_uuid)
             if not occupied:
                 numeric.extend([0.0] * SEMANTIC_ENTITY_FEATURES)
                 champion_ids.append(0)
@@ -806,9 +1199,36 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
                 or len(traits) != len(set(traits))
             ):
                 raise TypeError(f"occupied {group_name}[{slot}] requires valid items and unique trait_names")
-            internal_id = catalog.get(champion_name)
-            champion_valid = internal_id is not None
-            native_id = None if internal_id is None else int(internal_id)
+            catalog_internal_id = catalog.get(champion_name)
+            if "champion_internal_id" in entity:
+                projected_internal_id = entity.get("champion_internal_id")
+                if (
+                    isinstance(projected_internal_id, bool)
+                    or not isinstance(projected_internal_id, int)
+                    or projected_internal_id < 0
+                ):
+                    raise ValueError(
+                        f"occupied {group_name}[{slot}] has invalid native champion_internal_id"
+                    )
+                if (
+                    catalog_internal_id is not None
+                    and int(catalog_internal_id) != projected_internal_id
+                ):
+                    raise ValueError(
+                        f"native {group_name}[{slot}] champion identity diverges from the loaded catalog"
+                    )
+                # An internal ID without a matching API identity in the loaded
+                # catalog is not a usable policy identity. Keep it explicitly
+                # invalid instead of manufacturing a champion embedding.
+                native_id = (
+                    projected_internal_id if catalog_internal_id is not None else None
+                )
+            else:
+                # Dict-backed fixtures remain the compatibility/parity oracle.
+                native_id = (
+                    None if catalog_internal_id is None else int(catalog_internal_id)
+                )
+            champion_valid = native_id is not None
             native_progress = copy_progress.get(native_id, {})
             copy_equivalent = native_progress.get("owned_copy_equivalent", 0)
             upgrade_progress = native_progress.get("copies_toward_next_star", 0) / 2.0
@@ -857,14 +1277,19 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
             numeric.extend(target_features)
             if len(traits) > SEMANTIC_TRAIT_SLOTS:
                 raise ValueError(f"{group_name}[{slot}] exceeds the native trait slot limit")
-            trait_ids = [
-                int.from_bytes(hashlib.sha256(trait.encode("utf-8")).digest()[:4], "big")
-                % SEMANTIC_TRAIT_VOCAB_SIZE + 1
-                for trait in traits
-            ]
+            trait_ids = []
+            for trait in traits:
+                trait_id = trait_hash_cache.get(trait)
+                if trait_id is None:
+                    trait_id = (
+                        int.from_bytes(hashlib.sha256(trait.encode("utf-8")).digest()[:4], "big")
+                        % SEMANTIC_TRAIT_VOCAB_SIZE + 1
+                    )
+                    trait_hash_cache[trait] = trait_id
+                trait_ids.append(trait_id)
             numeric.extend(float(trait_id / SEMANTIC_TRAIT_VOCAB_SIZE) for trait_id in trait_ids)
             numeric.extend([0.0] * (SEMANTIC_TRAIT_SLOTS - len(trait_ids)))
-            priority = priority_by_id.get(native_id, (0, 0, 0.0, 0, False)) if native_id is not None else (0, 0, 0.0, 0, False)
+            priority = _unit_priority_features(priority_by_id, native_id)
             opportunity = opportunity_by_id.get(native_id) if native_id is not None else None
             numeric.extend([
                 min(priority[0], 100) / 100.0,
@@ -874,13 +1299,44 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
                 min(opportunity[0], 100.0) / 100.0 if opportunity is not None else 0.0,
                 float(opportunity is not None),
             ])
-            champion_ids.append(0 if internal_id is None else int(internal_id) + 1)
+            champion_ids.append(0 if native_id is None else int(native_id) + 1)
 
     def read_feature_block(field, shape):
         value = state.get(field)
+        if isinstance(value, np.ndarray):
+            if (
+                value.dtype != np.dtype(np.float32)
+                or value.shape != shape
+                or not value.flags.c_contiguous
+                or value.flags.writeable
+            ):
+                raise ValueError(
+                    f"native semantic item field {field} has invalid native view contract"
+                )
+            # Two scalar reductions validate the complete contiguous block
+            # without allocating the temporary boolean arrays produced by
+            # isfinite()/any() for every native item matrix.
+            minimum = float(value.min())
+            maximum = float(value.max())
+            if not math.isfinite(minimum) or not math.isfinite(maximum):
+                raise ValueError(
+                    f"native semantic item field {field} contains non-finite values"
+                )
+            if minimum < 0.0 or maximum > 1.0:
+                raise ValueError(
+                    f"native semantic item field {field} is outside [0, 1]"
+                )
+            # Convert only at the canonical v8 projection boundary. Python
+            # float values preserve the float32 payload represented by the
+            # previous list-backed pybind serialization, including hash order.
+            return value.reshape(-1).tolist()
+
+        # Dict-backed fixtures and external sequence producers retain the
+        # recursive compatibility path; only native ndarray views are zero-copy.
         if not isinstance(value, Sequence) or isinstance(value, (str, bytes)):
             raise TypeError(f"native semantic item field {field} must be a sequence")
         flat = []
+
         def visit(node, depth=0):
             if depth == len(shape):
                 flat.append(_finite_number(node, field))
@@ -892,8 +1348,9 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
                 raise ValueError(f"native semantic item field {field} has invalid shape")
             for child in node:
                 visit(child, depth + 1)
+
         visit(value)
-        if any(value < 0.0 or value > 1.0 for value in flat):
+        if any(number < 0.0 or number > 1.0 for number in flat):
             raise ValueError(f"native semantic item field {field} is outside [0, 1]")
         return flat
 
@@ -980,6 +1437,10 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
         "round": round_number,
         "lobby_index": metadata["lobby_index"],
     }
+    strategic_provenance = _strategic_owner_provenance_identity(strategic)
+    if strategic_provenance is None:
+        raise ValueError("native strategic owner provenance is incomplete")
+    identity["strategic_owner_provenance"] = strategic_provenance
     digest = hashlib.sha256(
         json.dumps(
             {
@@ -997,31 +1458,7 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
                     "pending_anvil_kind": pending_kind,
                     "pending_anvil_options": pending_options,
                 },
-                "strategic_owner_provenance": {
-                    "contract_id": strategic.get("contract_id"),
-                    "contract_version": strategic.get("contract_version"),
-                    "strategic_context_sequence": strategic_context_sequence,
-                    "active_composition_id": strategic.get("active_composition_id"),
-                    "active_composition_version": strategic.get("active_composition_version"),
-                    "direction_identity": strategic.get("direction_identity"),
-                    "pivot_candidate_identity": strategic.get("pivot_candidate_identity"),
-                    "pivot_target_composition_identity": strategic.get("pivot_target_composition_identity"),
-                    "pivot_source_composition_version": strategic.get("pivot_source_composition_version"),
-                    "active_composition_valid": active_valid,
-                    "direction_valid": direction_valid,
-                    "pivot_candidate_valid": pivot_valid,
-                    "opportunity_cost_available": opportunity_available,
-                    "planner_outputs_valid": planner_valid,
-                    "planner_output_sequence": planner_sequence,
-                    "unit_priorities": priority_rows,
-                    "lineup_selected_unit_ids": selected_ids,
-                    "lineup_entry_unit_ids": entry_ids,
-                    "lineup_exit_unit_ids": exit_ids,
-                    "lineup_deferred_unit_ids": deferred_ids,
-                    "opportunity_costs": opportunity_rows,
-                    "strategic_refresh_failed": strategic_failed,
-                    "strategic_refresh_failure_reason": failure_reason,
-                },
+                "strategic_owner_provenance": strategic_provenance,
             },
             sort_keys=True, separators=(",", ":"), ensure_ascii=False,
         ).encode("utf-8")
@@ -1029,6 +1466,15 @@ def project_native_player_state(metadata: Mapping, catalog_map: Mapping[str, int
     return {
         "numeric": numeric,
         "champion_ids": champion_ids,
+        # Physical slot identity is deliberately outside the v9 PPO hash/tensor.
+        # It is audit/context metadata for the typed entity contract, not a policy feature.
+        "entity_identity": {
+            # Slot index is canonical: board 0-27, bench 28-36, shop 37-41.
+            # Columnar tuples avoid 42 per-slot dictionaries per player.
+            "occupied": tuple(entity_occupied),
+            "unit_uuids": tuple(entity_unit_uuids),
+            "shop_offer_revisions": tuple(shop_offer_revisions),
+        },
         "identity": identity,
         "item_state_identity": {
             "item_components": item_components,
@@ -1052,14 +1498,20 @@ def build_semantic_batch(
     contract: Mapping | None = None,
 ):
     """Project each native row once, reusing the caller's immutable catalog contract."""
-    projected = [project_native_player_state(row, catalog_map) for row in metadata_rows]
     contract = contract if contract is not None else build_semantic_state_checkpoint_contract(catalog_map)
     if (
         not isinstance(contract, Mapping)
         or contract.get("contract", {}).get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         or contract.get("contract", {}).get("version") != SEMANTIC_STATE_CONTRACT_VERSION
     ):
-        raise ValueError("semantic batch requires the active v8 checkpoint contract")
+        raise ValueError("semantic batch requires the active v9 checkpoint contract")
+    # Catalog normalization and stable trait hashing are shared only within this
+    # batch. No mutable cache escapes into the returned PPO projection.
+    projection_context = _build_semantic_projection_context(catalog_map)
+    projected = [
+        project_native_player_state(row, catalog_map, _projection_context=projection_context)
+        for row in metadata_rows
+    ]
     item_catalog_hashes = {
         row["item_state_identity"]["item_catalog_sha256"] for row in projected
     }
@@ -1071,6 +1523,9 @@ def build_semantic_batch(
         "champion_ids": [row["champion_ids"] for row in projected],
         "hashes": [row["sha256"] for row in projected],
         "identities": [row["identity"] for row in projected],
+        # Keep the 42-row physical entity projection available to downstream
+        # typed-context consumers instead of building and discarding it.
+        "entity_identity": [row["entity_identity"] for row in projected],
         "contract_id": contract["contract"]["contract_id"],
         "contract_hash": contract["sha256"],
     }
@@ -1081,7 +1536,7 @@ def semantic_batch_matches_snapshot_rows(
     metadata_rows: Sequence[Mapping],
     expected_contract: Mapping,
 ) -> bool:
-    """Return whether a cached v8 projection belongs to these exact snapshot revisions.
+    """Return whether a cached v9 projection belongs to these exact snapshot revisions.
 
     The native decision/player sequence numbers are the immutable snapshot revision.
     A producer that changes facts without advancing those sequences violates the native
@@ -1107,10 +1562,19 @@ def semantic_batch_matches_snapshot_rows(
     for metadata, identity in zip(metadata_rows, identities):
         if not isinstance(metadata, Mapping) or not isinstance(identity, Mapping):
             return False
+        state = metadata.get("native_player_state")
+        strategic = state.get("strategic_state") if isinstance(state, Mapping) else None
+        expected_provenance = (
+            _strategic_owner_provenance_identity(strategic)
+            if isinstance(strategic, Mapping) else None
+        )
+        expected_identity = {field: metadata.get(field) for field in identity_fields}
+        expected_identity["strategic_owner_provenance"] = expected_provenance
         if (
             metadata.get("native_state_contract_id") != "tft.native-state-snapshot"
-            or metadata.get("native_state_contract_version") != 6
-            or any(metadata.get(field) != identity.get(field) for field in identity_fields)
+            or metadata.get("native_state_contract_version") != 8
+            or expected_provenance is None
+            or dict(identity) != expected_identity
         ):
             return False
     return True
@@ -1145,13 +1609,18 @@ def validate_semantic_batch_alignment(
         or expected_contract.get("contract", {}).get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
         or expected_contract.get("contract", {}).get("version") != SEMANTIC_STATE_CONTRACT_VERSION
     ):
-        raise ValueError("semantic checkpoint contract is not the active v8 contract")
+        raise ValueError("semantic checkpoint contract is not the active v9 contract")
     if batch.get("contract_id") != expected_id or batch.get("contract_hash") != expected_hash:
         raise ValueError("semantic batch contract identity/hash diverges from the active checkpoint contract")
     row_count = len(metadata_rows)
-    if not all(isinstance(value, Sequence) and len(value) == row_count for value in (
-        identities, hashes, numeric, champion_ids
-    )):
+    try:
+        row_aligned = all(
+            not isinstance(value, (str, bytes)) and len(value) == row_count
+            for value in (identities, hashes, numeric, champion_ids)
+        )
+    except (TypeError, AttributeError):
+        row_aligned = False
+    if not row_aligned:
         raise ValueError("semantic batch rows do not match native metadata row count")
     identity_fields = (
         "engine_instance_id", "episode_id", "decision_sequence",
@@ -1161,8 +1630,15 @@ def validate_semantic_batch_alignment(
     for index, (metadata, identity, digest) in enumerate(zip(metadata_rows, identities, hashes)):
         if not isinstance(metadata, Mapping) or not isinstance(identity, Mapping):
             raise TypeError(f"semantic row {index} identity/metadata must be mappings")
+        state = metadata.get("native_player_state")
+        strategic = state.get("strategic_state") if isinstance(state, Mapping) else None
+        expected_provenance = (
+            _strategic_owner_provenance_identity(strategic)
+            if isinstance(strategic, Mapping) else None
+        )
         expected_identity = {field: metadata.get(field) for field in identity_fields}
-        if dict(identity) != expected_identity:
+        expected_identity["strategic_owner_provenance"] = expected_provenance
+        if expected_provenance is None or dict(identity) != expected_identity:
             raise ValueError(f"semantic row {index} identity does not match its native snapshot")
         if not isinstance(digest, str) or len(digest) != 64 or any(
             char not in "0123456789abcdef" for char in digest

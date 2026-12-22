@@ -1,0 +1,103 @@
+name: Strategic profile A/B benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install benchmark dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pytest pybind11 psutil tensorboard "rich>=13.7,<15"
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Prepare historical worktrees and apply identical instrumentation
+        env:
+          BEFORE_SHA: 8a50e1b397ddf92116a29d05aac1c89d524045fd
+          AFTER_SHA: 036fac8a8222c430e86f2a0ad90cd2a6346b831a
+        run: |
+          set -euo pipefail
+          before_dir="${RUNNER_TEMP}/tft-phase-b-691"
+          after_dir="${RUNNER_TEMP}/tft-phase-c-692"
+          mkdir -p artifacts/strategic-profile-ab/phase-b artifacts/strategic-profile-ab/phase-c
+          git worktree add --detach "${before_dir}" "${BEFORE_SHA}"
+          git worktree add --detach "${after_dir}" "${AFTER_SHA}"
+
+          # The binding file is identical in both historical revisions. Copy the
+          # same current metric-aggregation API and profiler into both worktrees.
+          for worktree in "${before_dir}" "${after_dir}"; do
+            cp cpp/bindings/tft_engine_bindings.cpp "${worktree}/cpp/bindings/tft_engine_bindings.cpp"
+            cp scripts/profile_training_pipeline.py "${worktree}/scripts/profile_training_pipeline.py"
+            cmake -S "${worktree}/cpp" -B "${worktree}/cpp/build" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+            cmake --build "${worktree}/cpp/build" --target tft_engine combat_engine decision_engine --parallel 2
+          done
+
+      - name: Run phase B (#691) and phase C (#692) with identical workload
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          OPENBLAS_NUM_THREADS: "1"
+          BEFORE_SHA: 8a50e1b397ddf92116a29d05aac1c89d524045fd
+          AFTER_SHA: 036fac8a8222c430e86f2a0ad90cd2a6346b831a
+        run: |
+          set -euo pipefail
+          before_dir="${RUNNER_TEMP}/tft-phase-b-691"
+          after_dir="${RUNNER_TEMP}/tft-phase-c-692"
+          profile_args=(
+            --seed 20261209
+            --repeats 3
+            --updates 2
+            --lobbies 1 2 4
+            --rollout-steps 16
+            --batch-size 256
+            --ppo-epochs 4
+          )
+
+          (
+            cd "${before_dir}"
+            PYTHONPATH="${before_dir}/cpp/build/bin:${before_dir}/cpp/build:${before_dir}" \
+              TFT_PROFILE_REVISION="${BEFORE_SHA}+same-instrumentation" \
+              python scripts/profile_training_pipeline.py \
+              --output-dir "${GITHUB_WORKSPACE}/artifacts/strategic-profile-ab/phase-b/run" \
+              --report "${GITHUB_WORKSPACE}/artifacts/strategic-profile-ab/phase-b/profile.json" \
+              "${profile_args[@]}"
+          )
+
+          (
+            cd "${after_dir}"
+            PYTHONPATH="${after_dir}/cpp/build/bin:${after_dir}/cpp/build:${after_dir}" \
+              TFT_PROFILE_REVISION="${AFTER_SHA}+same-instrumentation" \
+              python scripts/profile_training_pipeline.py \
+              --output-dir "${GITHUB_WORKSPACE}/artifacts/strategic-profile-ab/phase-c/run" \
+              --report "${GITHUB_WORKSPACE}/artifacts/strategic-profile-ab/phase-c/profile.json" \
+              "${profile_args[@]}"
+          )
+
+      - name: Compare native counters and PPO timings
+        run: |
+          python scripts/compare_strategic_profile_benchmarks.py \
+            --before artifacts/strategic-profile-ab/phase-b/profile.json \
+            --after artifacts/strategic-profile-ab/phase-c/profile.json \
+            --output artifacts/strategic-profile-ab/comparison
+
+      - name: Upload benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: strategic-profile-ab-691-vs-692
+          path: artifacts/strategic-profile-ab/
+          if-no-files-found: warn

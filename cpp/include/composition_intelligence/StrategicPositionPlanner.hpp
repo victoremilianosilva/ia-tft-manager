@@ -66,6 +66,8 @@ struct StrategicPositionProposal {
     std::string status{"no_positioning_proposal"};
     std::uint64_t lineup_sequence{0};
     std::string source_unit_uuid;
+    std::int32_t current_adjacent_frontline_support_count{0};
+    std::int32_t target_adjacent_frontline_support_count{0};
 
     nlohmann::json to_json() const {
         return {
@@ -81,6 +83,14 @@ struct StrategicPositionProposal {
             {"target", {{"zone", "board"}, {"slot", target_board_slot}}},
             {"score", {{"current", current_position_score},
                 {"target", target_position_score}, {"improvement", improvement}}},
+            {"positioning_evidence", {
+                {"current_adjacent_frontline_support_count", current_adjacent_frontline_support_count},
+                {"target_adjacent_frontline_support_count", target_adjacent_frontline_support_count},
+                {"classification", "structural_positioning_only"},
+                {"enemy_threat_map", "unavailable"},
+                {"attack_range", "unavailable"},
+                {"phase_context", "unavailable"}
+            }},
             {"reason", reason}, {"status", status}
         };
     }
@@ -157,8 +167,11 @@ public:
                 ? snapshot.bench_unit_uuids[static_cast<std::size_t>(source_slot)]
                 : snapshot.board_unit_uuids[static_cast<std::size_t>(source_slot)];
             if (source_uuid.empty()) continue;
+            const auto current_adjacent_support = zone == StrategicPositionZone::Board
+                ? adjacent_frontline_support_count(source_slot, snapshot.board_ids, champion_id, roles)
+                : 0;
             const auto current_score = zone == StrategicPositionZone::Board
-                ? score_position(role.role, source_slot, snapshot.board_ids, champion_id)
+                ? score_position(role.role, source_slot, snapshot.board_ids, champion_id, roles)
                 : 0.0;
 
             for (std::size_t target = 0; target < snapshot.board_ids.size(); ++target) {
@@ -177,8 +190,10 @@ public:
                 }
                 if (!legal) continue;
 
+                const auto target_adjacent_support = adjacent_frontline_support_count(
+                    static_cast<std::int32_t>(target), snapshot.board_ids, champion_id, roles);
                 const auto target_score = score_position(role.role,
-                    static_cast<std::int32_t>(target), snapshot.board_ids, champion_id);
+                    static_cast<std::int32_t>(target), snapshot.board_ids, champion_id, roles);
                 const auto improvement = zone == StrategicPositionZone::Board
                     ? target_score - current_score : target_score;
                 if (zone == StrategicPositionZone::Board && improvement < minimum_improvement_)
@@ -199,6 +214,8 @@ public:
                     out.current_position_score = current_score;
                     out.target_position_score = target_score;
                     out.improvement = improvement;
+                    out.current_adjacent_frontline_support_count = current_adjacent_support;
+                    out.target_adjacent_frontline_support_count = target_adjacent_support;
                     out.reason = reason_for(role.role, zone, improvement);
                     out.status = "positioning_proposal_available";
                 }
@@ -215,9 +232,36 @@ public:
 private:
     static constexpr double minimum_improvement_ = 1.0;
 
-    static double score_position(StrategicPositionRole role, std::int32_t slot,
-                                 const std::array<std::int32_t, decision::BOARD_SIZE>& board,
-                                 std::int32_t moving_id) {
+    static std::int32_t adjacent_frontline_support_count(
+        std::int32_t slot,
+        const std::array<std::int32_t, decision::BOARD_SIZE>& board,
+        std::int32_t moving_id,
+        const std::unordered_map<std::int32_t, StrategicPositionUnit>& roles) {
+        if (slot < 0 || slot >= static_cast<std::int32_t>(decision::BOARD_SIZE)) return 0;
+        const auto row = slot / 7;
+        const auto column = slot % 7;
+        std::int32_t count = 0;
+        for (std::size_t i = 0; i < board.size(); ++i) {
+            const auto champion_id = board[i];
+            if (champion_id < 0 || champion_id == moving_id) continue;
+            const auto found = roles.find(champion_id);
+            if (found == roles.end() || found->second.role != StrategicPositionRole::Frontline)
+                continue;
+            const auto other_row = static_cast<int>(i / 7);
+            const auto other_column = static_cast<int>(i % 7);
+            if (other_row < row && row - other_row <= 1 &&
+                std::abs(other_column - column) <= 1) {
+                ++count;
+            }
+        }
+        return count;
+    }
+
+    static double score_position(
+        StrategicPositionRole role, std::int32_t slot,
+        const std::array<std::int32_t, decision::BOARD_SIZE>& board,
+        std::int32_t moving_id,
+        const std::unordered_map<std::int32_t, StrategicPositionUnit>& roles) {
         if (slot < 0 || slot >= static_cast<std::int32_t>(decision::BOARD_SIZE)) return -1000.0;
         const auto row = slot / 7;
         const auto column = slot % 7;
@@ -245,11 +289,16 @@ private:
             role == StrategicPositionRole::SecondaryCarry) {
             std::size_t frontline = 0;
             for (std::size_t i = 0; i < board.size(); ++i) {
-                if (board[i] < 0 || board[i] == moving_id) continue;
-                const auto occupied_row = static_cast<int>(i / 7);
-                if (occupied_row <= 1) ++frontline;
+                const auto champion_id = board[i];
+                if (champion_id < 0 || champion_id == moving_id) continue;
+                const auto found = roles.find(champion_id);
+                if (found == roles.end() || found->second.role != StrategicPositionRole::Frontline)
+                    continue;
+                if (static_cast<int>(i / 7) <= 1) ++frontline;
             }
-            protection = frontline > 0 ? 12.0 : -8.0;
+            const auto adjacent = adjacent_frontline_support_count(slot, board, moving_id, roles);
+            protection = adjacent > 0 ? 18.0 + std::min(adjacent, 2) * 2.0
+                                      : frontline > 0 ? 3.0 : -8.0;
         }
         return row_score + centrality + protection;
     }

@@ -22,7 +22,7 @@ struct CompositionOutcomeObservation {
 // Read-only, append-only diagnostic record. It is a Viewer/export contract,
 // not a runtime controller and never feeds decisions back into the engine.
 struct CompositionDiagnosticSnapshot {
-    std::uint32_t schema_version{2};
+    std::uint32_t schema_version{3};
     std::uint64_t sequence{0};
     std::uint64_t match_id{0};
     std::int32_t player_id{-1};
@@ -32,6 +32,8 @@ struct CompositionDiagnosticSnapshot {
     bool stale{false};
     std::string stale_reason;
     nlohmann::json payload;
+    std::string availability_status{"available"};
+    std::string availability_reason;
 
     nlohmann::json to_json() const {
         return {
@@ -44,6 +46,8 @@ struct CompositionDiagnosticSnapshot {
             {"composition_version", composition_version},
             {"stale", stale},
             {"stale_reason", stale_reason},
+            {"availability_status", availability_status},
+            {"availability_reason", availability_reason},
             {"classification", {
                 {"observed", {"source_metadata", "economic_evidence", "board_evidence", "item_evidence",
                               "owned_units", "round", "outcome_observation"}},
@@ -62,6 +66,51 @@ struct CompositionDiagnosticSnapshot {
 
 class CompositionDiagnosticRecorder {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        bool has_last_capture{false};
+        std::uint32_t last_capture_round{0};
+        std::uint64_t last_capture_sequence{0};
+        std::string last_capture_composition_id;
+        std::uint64_t last_capture_composition_version{0};
+        std::uint64_t last_capture_match_id{0};
+        std::int32_t last_capture_player_id{-1};
+        std::uint64_t next_sequence{1};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, has_last_capture_, last_capture_round_,
+            last_capture_sequence_, last_capture_composition_id_,
+            last_capture_composition_version_, last_capture_match_id_,
+            last_capture_player_id_, next_sequence_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion || snapshot.next_sequence == 0)
+            return false;
+        if (snapshot.has_last_capture &&
+            (snapshot.last_capture_sequence == 0 || snapshot.last_capture_player_id < 0 ||
+             snapshot.last_capture_match_id == 0 ||
+             snapshot.last_capture_composition_id.empty() ||
+             snapshot.last_capture_composition_version == 0 ||
+             snapshot.next_sequence <= snapshot.last_capture_sequence)) return false;
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        has_last_capture_ = snapshot.has_last_capture;
+        last_capture_round_ = snapshot.last_capture_round;
+        last_capture_sequence_ = snapshot.last_capture_sequence;
+        last_capture_composition_id_ = snapshot.last_capture_composition_id;
+        last_capture_composition_version_ = snapshot.last_capture_composition_version;
+        last_capture_match_id_ = snapshot.last_capture_match_id;
+        last_capture_player_id_ = snapshot.last_capture_player_id;
+        next_sequence_ = snapshot.next_sequence;
+        return true;
+    }
+
     CompositionDiagnosticSnapshot capture(
         std::uint32_t round,
         const std::optional<ActiveComposition>& active,
@@ -84,6 +133,17 @@ public:
         else if (lineup.stale) out.stale_reason = lineup.stale_reason;
         else if (actions.stale) out.stale_reason = actions.stale_reason;
         else if (out.stale) out.stale_reason = "diagnostic component identity/version mismatch";
+
+        if (out.stale) {
+            out.availability_status = "stale";
+            out.availability_reason = out.stale_reason;
+        } else if (!active) {
+            out.availability_status = "not_evaluated";
+            out.availability_reason = "no_active_composition";
+        } else {
+            out.availability_status = "available";
+            out.availability_reason.clear();
+        }
 
         if (active) {
             out.composition_id = active->candidate.composition_id;
@@ -136,6 +196,10 @@ public:
             };
         } else p["published_transition"] = nullptr;
 
+        p["unit_priority_status"] = priorities.stale ? "stale" :
+            (!active ? "not_evaluated" : "available");
+        p["unit_priority_status_reason"] = priorities.stale ? priorities.stale_reason :
+            (!active ? "no_active_composition" : "");
         p["unit_priority_evidence_consumption"] = {
             {"consumed", priorities.evidence_consumed},
             {"rejected", priorities.evidence_rejected}
@@ -181,7 +245,8 @@ public:
             {"selected_board", lineup_json(lineup)},
             {"entries", lineup.entries}, {"exits", lineup.exits},
             {"deferred_target_ids", lineup.deferred_target_ids},
-            {"bridge_ids", lineup.bridge_ids}, {"status", lineup.status}
+            {"bridge_ids", lineup.bridge_ids}, {"status", lineup.status},
+            {"status_reason", lineup.status_reason}
         };
         p["lineup_plan"]["target_states"] = nlohmann::json::array();
         for (const auto& target : lineup.target_states) {
@@ -200,6 +265,7 @@ public:
         }
         p["evidence"] = evidence_json(evidence);
         p["action_recommendation"] = {
+            {"status", actions.status}, {"status_reason", actions.status_reason},
             {"stale", actions.stale}, {"stale_reason", actions.stale_reason},
             {"recommended_action", static_cast<int>(actions.evaluation.recommended_action)},
             {"recommended_champion_id", actions.evaluation.recommended_champion_id},

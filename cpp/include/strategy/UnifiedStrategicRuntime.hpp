@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace tft::strategy {
 
@@ -12,6 +13,40 @@ namespace tft::strategy {
 // Audit recording is observational only; failure never changes canonical state.
 class UnifiedStrategicRuntime {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        UnifiedStrategicStateMachine::Snapshot machine;
+        StrategicDirectionPivotAuditRecorder::Snapshot recorder;
+        std::int32_t last_player_id{-1};
+        std::string last_input_fingerprint;
+        std::optional<StrategicCycleResult> last_result;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, machine_.capture_snapshot(),
+            recorder_.capture_snapshot(), last_player_id_,
+            last_input_fingerprint_, last_result_};
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+        return snapshot.version == Snapshot::kVersion &&
+            machine_.validate_snapshot(snapshot.machine) &&
+            StrategicDirectionPivotAuditRecorder::validate_snapshot(snapshot.recorder) &&
+            (snapshot.last_player_id >= -1) &&
+            (snapshot.last_result.has_value() == !snapshot.last_input_fingerprint.empty());
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        if (!recorder_.restore_snapshot(snapshot.recorder) ||
+            !machine_.restore_snapshot(snapshot.machine)) return false;
+        last_player_id_ = snapshot.last_player_id;
+        last_input_fingerprint_ = snapshot.last_input_fingerprint;
+        last_result_ = snapshot.last_result;
+        return true;
+    }
+
     explicit UnifiedStrategicRuntime(
         composition_intelligence::ActiveCompositionManager& active_composition,
         StrategicCommitment& commitment,
@@ -59,6 +94,18 @@ public:
     }
 
     const UnifiedStrategicStateMachine& machine() const noexcept { return machine_; }
+
+    std::vector<std::string> get_audit_records() const {
+        return recorder_.get_records();
+    }
+
+    void clear_audit_records() {
+        recorder_.clear_records();
+    }
+
+    std::vector<std::string> drain_audit_records() {
+        return recorder_.drain_records();
+    }
 
 private:
     static nlohmann::json composition_fingerprint(

@@ -1,10 +1,15 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
 from scripts import audit_viewer_match as audit
 from viewer.player_logs import PlayerJsonLogWriter, _mask_audit
+from viewer.audit_report_io import load_audit_report
+from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.coverage_audit import build_sqlite_session_coverage_audit, format_sqlite_session_coverage_markdown
+
 
 
 def unit(name, **extra):
@@ -21,6 +26,47 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
             parsed = audit.read_json(path)
             self.assertIsInstance(parsed, dict)
             self.assertEqual(len(parsed["entries"]), 1)
+
+    def test_session_audit_uses_sqlite_player_events_without_json_sidecars(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="sqlite-player-events")
+            store.set_metadata({"termination_status": "completed", "finished": True})
+            store.append_player_events([{
+                "schema_version": 1, "match_id": "sqlite-player-events",
+                "player_id": 0, "player_number": 1, "sequence_id": 1,
+                "step": 0, "round": 1, "stage": 1, "round_in_stage": 1,
+                "event_type": "match_started", "timestamp": "10:00:00",
+                "timestamp_iso": "2026-12-10T10:00:00+00:00", "tag": "round_msg",
+                "text": "--- INÍCIO DA PARTIDA ---",
+                "payload": {"state": {"board": [], "bench": []}},
+            }])
+            store.close()
+            text_log = root / "player_1_log.tft"
+            text_log.write_text("", encoding="utf-8")
+            report = {
+                "issues": [], "players_seen": set(), "log_files": [],
+                "purchase_sequence_metrics": {}, "economic_action_metrics": {},
+                "composition_direction_metrics": {}, "strategic_planner_metrics": {},
+                "board_quality_metrics": {}, "team_progression_metrics": {},
+                "decision_audit_metrics": {}, "decision_timeline": [],
+                "round_outcome_timeline": [], "entries_read": 0,
+                "diagnostics_missing": 0, "notes": [], "mask_note_added": False,
+            }
+
+            audit.audit_session_inputs([text_log], [], report, 20, 10)
+
+            self.assertEqual(report["entries_read"], 1)
+            self.assertIn("1", report["players_seen"])
+            self.assertEqual(
+                report["elimination_filter"]["Jogador 1"]["entries_total"], 1
+            )
+            self.assertFalse(any("sidecar estruturado inválido" in note for note in report["notes"]))
+
+            for metrics in report.get("text_log_metrics", {}).values():
+                timeline = metrics.get("timeline")
+                if callable(getattr(timeline, "close", None)):
+                    timeline.close()
 
     def test_nested_board_supported(self):
         state = {"board": [[unit("A"), None], [None, unit("B")]], "bench": []}
@@ -56,15 +102,28 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
         self.assertEqual(result["legal_shop_slots"], [0, 2])
         self.assertIn({"id": 1, "name": "REROLL"}, result["legal_action_types"])
 
-    def test_writer_persists_structured_json_sidecars(self):
+    def test_writer_persists_structured_events_in_sqlite(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="test-match")
             writer = PlayerJsonLogWriter(root, match_id="test-match", checkpoint_sha256="abc",
-                seed=7, deterministic=True, catalog_path=root / "missing-catalog.json")
+                seed=7, deterministic=True, catalog_path=root / "missing-catalog.json",
+                sqlite_store=store)
             writer.close()
-            doc = json.loads((root / "player_1_log.json").read_text(encoding="utf-8"))
-            self.assertEqual(doc["schema_version"], 2)
-            self.assertEqual(doc["match_id"], "test-match")
+            store.close()
+            with sqlite3.connect(root / "viewer_session.sqlite3") as connection:
+                metadata = dict(connection.execute(
+                    "SELECT key, value_json FROM session_metadata"
+                ).fetchall())
+                events = [
+                    json.loads(row[0]) for row in connection.execute(
+                        "SELECT payload_json FROM player_events WHERE player_id = 0"
+                    )
+                ]
+            self.assertEqual(json.loads(metadata["schema_version"]), 2)
+            self.assertEqual(json.loads(metadata["match_id"]), "test-match")
+            self.assertEqual(len(events), 1)
+            self.assertFalse((root / "player_1_log.json").exists())
             self.assertTrue((root / "player_1_log.tft").is_file())
             snapshot = writer._player_snapshot(
                 {"positioning_score": 0.7, "board_quality_score": 0.7,
@@ -188,5 +247,169 @@ class UnifiedAuditRegressionTests(unittest.TestCase):
         self.assertIn("Economic posture context matched: **1**", documents["audit_buy_xp.md"])
 
 
+class AuditReportHandoffTests(unittest.TestCase):
+    def test_empty_report_is_reported_with_subprocess_diagnostics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "relatório JSON vazio") as raised:
+                load_audit_report(path, returncode=0, stderr="traceback: report serialization failed")
+            self.assertIn("report serialization failed", str(raised.exception))
+
+    def test_nonzero_process_exit_is_reported_before_attempting_json_parse(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "código 2") as raised:
+                load_audit_report(path, returncode=2, stderr="audit crashed")
+            self.assertIn("audit crashed", str(raised.exception))
+
+    def test_malformed_json_includes_line_and_column_and_process_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("{", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "JSON inválido") as raised:
+                load_audit_report(path, returncode=0, stdout="audit finished")
+            self.assertIn("linha 1, coluna 2", str(raised.exception))
+            self.assertIn("audit finished", str(raised.exception))
+
+    def test_valid_report_is_loaded_as_object(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text('{"entries_read": 12}', encoding="utf-8")
+            self.assertEqual(
+                load_audit_report(path, returncode=0),
+                {"entries_read": 12},
+            )
+
+    def test_non_object_json_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text("[]", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "objeto JSON"):
+                load_audit_report(path, returncode=0)
+
+    def test_atomic_json_report_write_preserves_previous_file_on_replace_failure(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "audit_report.json"
+            path.write_text('{"previous": true}', encoding="utf-8")
+            original_replace = audit.os.replace
+
+            def fail_replace(source, target):
+                raise PermissionError("temporary lock")
+
+            audit.os.replace = fail_replace
+            try:
+                with self.assertRaises(PermissionError):
+                    audit._write_json_report(path, {"new": True})
+            finally:
+                audit.os.replace = original_replace
+
+            self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"previous": True})
+            self.assertEqual(list(Path(temp).glob(".audit_report.json.*.tmp")), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class AuditExecutionStatusTests(unittest.TestCase):
+    def test_failed_execution_publishes_incomplete_status_without_global_report(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "audit"
+            output.mkdir()
+            report_path = output / "audit_report.json"
+            report_path.write_text(json.dumps({"legacy": True}), encoding="utf-8")
+            with patch("sys.argv", ["audit_viewer_match.py", str(root), "--out-dir", str(output)]):
+                with patch.object(audit, "_run_main", side_effect=RuntimeError("stage interrupted")):
+                    with self.assertRaisesRegex(RuntimeError, "stage interrupted"):
+                        audit.main()
+            status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["status"], "incomplete")
+            self.assertFalse(status["complete"])
+            self.assertEqual(status["error"], "RuntimeError: stage interrupted")
+            self.assertFalse(report_path.exists())
+
+    def test_successful_execution_marks_status_completed(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            output = root / "audit"
+            output.mkdir()
+            with patch("sys.argv", ["audit_viewer_match.py", str(root), "--out-dir", str(output)]):
+                with patch.object(audit, "_run_main", return_value=0):
+                    self.assertEqual(audit.main(), 0)
+            status = json.loads((output / "audit_execution_status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["status"], "completed")
+            self.assertTrue(status["complete"])
+
+
+
+    def test_player_log_audit_resumes_after_last_completed_player(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "player_1_log.tft"
+            second = root / "player_2_log.tft"
+            first.write_text("legacy log one", encoding="utf-8")
+            second.write_text("legacy log two", encoding="utf-8")
+
+            def record_text(path, report, max_actions=None):
+                report.setdefault("processed_players", []).append(path.name)
+
+            # Simulate an interruption after player 1 and resume from its
+            # persisted report snapshot. Player 1 must not be audited twice.
+            report = {"issues": [], "players_seen": set(), "log_files": [],
+                      "processed_players": [first.name]}
+            completed = []
+            with patch.object(audit, "audit_text", side_effect=record_text):
+                count = audit.audit_session_inputs(
+                    [first, second], [], report, 20, 10,
+                    start_after=1, on_player_complete=completed.append,
+                )
+
+            self.assertEqual(count, 2)
+            self.assertEqual(report["processed_players"], [first.name, second.name])
+            self.assertEqual(completed, [2])
+
+    def test_sqlite_coverage_profiles_all_eight_players_without_jsonl(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = ViewerSQLiteStore(root / "viewer_session.sqlite3", match_id="coverage-eight")
+            store.set_metadata({"termination_status": "completed", "finished": True})
+            events = []
+            for player_id in range(8):
+                events.append({
+                    "schema_version": 1, "match_id": "coverage-eight",
+                    "player_id": player_id, "player_number": player_id + 1,
+                    "sequence_id": 1, "step": 0, "round": 1, "stage": 1,
+                    "event_type": "match_started", "timestamp": "10:00:00",
+                    "tag": "round_msg", "payload": {
+                        "state": {"board": [], "bench": []},
+                        "gold": 10 + player_id,
+                    },
+                })
+                (root / f"player_{player_id + 1}_log.tft").write_text(
+                    f"player {player_id + 1}", encoding="utf-8"
+                )
+            store.append_player_events(events)
+            store.close()
+            # A malformed legacy sidecar must not be opened by the SQLite coverage path.
+            (root / "composition_diagnostics.jsonl").write_text("{not-json", encoding="utf-8")
+
+            audit_result = build_sqlite_session_coverage_audit(
+                root, player_log_paths=sorted(root.glob("player_*_log.tft"))
+            )
+            markdown = format_sqlite_session_coverage_markdown(audit_result)
+
+            self.assertTrue(audit_result["complete"])
+            self.assertEqual(audit_result["summary"]["expected_player_count"], 8)
+            self.assertEqual(audit_result["summary"]["sqlite_player_count"], 8)
+            self.assertEqual(audit_result["tables"]["player_events"]["record_count"], 8)
+            self.assertIn("$.payload.gold", audit_result["tables"]["player_events"]["fields"])
+            self.assertIn("Cobertura por jogador", markdown)
+            self.assertIn("Jogadores esperados: 8", markdown)
+            self.assertNotIn("composition_diagnostics.jsonl", markdown)

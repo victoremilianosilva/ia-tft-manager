@@ -41,6 +41,17 @@ struct AntiLoopStateSummary {
 
 class AntiLoopEngine {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        AntiLoopConfig config{};
+        AntiLoopHistory history{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const noexcept;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
+
     AntiLoopEngine();
     explicit AntiLoopEngine(AntiLoopConfig config);
     
@@ -150,8 +161,12 @@ public:
     ) const;
 
     [[nodiscard]] AntiLoopStateSummary get_state() const;
+    // Read-only bounded records for the temporal context projection.
+    [[nodiscard]] const AntiLoopHistory& history() const noexcept { return history_; }
 
     [[nodiscard]] ExecutionMetrics get_metrics() const;
+    [[nodiscard]] bool metrics_enabled() const noexcept { return metrics_enabled_; }
+    void set_metrics_enabled(bool enabled) noexcept { metrics_enabled_ = enabled; }
 
     // Limpeza explícita de bloqueios antigos.
     void clear_old_blocks();
@@ -170,6 +185,7 @@ public:
 private:
     AntiLoopConfig config_;
     AntiLoopHistory history_;
+    bool metrics_enabled_{true};
 
     [[nodiscard]] static bool same_move_key(
         const MoveRecord& record,

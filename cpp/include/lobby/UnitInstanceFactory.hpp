@@ -2,6 +2,7 @@
 #pragma once
 
 #include "lobby/ChampionCatalog.hpp"
+#include "counterfactual/RandomEngineState.hpp"
 
 #include <cstdint>
 #include <random>
@@ -14,6 +15,16 @@ namespace tft {
 // Não modifica o catálogo nem controla o estoque.
 class UnitInstanceFactory {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::string rng_state;
+        std::unordered_set<std::string> issued_uuids;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const;
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const;
+    [[nodiscard]] bool restore_snapshot(const Snapshot& snapshot);
     explicit UnitInstanceFactory(
         const ChampionCatalog& catalog,
         std::uint64_t seed = 0

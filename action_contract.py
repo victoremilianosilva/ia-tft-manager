@@ -10,13 +10,12 @@ import json
 from math import prod
 from collections.abc import Mapping
 
-import torch
 
 ACTION_CONTRACT_ID = "tft.ppo-action.v1"
 ACTION_CONTRACT_VERSION = 1
+ACTION_DIMS = [9, 5, 9, 28, 28, 28]
 MASK_CONTRACT_ID = "tft.ppo-action-mask.v1"
 MASK_CONTRACT_VERSION = 1
-MASK_SNAPSHOT_HASH_ALGORITHM = "tft-action-mask-snapshot-v1"
 CRITIC_MASK_INPUT_CONTRACT_ID = "tft.ppo-critic-mask-input.v1"
 CRITIC_MASK_INPUT_CONTRACT_VERSION = 1
 MASK_SHAPES = {
@@ -44,7 +43,7 @@ ACTION_CONTRACT_PAYLOAD = {
     "version": ACTION_CONTRACT_VERSION,
     "record": ["type", "shop_slot", "bench_slot", "board_target", "board_source", "board_move_target"],
     "record_dtype": "int64",
-    "base_action_dims": [9, 5, 9, 28, 28, 28],
+    "base_action_dims": list(ACTION_DIMS),
     "argument_head_dimensions": {
         "shop_slot": 5,
         "bench_slot": 9,
@@ -156,46 +155,3 @@ def validate_critic_mask_input_checkpoint_contract(manifest: Mapping) -> None:
             "critic_mask_input_contract incompatível: "
             f"esperado {expected}, recebido {manifest}."
         )
-
-
-def hash_mask_row(mask_row: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> str:
-    if not isinstance(mask_row, Mapping) or set(mask_row) != set(mask_shapes):
-        raise ValueError("Snapshot de masks deve conter exatamente os campos do contrato.")
-    digest = hashlib.sha256()
-    digest.update(b"tft-action-mask-snapshot-v1\\x00")
-    for name, shape in mask_shapes.items():
-        row = mask_row[name]
-        if not isinstance(row, torch.Tensor):
-            raise TypeError(f"Máscara '{name}' deve ser torch.Tensor.")
-        if row.dtype != torch.bool:
-            raise TypeError(f"Máscara '{name}' deve usar torch.bool.")
-        if tuple(row.shape) != tuple(shape):
-            raise ValueError(f"Shape inválido para máscara '{name}': {tuple(row.shape)}; esperado {tuple(shape)}.")
-        canonical = row.detach().to(device="cpu").contiguous()
-        digest.update(name.encode("utf-8"))
-        digest.update(b"\\x00")
-        digest.update(",".join(str(dim) for dim in shape).encode("ascii"))
-        digest.update(b"\\x00")
-        digest.update(canonical.numpy().tobytes(order="C"))
-    return digest.hexdigest()
-
-def hash_mask_rows(masks: Mapping, mask_shapes: Mapping = MASK_SHAPES) -> list[str]:
-    if not isinstance(masks, Mapping) or set(masks) != set(mask_shapes):
-        raise ValueError("Batch de masks deve conter exatamente os campos do contrato.")
-    batch_size = None
-    for name, shape in mask_shapes.items():
-        tensor = masks[name]
-        if not isinstance(tensor, torch.Tensor):
-            raise TypeError(f"Máscara '{name}' deve ser torch.Tensor.")
-        if tensor.dtype != torch.bool:
-            raise TypeError(f"Máscara '{name}' deve usar torch.bool.")
-        if tensor.ndim != len(shape) + 1 or tuple(tensor.shape[1:]) != tuple(shape):
-            raise ValueError(f"Shape inválido para batch de máscara '{name}': {tuple(tensor.shape)}.")
-        if batch_size is None:
-            batch_size = int(tensor.shape[0])
-        elif int(tensor.shape[0]) != batch_size:
-            raise ValueError("Batch de masks desalinhado durante o hash.")
-    return [
-        hash_mask_row({name: masks[name][index] for name in mask_shapes}, mask_shapes)
-        for index in range(batch_size or 0)
-    ]

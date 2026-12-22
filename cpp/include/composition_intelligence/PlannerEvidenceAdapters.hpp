@@ -15,6 +15,13 @@ struct EvidenceSourceMetadata {
  std::string source;
  std::uint32_t source_round{0}; std::uint32_t expected_round{0}; EvidenceQuality quality{EvidenceQuality::Missing};
  std::string reason{"not_provided"}; bool available{false};
+ // Shared provenance envelope. Sequence zero means the producer did not bind
+ // this source to a decision snapshot and therefore cannot satisfy strict joins.
+ std::uint64_t source_sequence{0};
+ std::uint32_t horizon_rounds{0};
+ double uncertainty{1.0};
+ std::string calibration_version;
+ std::string unavailable_reason{"not_provided"};
 };
 struct EconomicPlannerEvidence {
  EvidenceSourceMetadata metadata; std::int32_t gold{0},level{0},xp{0},xp_to_next{0};
@@ -80,9 +87,11 @@ struct ItemPlannerEvidence {
  std::vector<ItemUnitPlannerEvidence> units;
 };
 struct PlannerEvidenceSnapshot {
- std::uint32_t schema_version{3}; std::uint64_t match_id{0}; std::int32_t player_id{-1};
+ std::uint32_t schema_version{4}; std::uint64_t match_id{0}; std::int32_t player_id{-1};
  std::string composition_id; std::uint64_t composition_version{0}; std::uint32_t round{0};
  EconomicPlannerEvidence economy; BoardPlannerEvidence board; ItemPlannerEvidence items;
+ // Appended to preserve positional aggregate initialization of prior schema fields.
+ std::uint64_t sequence{0};
 };
 class PlannerEvidenceAdapters {
 public:
@@ -135,18 +144,21 @@ public:
   std::int32_t expected_player_id) {
   EconomicPlannerEvidence o;
   o.metadata=make_metadata("EconomicController",c.round,expected_round,c.alive&&d.shadow_only);
-  if(c.player_id!=expected_player_id){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="player_id_mismatch";return o;}
-  if(!std::isfinite(d.survival_pressure)||!std::isfinite(d.board_pressure)||!std::isfinite(d.economy_pressure)||!std::isfinite(d.confidence)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_economic_metric";return o;}
-  if(!d.evidence_invalid.empty()){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="economic_controller_rejected_contradictory_evidence";o.evidence_invalid=d.evidence_invalid;return o;}
+  o.metadata.source_sequence=c.sequence;
+  o.metadata.uncertainty=0.0;
+  o.metadata.calibration_version="native-economy-observation.v1";
+  if(c.player_id!=expected_player_id){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="player_id_mismatch";o.metadata.unavailable_reason=o.metadata.reason;return o;}
+  if(!std::isfinite(d.survival_pressure)||!std::isfinite(d.board_pressure)||!std::isfinite(d.economy_pressure)||!std::isfinite(d.confidence)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_economic_metric";o.metadata.unavailable_reason=o.metadata.reason;return o;}
+  if(!d.evidence_invalid.empty()){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="economic_controller_rejected_contradictory_evidence";o.metadata.unavailable_reason=o.metadata.reason;o.evidence_invalid=d.evidence_invalid;return o;}
   if(c.evidence.interest_if_resolved_now &&
       (!c.evidence.gold || c.interest_if_resolved_now != EconomyEngine{}.get_interest(c.gold))){
    o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;
-   o.metadata.reason="interest_gold_inconsistency";o.evidence_invalid.push_back("interest_if_resolved_now");return o;
+   o.metadata.reason="interest_gold_inconsistency";o.metadata.unavailable_reason=o.metadata.reason;o.evidence_invalid.push_back("interest_if_resolved_now");return o;
   }
   if(!combat_context_valid(c) &&
    (c.evidence.estimated_incoming_damage || c.evidence.elimination_risk)) {
    o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;
-   o.metadata.reason="combat_evidence_provenance_horizon_or_sequence_invalid";
+   o.metadata.reason="combat_evidence_provenance_horizon_or_sequence_invalid";o.metadata.unavailable_reason=o.metadata.reason;
    o.evidence_invalid.push_back("combat_evidence_provenance");
    return o;
   }
@@ -162,6 +174,9 @@ public:
    o.projected_income_source = "EconomyEngine::get_base_round_gold:base_only";
    o.projected_income_horizon_rounds = 1;
    o.projected_income_uncertainty = 0.0;
+   o.metadata.horizon_rounds = 1;
+   o.metadata.uncertainty = 0.0;
+   o.metadata.calibration_version = "economy-base-gold-rules.v1";
   }
   o.incoming_damage_available=c.evidence.estimated_incoming_damage;
   o.elimination_risk_available=c.evidence.elimination_risk;
@@ -192,10 +207,14 @@ public:
   return o;
  }
  static BoardPlannerEvidence board(const strategy::BoardEvaluationResult& r,
-  std::uint32_t source_round,std::uint32_t expected_round) {
+  std::uint32_t source_round,std::uint32_t expected_round,
+  std::uint64_t source_sequence=0) {
   BoardPlannerEvidence o;o.metadata=make_metadata("BoardEvaluation",source_round,expected_round,r.unit_count>0);
+  o.metadata.source_sequence=source_sequence;
+  o.metadata.uncertainty=0.25;
+  o.metadata.calibration_version="native-board-heuristic.v1";
   if(!o.metadata.available)return o;
-  if(!std::isfinite(r.positional_score)||!std::isfinite(r.structural_score)||!std::isfinite(r.synergy_score)||!std::isfinite(r.total_score)||!std::isfinite(r.strategic_fit_score)||!std::isfinite(r.unit_quality_score)||!std::isfinite(r.trait_coherence_score)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_board_metric";return o;}
+  if(!std::isfinite(r.positional_score)||!std::isfinite(r.structural_score)||!std::isfinite(r.synergy_score)||!std::isfinite(r.total_score)||!std::isfinite(r.strategic_fit_score)||!std::isfinite(r.unit_quality_score)||!std::isfinite(r.trait_coherence_score)){o.metadata.available=false;o.metadata.quality=EvidenceQuality::Invalid;o.metadata.reason="non_finite_board_metric";o.metadata.unavailable_reason=o.metadata.reason;return o;}
   o.positional_score=unit(r.positional_score);o.structural_score=unit(r.structural_score);
   o.synergy_score=unit(r.synergy_score);o.total_score=unit(r.total_score);
   o.strategic_fit_score=signed_unit(r.strategic_fit_score);o.unit_quality_score=unit(r.unit_quality_score);
@@ -207,8 +226,11 @@ public:
  static ItemPlannerEvidence item(const items::ItemEngine& engine,const items::ItemPlayerState& state,
   const std::vector<ItemUnitBinding>& bindings,
   std::uint32_t source_round,std::uint32_t expected_round,
-  items::ItemFitCache* fit_cache=nullptr) {
+  items::ItemFitCache* fit_cache=nullptr,std::uint64_t source_sequence=0) {
   ItemPlannerEvidence o;o.metadata=make_metadata("ItemEngine",source_round,expected_round,true);
+  o.metadata.source_sequence=source_sequence;
+  o.metadata.uncertainty=0.15;
+  o.metadata.calibration_version="native-item-fit.v1";
   if(!o.metadata.available)return o;
   o.inventory_count=state.inventory.size();o.component_count=state.components.size();
   for(const auto& b:bindings) {
@@ -238,14 +260,19 @@ public:
  }
  static bool snapshot_identity_matches(const PlannerEvidenceSnapshot& snapshot,
   std::uint64_t match_id,std::int32_t player_id,const std::string& composition_id,
-  std::uint64_t composition_version,std::uint32_t round) {
-  return snapshot.match_id==match_id&&snapshot.player_id==player_id&&
+  std::uint64_t composition_version,std::uint32_t round,
+  std::uint64_t sequence=0) {
+  return snapshot.schema_version==4&&snapshot.match_id==match_id&&snapshot.player_id==player_id&&
    snapshot.composition_id==composition_id&&snapshot.composition_version==composition_version&&
-   snapshot.round==round;
+   snapshot.round==round&&(sequence==0||snapshot.sequence==sequence);
  }
- static bool source_matches(const EvidenceSourceMetadata& m,std::uint32_t round) {
+ static bool source_matches(const EvidenceSourceMetadata& m,std::uint32_t round,
+  std::uint64_t sequence=0) {
   return m.available&&m.source_round==round&&m.expected_round==round&&
-   m.quality==EvidenceQuality::Valid;
+   m.quality==EvidenceQuality::Valid&&
+   std::isfinite(m.uncertainty)&&m.uncertainty>=0.0&&m.uncertainty<=1.0&&
+   !m.calibration_version.empty()&&m.unavailable_reason.empty()&&
+   (sequence==0||m.source_sequence==sequence);
  }
 private:
  static EvidenceSourceMetadata make_metadata(std::string source,
@@ -254,7 +281,9 @@ private:
   o.source_round=source_round;o.expected_round=expected_round;o.available=available;
   if(!o.available){o.quality=EvidenceQuality::Missing;o.reason="source_unavailable";}
   else if(source_round!=expected_round){o.available=false;o.quality=EvidenceQuality::Stale;o.reason="round_mismatch";}
-  else{o.quality=EvidenceQuality::Valid;o.reason="validated_read_only_snapshot";}return o;
+  else{o.quality=EvidenceQuality::Valid;o.reason="validated_read_only_snapshot";}
+  o.unavailable_reason=o.available?std::string{}:o.reason;
+  return o;
  }
  static double unit(double v){return std::isfinite(v)?std::clamp(v,0.0,1.0):0.0;}
  static double signed_unit(double v){return std::isfinite(v)?std::clamp(v,-1.0,1.0):0.0;}

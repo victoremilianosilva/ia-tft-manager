@@ -69,6 +69,21 @@ int main(int argc, char** argv) {
             "Estoque não foi decrementado."
         );
 
+        // Snapshot versionado preserva exatamente o estoque compartilhado.
+        const auto pool_snapshot = pool.capture_snapshot();
+        require(pool.validate_snapshot(pool_snapshot), "Snapshot do pool deveria ser válido.");
+        require(pool.take(champion_id), "Falha ao alterar pool após captura.");
+        require(pool.restore_snapshot(pool_snapshot), "Falha ao restaurar snapshot do pool.");
+        require(pool.available(champion_id) == original - 1,
+                "Restore do pool não recuperou a quantidade capturada.");
+        auto invalid_pool_snapshot = pool_snapshot;
+        invalid_pool_snapshot.available_by_champion.front().second =
+            pool.initial_count(invalid_pool_snapshot.available_by_champion.front().first) + 1;
+        require(!pool.restore_snapshot(invalid_pool_snapshot),
+                "Pool aceitou snapshot acima do estoque inicial.");
+        require(pool.available(champion_id) == original - 1,
+                "Snapshot inválido alterou o pool ativo.");
+
         // 3. Devolve a cópia.
         require(
             pool.give_back(champion_id),

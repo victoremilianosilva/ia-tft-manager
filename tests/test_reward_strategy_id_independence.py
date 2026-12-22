@@ -52,6 +52,34 @@ def test_action_reward_is_neutral_but_execution_success_is_still_traced():
     assert "success = economy.gold > old_gold;" in reward_path
 
 
+
+def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_action_carrier():
+    source = _reward_path()[0]
+    step = source[source.index("StepResult TFTEngine::step("):]
+    profile_start = step.index("struct NativeStrategicProfile")
+    profile_end = step.index("std::array<float, kPlayersPerLobby> round_rewards", profile_start)
+    profile = step[profile_start:profile_end]
+    assert "impl_->catalog->find_by_id" in profile
+    assert "definition->traits" in profile
+    assert "strategy::count_unique_champion_traits" in profile
+    assert "impl_->trait_milestones" in profile
+    assert "item.grants_trait" in profile
+    assert "player.shop->get_unit" in profile
+    assert "profile.gold >= definition->cost" in profile
+    assert "player.info.hp" in profile
+    assert "impl_->stage" in profile
+    assert "strategic_actionable_trait_alternatives_after" in step
+    assert "strategy::count_unique_champion_traits" in profile
+    assert "composition_intelligence" not in profile
+    assert "Evaluator" not in profile
+    assert "StrategicCommitment" not in profile
+    assert "transition.action_reward += static_cast<float>(strategic_coherence.total);" in step
+    assert "outcome.strategic_coherence_contract_id = \"tft.ppo.strategic-coherence\";" in step
+    assert "strategic_coherence_episode_id != impl_->episode_id" in step
+    assert "strategic_nonviable_persistence_confirmed" in step
+    assert "action_rewards[i] = transition.action_reward;" in step
+
+
 def test_native_combat_and_one_time_terminal_placement_rewards_remain():
     source, _ = _reward_path()
     assert "reward_model::combat(" in source

@@ -1,17 +1,15 @@
 import hashlib
 
+import numpy as np
 import pytest
-import torch
 
 from semantic_observation import (
     SEMANTIC_ENTITY_SLOTS,
     SEMANTIC_GLOBAL_FEATURES,
     SEMANTIC_NUMERIC_DIM,
-    SEMANTIC_TRAIT_VOCAB_SIZE,
     SEMANTIC_POLICY_STATE_KEYS,
     semantic_policy_state_keys,
     validate_semantic_policy_state_dict,
-    semantic_item_state_tensors,
     build_semantic_batch,
     build_semantic_state_checkpoint_contract,
     project_native_player_state,
@@ -27,6 +25,7 @@ def _unit(occupied=False, champion_id="", star=0, cost=0):
     return {
         "occupied": occupied,
         "champion_id": champion_id,
+        "uuid": "",
         "star": star,
         "cost": cost,
         "items": [],
@@ -94,12 +93,17 @@ def _metadata():
         "pending_anvil_option_features": [[0.0] * 11 for _ in range(9)],
     }
     player["board"][0] = _unit(True, "TFT_TestChampion", 2, 3)
+    player["board"][0]["uuid"] = "unit-board-0"
+    player["board"][0]["champion_internal_id"] = 17
     player["board"][0]["items"] = ["ItemA"]
     player["board"][0]["trait_names"] = ["TraitA", "TraitB"]
     player["bench"][0] = _unit(True, "TFT_TestChampion", 1, 3)
+    player["bench"][0]["uuid"] = "unit-bench-0"
+    player["bench"][0]["champion_internal_id"] = 17
+    player["shop_offer_revisions"] = [0, 0, 0, 0, 0]
     player["strategic_state"] = {
         "contract_id": "tft.strategic-owner-observation",
-        "contract_version": 3,
+        "contract_version": 4,
         "source_namespace": "tft.engine.strategic-owners",
         "producer": "TFTEngine::get_audit_snapshot",
         "episode_id": 5,
@@ -110,6 +114,31 @@ def _metadata():
         "active_composition_valid": True,
         "active_composition_id": "comp-a",
         "active_composition_version": 3,
+        "composition_target_level_valid": False,
+        "composition_target_level_evidence_current": False,
+        "composition_target_level_composition_id": "",
+        "composition_target_level": 0,
+        "composition_target_level_previous": 0,
+        "composition_target_level_revision_reason": "",
+        "composition_target_level_plan_version": 0,
+        "composition_target_level_composition_version": 0,
+        "composition_target_level_selected_round": 0,
+        "composition_target_level_reason": "",
+        "composition_target_level_provenance": "native.composition-target-level.v1",
+        "composition_target_level_evidence": {
+            "available_mask": 0,
+            "round": 0,
+            "stage": 0,
+            "current_level": 0,
+            "gold": 0,
+            "hp": 0.0,
+            "board_strength": 0.0,
+            "main_carry_cost": 0,
+            "main_carry_available": False,
+            "available_target_units": 0,
+            "target_unit_count": 0,
+            "target_unit_cost_total": 0,
+        },
         "active_source_sequence": 6,
         "active_unit_ids": [17],
         "active_core_unit_ids": [17],
@@ -152,7 +181,7 @@ def _metadata():
         "stage": 3,
         "round": 12,
         "native_state_contract_id": "tft.native-state-snapshot",
-        "native_state_contract_version": 6,
+        "native_state_contract_version": 8,
         "native_state_producer": "TFTEngine::get_audit_snapshot",
         "native_state_source_namespace": "tft.engine.observation-snapshot",
         "native_player_state": player,
@@ -324,23 +353,24 @@ def test_copy_progress_consumes_native_unit_copy_progress_without_recounting():
     assert projected["numeric"][SEMANTIC_GLOBAL_FEATURES + 11] == 1.0
 
 
-def test_native_trait_identities_are_stably_hashed_and_exposed_to_policy():
+def test_semantic_projection_remains_authoritative_for_item_feature_shapes():
     metadata = _metadata()
-    metadata["native_player_state"]["board"][0]["trait_names"] = ["TraitAlpha", "TraitBeta"]
-    projected = project_native_player_state(metadata, {"Test_A": 0})
-    trait_ids = semantic_item_state_tensors(
-        torch.tensor([projected["numeric"]], dtype=torch.float32)
-    )["trait_ids"]
-
-    expected = [
-        int.from_bytes(hashlib.sha256(name.encode("utf-8")).digest()[:4], "big")
-        % SEMANTIC_TRAIT_VOCAB_SIZE + 1
-        for name in ("TraitAlpha", "TraitBeta")
+    metadata["native_player_state"]["item_recipe_features"] = [
+        [0.0] * 16 for _ in range(100)
     ]
-    assert trait_ids.shape == (1, SEMANTIC_ENTITY_SLOTS, 10)
-    assert trait_ids[0, 0, :2].tolist() == expected
-    assert trait_ids[0, 0, 2:].count_nonzero().item() == 0
-    assert trait_ids[0, 1].count_nonzero().item() == 0
+    catalog = {"TFT_TestChampion": 17}
+
+    # Exercise the exact batch entrypoint used by Trainer for both the
+    # current decision snapshot and the next-observation snapshot. The
+    # wrapper may defer native semantic checks, but malformed data must be
+    # rejected before a semantic batch can reach PPO.
+    with pytest.raises(ValueError, match="native semantic item field item_recipe_features has invalid shape"):
+        build_semantic_batch([metadata], catalog)
+
+    # Keep the lower-level contract explicit as well: the batch builder's
+    # authority is the per-player semantic projector.
+    with pytest.raises(ValueError, match="native semantic item field item_recipe_features has invalid shape"):
+        project_native_player_state(metadata, catalog)
 
 
 def test_item_identity_and_anvil_sequence_are_bound_to_projection_hash():
@@ -373,6 +403,10 @@ def test_semantic_batch_is_deterministic_and_catalog_contract_is_bound():
     first = build_semantic_batch(rows, catalog)
     second = build_semantic_batch(rows, dict(catalog))
     assert first == second
+    assert len(first["entity_identity"]) == 1
+    assert len(first["entity_identity"][0]["occupied"]) == SEMANTIC_ENTITY_SLOTS
+    assert first["entity_identity"][0]["unit_uuids"][0] == "unit-board-0"
+    assert first["entity_identity"][0]["unit_uuids"][28] == "unit-bench-0"
 
     contract = build_semantic_state_checkpoint_contract(catalog)
     validate_semantic_state_checkpoint_contract(contract, catalog)
@@ -572,6 +606,7 @@ def test_semantic_v7_checkpoint_has_explicit_v8_warm_start_path():
     payload["contract_id"] = "tft.ppo.semantic-native-state.v7"
     payload["version"] = 7
     payload["source"]["contract_version"] = 5
+    payload["strategic_owner_source"]["contract_version"] = 3
     payload["global_features"] = payload["global_features"][:-16]
     payload["numeric_dimension"] -= 16
     payload["encoder"]["numeric_plus_embedding_input_dim"] -= 16
@@ -621,7 +656,7 @@ def test_semantic_v8_checkpoint_weight_contract_requires_trait_embedding():
     incomplete = dict(complete)
     incomplete.pop("semantic_trait_embedding.weight")
     assert semantic_policy_state_keys(incomplete) != SEMANTIC_POLICY_STATE_KEYS
-    with pytest.raises(ValueError, match="Semantic v8 policy weights are incomplete"):
+    with pytest.raises(ValueError, match="Semantic v9 policy weights are incomplete"):
         validate_semantic_policy_state_dict(incomplete)
 
 
@@ -646,7 +681,25 @@ def test_semantic_alignment_can_validate_binding_without_reprojecting(monkeypatc
     )
 
 
-def test_semantic_batch_reuses_precomputed_v8_contract(monkeypatch):
+def test_semantic_alignment_rejects_strategic_provenance_drift_without_reprojecting():
+    from copy import deepcopy
+
+    catalog = {"TFT_TestChampion": 17}
+    row = _metadata()
+    contract = build_semantic_state_checkpoint_contract(catalog)
+    batch = build_semantic_batch([row], catalog, contract=contract)
+    altered = deepcopy(row)
+    altered["native_player_state"]["strategic_state"]["active_composition_version"] += 1
+
+    assert not semantic_batch_matches_snapshot_rows(batch, [altered], contract)
+    with pytest.raises(ValueError, match="identity does not match its native snapshot"):
+        validate_semantic_batch_alignment(
+            batch, [altered], contract, catalog,
+            reproject=False, verify_catalog=False,
+        )
+
+
+def test_semantic_batch_reuses_precomputed_v9_contract(monkeypatch):
     import semantic_observation
 
     catalog = {"TFT_TestChampion": 17}
@@ -680,6 +733,7 @@ def test_semantic_projection_cache_requires_exact_native_snapshot_revision():
         ("player_id", 3),
         ("round", 13),
         ("lobby_index", 1),
+        ("native_state_contract_version", 7),
         ("native_state_contract_version", 5),
     ):
         altered = dict(row, **{field: changed})
@@ -722,3 +776,434 @@ def test_semantic_cache_invalidates_on_real_catalog_contract_change():
 
     assert original_contract["sha256"] != changed_contract["sha256"]
     assert not semantic_batch_matches_snapshot_rows(batch, [row], changed_contract)
+
+
+def test_semantic_batch_reuses_catalog_and_trait_hash_work_within_batch(monkeypatch):
+    import semantic_observation
+
+    catalog = {"TFT_TestChampion": 17}
+    rows = [_metadata(), _metadata()]
+    for row in rows:
+        row["native_player_state"]["board"][0]["trait_names"] = ["TraitA", "TraitB"]
+
+    expected = [
+        project_native_player_state(row, catalog)
+        for row in rows
+    ]
+    original_sha256 = semantic_observation.hashlib.sha256
+    original_context_builder = semantic_observation._build_semantic_projection_context
+    trait_hash_inputs = []
+    context_builds = []
+
+    def tracked_sha256(value=b""):
+        if value in (b"TraitA", b"TraitB"):
+            trait_hash_inputs.append(value)
+        return original_sha256(value)
+
+    def tracked_context_builder(value):
+        context_builds.append(value)
+        return original_context_builder(value)
+
+    monkeypatch.setattr(semantic_observation.hashlib, "sha256", tracked_sha256)
+    monkeypatch.setattr(
+        semantic_observation, "_build_semantic_projection_context", tracked_context_builder
+    )
+    actual = build_semantic_batch(rows, catalog)
+
+    assert actual["numeric"] == [row["numeric"] for row in expected]
+    assert actual["champion_ids"] == [row["champion_ids"] for row in expected]
+    assert actual["hashes"] == [row["sha256"] for row in expected]
+    assert len(context_builds) == 1
+    assert trait_hash_inputs.count(b"TraitA") == 1
+    assert trait_hash_inputs.count(b"TraitB") == 1
+
+    # A later batch receives a fresh context and recomputes each stable trait once.
+    second = build_semantic_batch(rows, catalog)
+    assert second == actual
+    assert len(context_builds) == 2
+    assert trait_hash_inputs.count(b"TraitA") == 2
+    assert trait_hash_inputs.count(b"TraitB") == 2
+
+
+def test_entity_identity_projection_tracks_physical_units_and_shop_offer_revisions_without_changing_v8():
+    catalog = {"TFT_TestChampion": 17}
+    row = _metadata()
+    player = row["native_player_state"]
+    player["shop"][0] = _unit(True, "TFT_TestChampion", 1, 3)
+    player["shop"][0]["uuid"] = "unit-shop-0"
+    player["shop_offer_revisions"] = [4, 0, 0, 0, 0]
+
+    projected = project_native_player_state(row, catalog)
+    identities = projected["entity_identity"]
+    assert len(identities["occupied"]) == SEMANTIC_ENTITY_SLOTS
+    assert len(identities["unit_uuids"]) == SEMANTIC_ENTITY_SLOTS
+    assert identities["occupied"][0] is True
+    assert identities["unit_uuids"][0] == "unit-board-0"
+    assert identities["occupied"][28] is True
+    assert identities["unit_uuids"][28] == "unit-bench-0"
+    assert identities["occupied"][37] is True
+    assert identities["unit_uuids"][37] == "unit-shop-0"
+    assert identities["shop_offer_revisions"][0] == 4
+
+    # Identity metadata is deliberately not a v8 policy feature or hash input.
+    baseline = _metadata()
+    baseline_projection = project_native_player_state(baseline, catalog)
+    changed_identity = _metadata()
+    changed_identity["native_player_state"]["board"][0]["uuid"] = "replacement-unit"
+    changed_identity["native_player_state"]["bench"][0]["uuid"] = "replacement-bench"
+    changed_projection = project_native_player_state(changed_identity, catalog)
+    assert changed_projection["numeric"] == baseline_projection["numeric"]
+    assert changed_projection["champion_ids"] == baseline_projection["champion_ids"]
+    assert changed_projection["sha256"] == baseline_projection["sha256"]
+
+    changed_shop = _metadata()
+    changed_shop["native_player_state"]["shop_offer_revisions"] = [9, 0, 0, 0, 0]
+    changed_shop_projection = project_native_player_state(changed_shop, catalog)
+    assert changed_shop_projection["entity_identity"]["shop_offer_revisions"][0] == 9
+    assert changed_shop_projection["sha256"] == baseline_projection["sha256"]
+
+
+def test_entity_identity_projection_rejects_duplicate_or_missing_physical_uuid():
+    catalog = {"TFT_TestChampion": 17}
+    duplicate = _metadata()
+    duplicate["native_player_state"]["bench"][0]["uuid"] = "unit-board-0"
+    with pytest.raises(ValueError, match="duplicate physical unit UUID"):
+        project_native_player_state(duplicate, catalog)
+
+    missing = _metadata()
+    missing["native_player_state"]["board"][0]["uuid"] = ""
+    with pytest.raises(ValueError, match="no physical unit UUID"):
+        project_native_player_state(missing, catalog)
+
+    empty_with_identity = _metadata()
+    empty_with_identity["native_player_state"]["board"][1]["uuid"] = "stale-unit"
+    with pytest.raises(ValueError, match="empty board\\[1\\]"):
+        project_native_player_state(empty_with_identity, catalog)
+
+
+def test_native_champion_internal_id_is_authoritative_and_catalog_checked():
+    catalog = {"TFT_TestChampion": 17}
+    row = _metadata()
+    row["native_player_state"]["board"][0]["champion_internal_id"] = 18
+    with pytest.raises(ValueError, match="diverges from the loaded catalog"):
+        project_native_player_state(row, catalog)
+
+    row = _metadata()
+    row["native_player_state"]["board"][0]["champion_internal_id"] = 17
+    projected = project_native_player_state(row, catalog)
+    assert projected["champion_ids"][0] == 18
+
+
+def test_entity_identity_projection_requires_slot_aligned_shop_revisions():
+    catalog = {"TFT_TestChampion": 17}
+    row = _metadata()
+    row["native_player_state"]["shop_offer_revisions"] = [1, 2]
+    with pytest.raises(ValueError, match="five slot-aligned"):
+        project_native_player_state(row, catalog)
+
+
+def test_native_item_numpy_views_preserve_v8_projection_and_validate_contract():
+    catalog = {"TFT_TestChampion": 17}
+    list_backed = _metadata()
+    expected = project_native_player_state(list_backed, catalog)
+
+    native = _metadata()
+    state = native["native_player_state"]
+    shapes = {
+        "item_component_features": (10,),
+        "item_inventory_features": (9, 17),
+        "item_recipe_features": (100, 17),
+        "item_inventory_target_fit": (9, 37),
+        "item_recipe_target_fit": (100, 37),
+        "pending_anvil_option_features": (9, 11),
+    }
+    for field, shape in shapes.items():
+        values = np.asarray(state[field], dtype=np.float32).reshape(shape)
+        values.setflags(write=False)
+        state[field] = values
+
+    actual = project_native_player_state(native, catalog)
+    assert actual["numeric"] == expected["numeric"]
+    assert actual["champion_ids"] == expected["champion_ids"]
+    assert actual["sha256"] == expected["sha256"]
+
+    writable_metadata = _metadata()
+    writable = writable_metadata["native_player_state"]
+    writable["item_component_features"] = np.zeros((10,), dtype=np.float32)
+    with pytest.raises(ValueError, match="invalid native view contract"):
+        project_native_player_state(writable_metadata, catalog)
+
+    non_finite_metadata = _metadata()
+    non_finite = non_finite_metadata["native_player_state"]
+    values = np.zeros((10,), dtype=np.float32)
+    values[0] = np.nan
+    values.setflags(write=False)
+    non_finite["item_component_features"] = values
+    with pytest.raises(ValueError, match="non-finite"):
+        project_native_player_state(non_finite_metadata, catalog)
+
+    out_of_range_metadata = _metadata()
+    out_of_range = np.zeros((10,), dtype=np.float32)
+    out_of_range[0] = 1.01
+    out_of_range.setflags(write=False)
+    out_of_range_metadata["native_player_state"]["item_component_features"] = out_of_range
+    with pytest.raises(ValueError, match=r"outside \[0, 1\]"):
+        project_native_player_state(out_of_range_metadata, catalog)
+
+
+
+def test_semantic_v9_projects_only_valid_composition_target_level():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": True,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "five_cost_carry_level_9_with_healthy_horizon",
+        "composition_target_level_evidence": {
+            "available_mask": 2047,
+            "round": 12,
+            "stage": 3,
+            "current_level": 6,
+            "gold": 42,
+            "hp": 87.5,
+            "board_strength": 0.25,
+            "main_carry_cost": 5,
+            "main_carry_available": True,
+            "available_target_units": 2,
+            "target_unit_count": 2,
+            "target_unit_cost_total": 28,
+        },
+    })
+    projected = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert projected["numeric"][70] == 1.0
+    assert projected["numeric"][71] == 0.9
+
+
+def test_semantic_v9_rejects_target_level_detached_from_active_composition():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 2,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "five_cost_carry_level_9_with_healthy_horizon",
+        "composition_target_level_evidence": {
+            "available_mask": 2047,
+            "round": 12,
+            "stage": 3,
+            "current_level": 6,
+            "gold": 42,
+            "hp": 87.5,
+            "board_strength": 0.25,
+            "main_carry_cost": 5,
+            "main_carry_available": True,
+            "available_target_units": 2,
+            "target_unit_count": 2,
+            "target_unit_cost_total": 28,
+        },
+    })
+    with pytest.raises(ValueError, match="detached from active composition"):
+        project_native_player_state(metadata, {"TFT_TestChampion": 17})
+
+
+def test_semantic_v9_rejects_numeric_target_when_target_evidence_is_unavailable():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic["composition_target_level"] = 8
+    with pytest.raises(ValueError, match="must not fabricate"):
+        project_native_player_state(metadata, {"TFT_TestChampion": 17})
+
+
+
+def test_semantic_v8_checkpoint_has_explicit_v9_target_level_warm_start():
+    import copy
+    import hashlib
+    import json
+
+    catalog = {"TFT_TestChampion": 17}
+    current = build_semantic_state_checkpoint_contract(catalog)
+    historical = copy.deepcopy(current)
+    payload = historical["contract"]
+    payload["contract_id"] = "tft.ppo.semantic-native-state.v8"
+    payload["version"] = 8
+    payload["source"]["contract_version"] = 7
+    payload["strategic_owner_source"]["contract_version"] = 3
+    payload["global_features"] = payload["global_features"][:-2]
+    payload["numeric_dimension"] -= 2
+    payload["encoder"]["numeric_plus_embedding_input_dim"] -= 2
+    canonical = json.dumps(
+        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    historical["sha256"] = hashlib.sha256(canonical).hexdigest()
+
+    validate_semantic_state_checkpoint_integrity(historical)
+    validate_semantic_state_warm_start_migration(historical, catalog)
+    with pytest.raises(ValueError, match="incompatible"):
+        validate_semantic_state_checkpoint_contract(historical, catalog)
+
+
+
+def test_stale_target_level_plan_remains_auditable_but_is_masked_from_ppo():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": False,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level": 9,
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "missing_or_invalid_gold_evidence",
+        "composition_target_level_previous": 0,
+        "composition_target_level_revision_reason": "",
+    })
+    projected = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert projected["numeric"][70] == 0.0
+    assert projected["numeric"][71] == 0.0
+
+
+
+def test_target_level_revision_rationale_is_bound_into_semantic_identity():
+    metadata = _metadata()
+    strategic = metadata["native_player_state"]["strategic_state"]
+    strategic.update({
+        "composition_target_level_valid": True,
+        "composition_target_level_evidence_current": True,
+        "composition_target_level_composition_id": "comp-a",
+        "composition_target_level": 8,
+        "composition_target_level_previous": 9,
+        "composition_target_level_revision_reason": "target_level_reduced_after_material_feasibility_pressure",
+        "composition_target_level_plan_version": 2,
+        "composition_target_level_composition_version": 3,
+        "composition_target_level_selected_round": 9,
+        "composition_target_level_reason": "target_level_reduced_after_material_feasibility_pressure",
+        "composition_target_level_provenance": "native.composition-target-level.v1",
+        "composition_target_level_evidence": {
+            "available_mask": 2047,
+            "round": 12,
+            "stage": 3,
+            "current_level": 6,
+            "gold": 42,
+            "hp": 87.5,
+            "board_strength": 0.25,
+            "main_carry_cost": 5,
+            "main_carry_available": True,
+            "available_target_units": 2,
+            "target_unit_count": 2,
+            "target_unit_cost_total": 28,
+        },
+    })
+    first = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert first["numeric"][70] == 1.0
+    assert first["numeric"][71] == 0.8
+    assert first["identity"]["strategic_owner_provenance"]["composition_target_level_previous"] == 9
+
+    strategic["composition_target_level_revision_reason"] = (
+        "target_level_reduced_after_late_stage_horizon_pressure"
+    )
+    second = project_native_player_state(metadata, {"TFT_TestChampion": 17})
+    assert second["sha256"] != first["sha256"]
+
+
+def test_semantic_v9_preserves_economy_progression_and_shop_context():
+    row = _metadata()
+    player = row["native_player_state"]
+    player.update({
+        "hp": 63.0,
+        "damage_taken": 37.0,
+        "wins": 9,
+        "losses": 4,
+        "gold": 83,
+        "level": 8,
+        "xp": 6,
+        "win_streak": 4,
+        "loss_streak": 0,
+        "gold_before_interest": 83,
+        "interest_if_resolved_now": 5,
+        "placement": 2,
+        "opponent_id": 5,
+        "actions_taken_this_round": 7,
+        "board_move_age": list(range(28)),
+    })
+    row["stage"] = 5
+    row["round"] = 31
+    player["strategic_state"]["round"] = 31
+
+    shop_offer = _unit(True, "TFT_TestChampion", 1, 3)
+    shop_offer["uuid"] = "unit-shop-context-0"
+    shop_offer["champion_internal_id"] = 17
+    player["shop"][0] = shop_offer
+    player["shop_offer_revisions"] = [5, 0, 0, 0, 0]
+
+    projected = project_native_player_state(row, {"TFT_TestChampion": 17})
+    numeric = projected["numeric"]
+
+    expected_globals = np.asarray([
+        0.63,                 # hp / 100
+        0.37,                 # damage_taken / 100
+        1.0,                  # alive
+        0.09,                 # wins / 100
+        0.04,                 # losses / 100
+        83.0 / 200.0,         # gold / 200
+        0.8,                  # level / 10
+        0.6,                  # xp / 10
+        0.4,                  # win_streak / 10
+        0.0,                  # loss_streak / 10
+        83.0 / 200.0,         # gold_before_interest / 200
+        1.0,                  # interest_if_resolved_now / 5
+        0.25,                 # placement / 8
+        1.0,                  # placement available
+        1.0,                  # opponent available
+        5.0 / 7.0,            # stage / 7
+        31.0 / 50.0,          # round / 50
+        1.0,                  # active composition valid
+        1.0,                  # direction valid
+        1.0,                  # pivot valid
+        0.0,                  # opportunity cost unavailable
+        7.0 / 9.0,            # free board capacity
+        8.0 / 9.0,            # free bench capacity
+        0.7,                  # actions taken this round / 10
+        *[min(age, 10) / 10.0 for age in range(28)],
+        0.0,                  # planner outputs unavailable
+        0.0,                  # strategic refresh did not fail
+        0.25,                 # board quality
+        0.5,                  # board positional score
+        -0.25,                # board structural score
+        1.0 / 9.0,            # exposed carries
+        2.0 / 9.0,            # frontline count
+        1.0 / 9.0,            # isolated frontline count
+        1.0 / 9.0,            # important unplayed bench units
+        2.0 / 7.0,            # frontline lanes
+        1.0 / 9.0,            # exposed main carries
+        1.0 / 9.0,            # fragile frontline
+        0.0,                  # missing frontline
+        0.0,                  # missing backline
+        2.0 / 28.0,           # active traits
+        0.22,                 # strategic fit
+        0.18,                 # unit quality
+        0.07,                 # trait coherence
+        0.0,                  # current target-level evidence unavailable
+        0.0,                  # target level unavailable
+    ], dtype=np.float32)
+    assert expected_globals.shape == (SEMANTIC_GLOBAL_FEATURES,)
+    np.testing.assert_allclose(
+        np.asarray(numeric[:SEMANTIC_GLOBAL_FEATURES], dtype=np.float32),
+        expected_globals,
+        rtol=0.0,
+        atol=1e-7,
+    )
+
+    shop_entity_start = SEMANTIC_GLOBAL_FEATURES + 37 * 45
+    assert numeric[shop_entity_start] == 1.0
+    assert numeric[shop_entity_start + 1] == 1.0 / 3.0
+    assert numeric[shop_entity_start + 2] == 3.0 / 5.0
+    assert projected["champion_ids"][37] == 18
+    assert projected["entity_identity"]["shop_offer_revisions"][0] == 5

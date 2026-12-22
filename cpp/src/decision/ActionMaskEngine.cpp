@@ -215,14 +215,16 @@ bool ActionMaskEngine::is_valid_board_move(
 
     const auto move_type = *result.move_type;
     const auto unit = identity_of(state.board[*source_index]);
-    ++diagnostics.board_move_candidates;
+    if (anti_loop.metrics_enabled()) ++diagnostics.board_move_candidates;
 
     const auto anti_loop_reason = anti_loop.get_block_reason(
         move_type_name(move_type), source, target, unit
     );
     if (anti_loop_reason.has_value()) {
-        ++diagnostics.board_move_blocked_anti_loop;
-        record_block_reason(diagnostics, *anti_loop_reason);
+        if (anti_loop.metrics_enabled()) {
+            ++diagnostics.board_move_blocked_anti_loop;
+            record_block_reason(diagnostics, *anti_loop_reason);
+        }
         if (block_reason) *block_reason = *anti_loop_reason;
         return false;
     }
@@ -239,12 +241,12 @@ bool ActionMaskEngine::is_valid_board_move(
     current_signature.swap_board_slots(*source_index, *target_index);
 
     if (resulting_state_seen) {
-        ++diagnostics.board_move_blocked_seen_state;
+        if (anti_loop.metrics_enabled()) ++diagnostics.board_move_blocked_seen_state;
         if (block_reason) *block_reason = "cycle";
         return false;
     }
 
-    ++diagnostics.board_move_valid;
+    if (anti_loop.metrics_enabled()) ++diagnostics.board_move_valid;
     return true;
 }
 
@@ -277,14 +279,16 @@ bool ActionMaskEngine::is_valid_bench_to_board_move(
     }
 
     const auto unit = identity_of(state.bench[*bench_index]);
-    ++diagnostics.bench_move_candidates;
+    if (anti_loop.metrics_enabled()) ++diagnostics.bench_move_candidates;
 
     const auto anti_loop_reason = anti_loop.get_block_reason(
         move_type_name(*result.move_type), bench_slot, target, unit
     );
     if (anti_loop_reason.has_value()) {
-        ++diagnostics.bench_move_blocked_anti_loop;
-        record_block_reason(diagnostics, *anti_loop_reason);
+        if (anti_loop.metrics_enabled()) {
+            ++diagnostics.bench_move_blocked_anti_loop;
+            record_block_reason(diagnostics, *anti_loop_reason);
+        }
         if (block_reason) *block_reason = *anti_loop_reason;
         return false;
     }
@@ -297,12 +301,12 @@ bool ActionMaskEngine::is_valid_bench_to_board_move(
     current_signature.swap_board_bench(*target_index, *bench_index);
 
     if (resulting_state_seen) {
-        ++diagnostics.bench_move_blocked_seen_state;
+        if (anti_loop.metrics_enabled()) ++diagnostics.bench_move_blocked_seen_state;
         if (block_reason) *block_reason = "cycle";
         return false;
     }
 
-    ++diagnostics.bench_move_valid;
+    if (anti_loop.metrics_enabled()) ++diagnostics.bench_move_valid;
     return true;
 }
 

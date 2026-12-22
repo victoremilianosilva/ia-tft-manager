@@ -38,4 +38,22 @@ inline std::int32_t additional_one_star_copies_to_two_star(
     return std::max(0, 3 - available);
 }
 
+ 
+// Marginal value of one legal 1-star shop copy, expressed as the fraction of
+// the remaining native recipe needed for the next upgrade. This is factual
+// copy progression only; it does not infer composition fit or future combat.
+inline double marginal_one_star_copy_opportunity_value(
+    const std::array<std::int32_t, 4>& owned_by_star,
+    std::int32_t highest_star
+) noexcept {
+    if (highest_star < 0 || highest_star >= 3) return 0.0;
+    if (highest_star == 0) return 1.0 / 3.0;
+    if (highest_star == 1) {
+        const auto owned = std::clamp(owned_by_star[1], 0, 2);
+        return 1.0 / static_cast<double>(3 - owned);
+    }
+    const auto partial_one_star = std::clamp(owned_by_star[1], 0, 2);
+    return 1.0 / (3.0 * static_cast<double>(3 - partial_one_star));
+}
+
 } // namespace tft::strategy

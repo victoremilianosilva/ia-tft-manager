@@ -1,12 +1,36 @@
-import unittest
+import pytest
+import torch
 
+from semantic_observation import SEMANTIC_NUMERIC_DIM, SEMANTIC_STATE_CONTRACT_ID
 from economy_finetuning.scenario_generator import (
-    SCENARIOS, decode_observation, matching_scenarios,
+    SCENARIOS,
+    scenario_catalog,
+    scenario_match_matrix,
 )
 
 
-class ScenarioGeneratorTests(unittest.TestCase):
-    EXPECTED_CURRICULUM = (
+def _semantic_batch(rows=8):
+    numeric = torch.zeros((rows, SEMANTIC_NUMERIC_DIM), dtype=torch.float32)
+    numeric[:, 0] = 0.55
+    numeric[:, 5] = 0.20
+    numeric[:, 6] = 0.60
+    numeric[:, 8] = 0.30
+    numeric[:, 9] = 0.10
+    numeric[:, 15] = 3.0 / 7.0
+    numeric[:, 16] = 21.0 / 50.0
+    return {"contract_id": SEMANTIC_STATE_CONTRACT_ID, "numeric": numeric}
+
+
+def _scenario_ids(matches, player):
+    return {
+        SCENARIOS[index].scenario_id
+        for index in range(len(SCENARIOS))
+        if bool(matches[index, player])
+    }
+
+
+def test_catalog_matches_the_current_focused_curriculum():
+    expected = (
         "critical_hp_high_gold",
         "late_game_high_gold_underleveled",
         "econ_gold_reserve",
@@ -16,52 +40,46 @@ class ScenarioGeneratorTests(unittest.TestCase):
         "all_in_emergency",
         "slowroll_winstreak",
     )
-
-    def test_catalog_matches_the_current_focused_curriculum(self):
-        ids = tuple(item.scenario_id for item in SCENARIOS)
-        self.assertEqual(ids, self.EXPECTED_CURRICULUM)
-        self.assertTrue(all(item.trainable for item in SCENARIOS))
-        self.assertTrue(all(item.reward_mode == "native" for item in SCENARIOS))
-
-    def test_decodes_documented_core_fields(self):
-        obs = [0.75, 1.2, 6 / 9, 0, 0, 0, 0.5] + [0.0] * 3 + [0, 0, 1, 0, 0, 0, 0]
-        state = decode_observation(obs)
-        self.assertAlmostEqual(state["hp"], 75.0)
-        self.assertAlmostEqual(state["gold"], 60.0)
-        self.assertAlmostEqual(state["level"], 6.0)
-        self.assertNotIn("strategy", state)
-        self.assertNotIn("strategy_name", state)
-
-    def test_critical_hp_scenario_matches_factual_hp_gold_and_stage(self):
-        state = {
-            "hp": 20, "gold": 90, "level": 6, "stage": 4,
-            "round_number": 21, "strategy": 2,
-        }
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertIn("critical_hp_high_gold", ids)
-
-    def test_slowroll_winstreak_requires_winstreak_and_level_window(self):
-        state = {
-            "hp": 80, "gold": 60, "level": 6, "stage": 4,
-            "round_number": 19, "strategy": 3, "win_streak": 2,
-        }
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertIn("slowroll_winstreak", ids)
-        state["win_streak"] = 1
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertNotIn("slowroll_winstreak", ids)
-
-    def test_econ_gold_reserve_is_factual_and_independent_of_legacy_strategy(self):
-        state = {
-            "hp": 70, "gold": 40, "level": 7, "stage": 4,
-            "round_number": 19, "strategy": 0,
-        }
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertIn("econ_gold_reserve", ids)
-        state["strategy"] = 2
-        ids = {item.scenario_id for item in matching_scenarios(state)}
-        self.assertIn("econ_gold_reserve", ids)
+    assert tuple(item.scenario_id for item in SCENARIOS) == expected
+    catalog = scenario_catalog()
+    assert tuple(item["scenario_id"] for item in catalog) == expected
+    assert all(item["trainable"] for item in catalog)
+    assert all("strategies" not in item and "reward_mode" not in item for item in catalog)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_scenario_matrix_matches_critical_hp_and_gold_from_native_features():
+    semantic = _semantic_batch()
+    semantic["numeric"][3, 0] = 0.20
+    semantic["numeric"][3, 5] = 0.45
+    features, matches = scenario_match_matrix(semantic)
+    assert features.shape == (8, 7)
+    assert "critical_hp_high_gold" in _scenario_ids(matches, 3)
+
+
+def test_scenario_matrix_uses_factual_winstreak_and_level_window():
+    semantic = _semantic_batch()
+    semantic["numeric"][2, 8] = 0.20
+    _, matches = scenario_match_matrix(semantic)
+    assert "slowroll_winstreak" in _scenario_ids(matches, 2)
+
+    semantic["numeric"][2, 8] = 0.10
+    _, matches = scenario_match_matrix(semantic)
+    assert "slowroll_winstreak" not in _scenario_ids(matches, 2)
+
+
+def test_econ_gold_reserve_matches_native_gold_feature():
+    semantic = _semantic_batch()
+    _, matches = scenario_match_matrix(semantic)
+    assert "econ_gold_reserve" in _scenario_ids(matches, 0)
+
+
+def test_scenario_matrix_rejects_wrong_contract_and_nonfinite_features():
+    semantic = _semantic_batch()
+    semantic["contract_id"] = "tft.ppo.semantic-native-state.v7"
+    with pytest.raises(ValueError, match="semantic-state v8 contract"):
+        scenario_match_matrix(semantic)
+
+    semantic = _semantic_batch()
+    semantic["numeric"][2, 5] = float("nan")
+    with pytest.raises(ValueError, match="non-finite"):
+        scenario_match_matrix(semantic)

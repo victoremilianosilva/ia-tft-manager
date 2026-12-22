@@ -78,25 +78,27 @@ def test_native_strategic_owner_is_initialized_without_optional_audit_sidecar():
     reset_end = source.index("impl_->round = 0;", reset_start)
     reset = source[reset_start:reset_end]
 
-    sidecar_gate = reset.index(
-        "if (!impl_->strategic_audit_path.empty())"
+    sidecar_cleanup = reset.index(
+        "if (!impl_->strategic_audit_path.empty() &&"
     )
-    sidecar_cleanup_end = reset.index(
-        "// The unified state machine is a native strategic owner used by PPO;",
-        sidecar_gate,
+    runtime_comment = reset.index(
+        "// The unified state machine is a native strategic owner used by PPO;"
     )
     runtime_initialization = reset.index(
         "for (std::size_t i = 0; i < kPlayersPerLobby; ++i)",
-        sidecar_cleanup_end,
+        runtime_comment,
     )
 
-    # The optional JSONL path may control diagnostics only. The native owner
-    # must be created for every player even when no audit path was configured.
-    assert reset.index("}", sidecar_gate) < runtime_initialization
+    # Sidecar cleanup is optional diagnostics only. Runtime ownership must
+    # be initialized for every player independently of sidecar configuration.
+    assert sidecar_cleanup < runtime_comment < runtime_initialization
     assert "std::make_unique<strategy::UnifiedStrategicRuntime>" in reset[
         runtime_initialization:
     ]
     assert "impl_->strategic_audit_path);" in reset[runtime_initialization:]
+    assert "JSONL sidecar is optional diagnostics, not a runtime activation gate" in reset
+
+
 
 def test_action_comparison_requires_nonempty_exact_candidate_identity():
     source = ENGINE_SOURCE.read_text(encoding="utf-8")

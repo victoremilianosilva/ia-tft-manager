@@ -12,10 +12,16 @@ Exemplos:
 from __future__ import annotations
 
 import argparse
+import faulthandler
+import hashlib
 import json
+import os
 import re
+import sqlite3
 import sys
 import tempfile
+import time
+import traceback
 from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
@@ -45,6 +51,55 @@ def add_issue(report: dict, severity: str, code: str, player: str, rnd: str,
         "severity": severity, "code": code, "player": player, "round": rnd or "?",
         "step": step, "message": message, "evidence": evidence,
     })
+
+
+def deduplicate_issues_disk_backed(issues, progress_callback=None):
+    """Deduplicate findings on disk while preserving first-seen order and exact counts."""
+    try:
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, connect_temporary_sqlite,
+        )
+    except ImportError:
+        from partitioned_artifacts import (
+            DiskBackedJsonEntries, connect_temporary_sqlite,
+        )
+    unique = DiskBackedJsonEntries()
+    connection = connect_temporary_sqlite()
+    connection.execute(
+        "CREATE TABLE issue_identity (identity_key TEXT PRIMARY KEY) WITHOUT ROWID"
+    )
+    summary: Counter[str] = Counter()
+    processed = 0
+    try:
+        for item in issues:
+            processed += 1
+            key = (
+                item["severity"], item["code"], item["player"],
+                item["round"], item["step"], item["message"],
+            )
+            encoded_key = json.dumps(
+                key, ensure_ascii=False, separators=(",", ":"), default=str
+            )
+            inserted = connection.execute(
+                "INSERT OR IGNORE INTO issue_identity(identity_key) VALUES (?)",
+                (encoded_key,),
+            ).rowcount
+            if inserted:
+                unique.append(item)
+                summary[item["severity"]] += 1
+            if callable(progress_callback) and (
+                processed % 256 == 0
+            ):
+                progress_callback(processed)
+        connection.commit()
+    except BaseException:
+        unique.close()
+        raise
+    finally:
+        connection.close()
+    if callable(progress_callback):
+        progress_callback(processed)
+    return unique, dict(summary), processed
 
 
 def get_round(entry: dict) -> str:
@@ -115,13 +170,40 @@ def positions(state: dict) -> dict:
     return result
 
 
+def _ordered_entries(entries):
+    """Use disk-backed ordering when available; retain legacy list semantics."""
+    iterator = getattr(entries, "iter_sorted", None)
+    if callable(iterator):
+        return iterator()
+    return sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+
+
 def read_json(path: Path):
+    manifest_path = path.with_name(path.name + ".manifest.json")
+    partitioned = manifest_path.is_file()
+    if not partitioned and path.is_file() and path.stat().st_size < 4096:
+        try:
+            pointer = json.loads(path.read_text(encoding="utf-8-sig"))
+            partitioned = pointer.get("log_format") == "tft_player_log_partitioned"
+        except (OSError, json.JSONDecodeError):
+            pass
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
+        from viewer.partitioned_artifacts import (
+            find_orphaned_json_document_parts, read_partitioned_json_document,
+        )
+        data = read_partitioned_json_document(path)
+        orphaned_parts = find_orphaned_json_document_parts(path)
+        if orphaned_parts:
+            print(
+                f"[WARN] {path.name}: partes JSON órfãs de gravação interrompida: {orphaned_parts}",
+                file=sys.stderr,
+            )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        if partitioned:
+            raise ValueError(f"Log JSON particionado íntegro não pôde ser validado: {path}: {exc}") from exc
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return None
-    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+    if not isinstance(data, dict) or not hasattr(data.get("entries"), "__iter__") or not hasattr(data.get("entries"), "__len__"):
         print(f"[WARN] Formato não reconhecido em {path}", file=sys.stderr)
         return None
     return data
@@ -188,12 +270,14 @@ def _plan_signature(state: dict) -> tuple:
             _normalized_unit_id(state.get("comp_focus")),
             tuple(sorted(_normalized_unit_id(x) for x in (state.get("core_units") or []))))
 
-def _sale_funds_next_action(actions: list[tuple], sale_index: int, sale_round: str,
+def _sale_funds_next_action(actions, sale_index: int, sale_round: str,
                             gold_before_sale: int, gold_after_sale: int) -> bool:
     """Return true only when sale proceeds make the next real spend affordable."""
-    for later_entry, later_payload, later_action in actions[sale_index + 1:sale_index + 3]:
+    for later_entry in actions[sale_index + 1:sale_index + 3]:
         if get_round(later_entry) != sale_round:
             break
+        later_payload = later_entry.get("payload") or {}
+        later_action = later_payload.get("action") or []
         name = str(later_payload.get("action_name") or
                    ACTION_NAMES.get(later_action[0], "UNKNOWN"))
         cost = 0
@@ -214,14 +298,17 @@ def _sale_funds_next_action(actions: list[tuple], sale_index: int, sale_round: s
 
 def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> None:
     """Correlate buys/sells and count comp-core sales only after the comp decision."""
-    actions = []
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    actions = DiskBackedJsonEntries()
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished"):
             continue
         payload = entry.get("payload") or {}
-        action = payload.get("action") or []
-        if action:
-            actions.append((entry, payload, action))
+        if payload.get("action"):
+            actions.append(entry)
 
     def direction_of(state: dict, payload: dict | None = None) -> str:
         payload = payload or {}
@@ -242,7 +329,8 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     # composition_decision_round field.
     decision_start_index = None
     decision_round = None
-    for idx, (entry, payload, _action) in enumerate(actions):
+    for idx, entry in enumerate(actions):
+        payload = entry.get("payload") or {}
         state_after = payload.get("state_after") or {}
         strategy_after = payload.get("strategy_after") or {}
         explicit_round = (state_after.get("composition_decision_round")
@@ -265,14 +353,19 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
         "composition_decision_found": decision_start_index is not None,
         "composition_decision_round": decision_round,
         "composition_decision_action_index": decision_start_index,
-        "classified_sales": {}, "purchase_records": [], "sale_review_records": [],
-        "sale_potential_records": [], "upgrade_potential_sales": 0,
+        "classified_sales": {},
+        "purchase_records": DiskBackedJsonEntries(),
+        "sale_review_records": DiskBackedJsonEntries(),
+        "sale_potential_records": DiskBackedJsonEntries(),
+        "upgrade_potential_sales": 0,
         "high_upgrade_potential_sales": 0,
     }
     purchases = []
     classifications = Counter()
-    sale_review_records = []
-    for idx, (entry, payload, action) in enumerate(actions):
+    sale_review_records = metrics["sale_review_records"]
+    for idx, entry in enumerate(actions):
+        payload = entry.get("payload") or {}
+        action = payload.get("action") or []
         before, after = payload.get("state_before") or {}, payload.get("state_after") or {}
         name = str(payload.get("action_name") or ACTION_NAMES.get(action[0], "UNKNOWN"))
         rnd, step = get_round(entry), entry.get("step")
@@ -405,9 +498,10 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
                 positioning_gain = False
             immediate_board_gain = _board_power(after) > _board_power(before) + 0.5
             future_compensation = []
-            for later_entry, later_payload, _later_action in actions[idx + 1:idx + 4]:
+            for later_entry in actions[idx + 1:idx + 4]:
                 if get_round(later_entry) != rnd:
                     break
+                later_payload = later_entry.get("payload") or {}
                 later_state = later_payload.get("state_after") or {}
                 if not later_state:
                     continue
@@ -504,7 +598,7 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
             intervening = actions[match["buy_action_index"] + 1:idx]
             deployed = bool(match.get("uuid")) and any(
                 any(str(u.get("uuid") or "") == match["uuid"]
-                    for u in _occupied_units((item[1].get("state_after") or {}), "board"))
+                    for u in _occupied_units(((item.get("payload") or {}).get("state_after") or {}), "board"))
                 for item in intervening)
             current_owned_uuids = {
                 str(unit.get("uuid"))
@@ -578,13 +672,21 @@ def audit_purchase_sequences(entries: list[dict], player: str, report: dict) -> 
     metrics["sales_with_demonstrated_compensation"] = sum(
         1 for item in sale_review_records if item["compensated"]
     )
-    values = [float(record.get("strategic_value", 0.0)) for record in metrics["purchase_records"]]
-    metrics["average_strategic_value_per_purchase"] = round(sum(values) / len(values), 4) if values else 0.0
+    strategic_value_sum = 0.0
+    strategic_value_count = 0
+    for record in metrics["purchase_records"]:
+        strategic_value_sum += float(record.get("strategic_value", 0.0))
+        strategic_value_count += 1
+    metrics["average_strategic_value_per_purchase"] = (
+        round(strategic_value_sum / strategic_value_count, 4)
+        if strategic_value_count else 0.0
+    )
     buys = max(1, metrics["buys"])
     metrics["upgrade_completion_rate"] = round(metrics["upgrade_completing_buys"] / buys, 4)
     metrics["positive_comp_fit_rate"] = round(metrics["buys_with_positive_comp_fit"] / buys, 4)
     metrics["board_gain_rate"] = round(metrics["buys_with_board_gain"] / buys, 4)
     metrics["synergy_milestone_rate"] = round(metrics["buys_with_synergy_milestone"] / buys, 4)
+    actions.close()
     report.setdefault("purchase_sequence_metrics", {})[player] = metrics
 
 
@@ -691,13 +793,14 @@ def audit_economic_actions(entries: list[dict], player: str, report: dict) -> No
 
 def audit_xp_stabilization_opportunities(entries: list[dict], player: str, report: dict) -> None:
     """Surface XP/stabilization decision windows without assuming an action was mandatory."""
-    ordered = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") == "action"),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
-    xp_buys = []
-    review_windows = []
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    ordered = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") == "action")
+    xp_buys = DiskBackedJsonEntries()
+    review_windows = DiskBackedJsonEntries()
     for index, entry in enumerate(ordered):
         payload = entry.get("payload") or {}
         before = payload.get("state_before") or {}
@@ -768,7 +871,7 @@ def audit_strategic_planner_diagnostics(entries: list[dict], player: str, report
     reason_counts = Counter()
     generation_reasons = Counter()
     rejection_totals = Counter()
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in (
             "match_started", "action", "round_finished"
         ):
@@ -840,7 +943,7 @@ def audit_composition_direction_changes(entries: list[dict], player: str, report
             "it is a review signal, not proof that the strategic transition was wrong."
         ),
     }
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") != "action":
             continue
         payload = entry.get("payload") or {}
@@ -944,11 +1047,9 @@ def _board_eval_snapshot_valid(state: dict) -> bool:
 
 def audit_board_quality(entries: list[dict], player: str, report: dict) -> None:
     """Aggregate native positional and structural diagnostics exposed by AuditSnapshot."""
-    actions = [
-        entry for entry in entries
-        if isinstance(entry, dict) and entry.get("event_type") == "action"
-        and isinstance((entry.get("payload") or {}).get("state_after"), dict)
-    ]
+    actions = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") == "action"
+               and isinstance((entry.get("payload") or {}).get("state_after"), dict))
     totals = {
         "actions_with_metrics": 0, "positive_quality_delta": 0,
         "negative_quality_delta": 0, "neutral_quality_delta": 0,
@@ -1179,11 +1280,8 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
                     result.append(item_id)
         return result
 
-    ordered = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") in ("action", "round_finished")),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
+    ordered = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") in ("action", "round_finished"))
     for entry in ordered:
         payload = entry.get("payload") or {}
         state = payload.get("state_after") or {}
@@ -1275,6 +1373,44 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
                     if token in value:
                         item_events[token] += 1
 
+
+    # Run the catalog-backed decision audit on the same ordered player events.
+    # This remains diagnostic-only and fails closed when native projections are absent.
+    try:
+        try:
+            from scripts.audit_item_opportunities import audit_item_opportunities
+        except ImportError:
+            from audit_item_opportunities import audit_item_opportunities
+        catalog_path = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+        with catalog_path.open("r", encoding="utf-8") as catalog_stream:
+            active_item_catalog = json.load(catalog_stream)
+        opportunity_rows = []
+        for event in _ordered_entries(entries):
+            if not isinstance(event, dict) or event.get("event_type") not in ("action", "round_finished"):
+                continue
+            event_payload = event.get("payload") or {}
+            if not isinstance(event_payload, dict):
+                continue
+            opportunity_rows.append({
+                "player_id": player,
+                "round": get_round(event),
+                "selected_action": event_payload.get("selected_action", event_payload.get("action")),
+                "action_name": event_payload.get("action_name"),
+                "state_before": event_payload.get("state_before") or {},
+                "state_after": event_payload.get("state_after") or {},
+                "payload": event_payload,
+            })
+        opportunity_audit = audit_item_opportunities(opportunity_rows, active_item_catalog)
+        opportunity_audit["observation_count"] = len(opportunity_audit.get("observations", []))
+        opportunity_audit["observations"] = opportunity_audit.get("observations", [])[:50]
+        report.setdefault("item_opportunity_metrics", {})[player] = opportunity_audit
+    except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
+        report.setdefault("item_opportunity_metrics", {})[player] = {
+            "status": "inconclusive",
+            "reason": f"item_opportunity_audit_unavailable:{type(exc).__name__}",
+            "detail": str(exc),
+        }
+
     report.setdefault("item_state_metrics", {})[player] = {
         "snapshots": snapshots,
         "snapshots_with_item_evidence": evidence_snapshots,
@@ -1308,15 +1444,16 @@ def audit_item_state(entries: list[dict], player: str, report: dict) -> None:
 
 def audit_team_progression(entries: list[dict], player: str, report: dict) -> None:
     """Track separate board strength, bench potential, upgrades, synergies and economy by stage."""
-    actions = sorted(
-        (entry for entry in entries if isinstance(entry, dict)
-         and entry.get("event_type") in ("action", "round_finished")
-         and isinstance((entry.get("payload") or {}).get("state_after"), dict)),
-        key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)),
-    )
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
+    actions = (entry for entry in _ordered_entries(entries)
+               if isinstance(entry, dict) and entry.get("event_type") in ("action", "round_finished")
+               and isinstance((entry.get("payload") or {}).get("state_after"), dict))
     stages = {}
     purchase_classes = Counter()
-    purchase_records = []
+    purchase_records = DiskBackedJsonEntries()
     direction_changes = 0
     positioning_improved = positioning_worsened = 0
     gold_spent_total = 0
@@ -1476,7 +1613,9 @@ def _audit_role(unit: dict) -> str:
         normalized = re.sub(r"[^a-z0-9]+", "", str(value).casefold())
         if any(token in normalized for token in ("tank", "tanker", "frontline", "guardian")):
             return "tank"
-        if any(token in normalized for token in ("carry", "marksman", "mage", "assassin", "backline", "damage")):
+        if "assassin" in normalized:
+            return "assassin"
+        if any(token in normalized for token in ("carry", "marksman", "mage", "backline", "damage")):
             return "carry"
         if any(token in normalized for token in ("fighter", "bruiser", "warrior", "melee")):
             return "fighter"
@@ -1489,22 +1628,37 @@ def _audit_role(unit: dict) -> str:
 
 
 def _audit_row(slot: int, unit: dict, state: dict) -> int | None:
+    from viewer.board_geometry import slot_to_coordinates
+
     for key in ("row", "board_row", "y", "_audit_row"):
         value = unit.get(key)
-        if isinstance(value, int):
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 4:
             return value
     board = state.get("board")
-    if isinstance(board, list) and len(board) >= 28 and all(not isinstance(x, list) for x in board):
-        return slot // 7
+    if isinstance(board, list) and len(board) == 28 and all(not isinstance(x, list) for x in board):
+        try:
+            return slot_to_coordinates(slot)[0]
+        except ValueError:
+            return None
     return None
 
 
 def audit_positioning_and_composition(entries: list[dict], player: str, report: dict) -> None:
     """Flag role/row mismatches and core units absent across consecutive snapshots."""
+    from viewer.board_geometry import frontline_rows_from_state
+    from viewer.positioning_context import assess_positioning_context
+
     emitted_positions = set()
     missing_counts: Counter = Counter()
+    positioning_metrics = report.setdefault("positioning_audit_metrics", {}).setdefault(
+        player, {"snapshots_with_board": 0, "orientation_verified_snapshots": 0,
+                 "orientation_inconclusive_snapshots": 0, "structural_review_alerts": 0,
+                 "carry_protection_review_alerts": 0,
+                 "tactical_threatened_units": 0, "tactical_clear_units": 0,
+                 "tactical_inconclusive_units": 0}
+    )
     missing_reported = set()
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict) or entry.get("event_type") not in ("action", "round_finished", "match_started"):
             continue
         payload = entry.get("payload") or {}
@@ -1517,30 +1671,113 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
             row = _audit_row(slot, unit, state)
             if row is not None:
                 board_rows.append((slot, unit, row, _audit_role(unit)))
+        frontline_rows = frontline_rows_from_state(state)
+        if board_rows:
+            positioning_metrics["snapshots_with_board"] += 1
+            if frontline_rows is None:
+                positioning_metrics["orientation_inconclusive_snapshots"] += 1
+            else:
+                positioning_metrics["orientation_verified_snapshots"] += 1
+        tactical_by_slot = {}
         for slot, unit, row, role in board_rows:
+            tactical = assess_positioning_context(unit, slot, state)
+            tactical_by_slot[slot] = tactical
+            metric_key = {
+                "threatened": "tactical_threatened_units",
+                "clear": "tactical_clear_units",
+            }.get(tactical.get("status"), "tactical_inconclusive_units")
+            positioning_metrics[metric_key] += 1
+            if frontline_rows is None:
+                continue
             ident = str(unit.get("uuid") or unit_name(unit))
-            if row <= 1 and role == "carry":
+            if row in frontline_rows and role == "carry":
                 key = (ident, "carry_front")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "CARRY_IN_FRONTLINE", player, get_round(entry), entry.get("step"),
-                              f"Carry '{unit_name(unit)}' está nas fileiras 0-1; verificar se está exposto sem necessidade.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "CARRY_IN_FRONTLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Carry '{unit_name(unit)}' ocupa uma linha frontal; revisar ameaças e proteção antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-            elif row >= 2 and role in ("tank", "tank_trait"):
+            elif row not in frontline_rows and role in ("tank", "tank_trait"):
                 key = (ident, "tank_back")
                 if key not in emitted_positions:
-                    add_issue(report, "MEDIUM", "TANK_IN_BACKLINE", player, get_round(entry), entry.get("step"),
-                              f"Tanque '{unit_name(unit)}' está nas fileiras 2+; verificar posicionamento.",
-                              {"unit": unit_name(unit), "row": row, "slot": slot, "role": role})
+                    add_issue(report, "LOW", "TANK_IN_BACKLINE_REVIEW", player, get_round(entry), entry.get("step"),
+                              f"Tanque '{unit_name(unit)}' ocupa uma linha não frontal; revisar alcance e ameaças antes de concluir que há erro tático.",
+                              {"classification": "structural_review_only", "placement_verdict": "inconclusive",
+                               "unit": unit_name(unit), "row": row, "slot": slot, "role": role,
+                               "frontline_rows": list(frontline_rows),
+                               "tactical_assessment": tactical_by_slot.get(slot),
+                               "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                               "range_evidence": (
+                                   "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                                   else "unavailable_in_snapshot"
+                               )})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
-        if board_rows and any(role == "carry" for _, _, _, role in board_rows):
-            if not any(row <= 1 and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
+        if frontline_rows is not None:
+            for slot, unit, row, role in board_rows:
+                if role != "carry" or row in frontline_rows:
+                    continue
+                column = slot % 7
+                adjacent_protectors = [
+                    {"unit": unit_name(other), "slot": other_slot,
+                     "row": other_row, "column": other_slot % 7, "role": other_role}
+                    for other_slot, other, other_row, other_role in board_rows
+                    if other_slot != slot
+                    and other_role in ("tank", "tank_trait", "fighter")
+                    and other_row < row
+                    and row - other_row <= 1
+                    and abs((other_slot % 7) - column) <= 1
+                ]
+                if adjacent_protectors:
+                    continue
+                ident = str(unit.get("uuid") or unit_name(unit))
+                key = (ident, "carry_without_adjacent_frontline")
+                if key in emitted_positions:
+                    continue
+                add_issue(
+                    report, "LOW", "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW",
+                    player, get_round(entry), entry.get("step"),
+                    f"Carry '{unit_name(unit)}' não tem tank/fighter adjacente em uma linha à frente; revisar alcance e ameaças antes de concluir que está exposto.",
+                    {
+                        "classification": "structural_review_only",
+                        "placement_verdict": "inconclusive",
+                        "unit": unit_name(unit), "row": row, "column": column,
+                        "slot": slot, "role": role,
+                        "adjacent_frontline_protectors": adjacent_protectors,
+                        "range_evidence": (
+                            "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                            else "unavailable_in_snapshot"
+                        ),
+                        "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
+                        "tactical_assessment": tactical_by_slot.get(slot),
+                    },
+                )
+                positioning_metrics["structural_review_alerts"] += 1
+                positioning_metrics["carry_protection_review_alerts"] += 1
+                emitted_positions.add(key)
+        if frontline_rows is not None and board_rows and any(role == "carry" for _, _, _, role in board_rows):
+            if not any(row in frontline_rows and role in ("tank", "tank_trait", "fighter") for _, _, row, role in board_rows):
                 key = (get_round(entry), "no_frontline")
                 if key not in emitted_positions:
-                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION", player, get_round(entry), entry.get("step"),
-                              "Há carry(s) no tabuleiro, mas não foi identificado tank/fighter nas fileiras da frontline.",
-                              {"board_roles": [{"unit": unit_name(u), "row": row, "role": role}
-                                               for _, u, row, role in board_rows]})
+                    add_issue(report, "LOW", "NO_FRONTLINE_PROTECTION_REVIEW", player, get_round(entry), entry.get("step"),
+                              "Não foi identificado tank/fighter na frontline validada; revisar ameaças, alcance e composição antes de concluir que falta proteção.",
+                              {"classification": "structural_review_only",
+                               "frontline_rows": list(frontline_rows),
+                               "board_roles": [{"unit": unit_name(u), "row": row, "slot": slot, "role": role}
+                                               for slot, u, row, role in board_rows],
+                               "tactical_conclusion": "inconclusive",
+                               "range_evidence": "unavailable_in_snapshot",
+                               "enemy_threat_evidence": "unavailable_in_snapshot"})
+                    positioning_metrics["structural_review_alerts"] += 1
                     emitted_positions.add(key)
         core = state.get("core_units") or state.get("comp_units") or state.get("core_champions") or []
         if isinstance(core, list):
@@ -1625,24 +1862,33 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
         "decision_state_missing": 0, "reward_channels_complete": 0,
         "reward_channels_partial": 0, "by_strategy_action": {}, "by_action": {},
         "by_strategy": {}, "unit_identity_observations": 0, "unit_additions": 0, "unit_removals": 0})
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    for entry in _ordered_entries(entries):
         if not isinstance(entry, dict):
             continue
         p = entry.get("payload") or {}
-        if entry.get("event_type") == "round_finished":
+        event_type = entry.get("event_type")
+        if event_type == "round_finished":
             report.setdefault("round_outcome_timeline", []).append({
                 "player": player,
                 "round": get_round(entry),
                 "step": entry.get("step"),
                 "sequence_id": entry.get("sequence_id"),
+                "engine_match_id": p.get("engine_match_id"),
+                "episode_id": p.get("episode_id"),
+                "engine_instance_id": p.get("engine_instance_id"),
+                "decision_sequence": p.get("decision_sequence"),
+                "player_decision_sequence": p.get("player_decision_sequence"),
                 "state_after": p.get("state_after") or {},
                 "source_payload": p,
                 "combat_reward": p.get("combat_reward"),
                 "reward": p.get("reward"),
                 "placement": (p.get("state_after") or {}).get("placement"),
             })
-            continue
-        if entry.get("event_type") != "action":
+            # The round boundary also carries the action that closed the round.
+            # Keep the outcome record above and reconcile that action exactly once.
+            if not p.get("action"):
+                continue
+        elif event_type != "action":
             continue
         before, after = p.get("state_before") or {}, p.get("state_after") or {}
         ctx, mask, rewards = p.get("decision_context") or {}, p.get("legal_action_audit") or {}, p.get("reward_components") or {}
@@ -1694,6 +1940,13 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
             stats["unit_removals"] += len(removed)
         timeline.append({
             "player": player, "step": entry.get("step"), "sequence_id": entry.get("sequence_id"),
+            "player_decision_sequence": p.get("player_decision_sequence"),
+            "decision_sequence": p.get("decision_sequence"),
+            "engine_match_id": p.get("engine_match_id"),
+            "episode_id": p.get("episode_id"),
+            "engine_instance_id": p.get("engine_instance_id"),
+            "composition_id": p.get("composition_id"),
+            "composition_version": p.get("composition_version"),
             "round": get_round(entry), "timestamp": entry.get("timestamp"),
             "action": p.get("action"), "action_name": action_name, "strategy": strategy,
             "strategy_reason": ctx.get("strategy_reason") or before.get("strategy_reason"),
@@ -1713,14 +1966,50 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
 
 
 
-def _active_entries_before_elimination(entries: list[dict]) -> tuple[list[dict], int]:
-    """Keep decisions made while alive; drop elimination snapshots and later events.
+def _active_entries_before_elimination(
+    entries, *, compact_in_place: bool = False
+):
+    """Keep active decisions, using a second disk-backed sequence for partitioned logs.
 
     The action causing elimination remains valid because state_before was alive.
     Its terminal state is not used as a living-player final economy snapshot.
+    In-place compaction avoids retaining a second full list of large event payloads.
     """
-    active, eliminated, ignored = [], False, 0
-    for entry in sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))):
+    if callable(getattr(entries, "iter_sorted", None)):
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+        active = DiskBackedJsonEntries()
+        eliminated = False
+        ignored = 0
+        for entry in entries.iter_sorted():
+            if not isinstance(entry, dict):
+                continue
+            before, after = get_state(entry, "state_before"), get_state(entry, "state_after")
+            context = (entry.get("payload") or {}).get("decision_context") or {}
+            before_alive = before.get("alive", context.get("alive"))
+            before_dead = before_alive is False or bool(before.get("eliminated"))
+            after_dead = after.get("alive") is False or bool(after.get("eliminated"))
+            if eliminated or before_dead:
+                ignored += 1
+                eliminated = True
+                continue
+            active.append(entry)
+            if after_dead:
+                eliminated = True
+        entries.close()
+        return active, ignored
+    ordered = entries if compact_in_place and isinstance(entries, list) else sorted(
+        entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0))
+    )
+    if compact_in_place:
+        ordered.sort(key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+        active = ordered
+        write_index = 0
+    else:
+        active = []
+        write_index = -1
+    eliminated = False
+    ignored = 0
+    for entry in ordered:
         if not isinstance(entry, dict):
             continue
         before, after = get_state(entry, "state_before"), get_state(entry, "state_after")
@@ -1732,9 +2021,15 @@ def _active_entries_before_elimination(entries: list[dict]) -> tuple[list[dict],
             ignored += 1
             eliminated = True
             continue
-        active.append(entry)
+        if compact_in_place:
+            active[write_index] = entry
+            write_index += 1
+        else:
+            active.append(entry)
         if after_dead:
             eliminated = True
+    if compact_in_place:
+        del active[write_index:]
     return active, ignored
 
 
@@ -1745,15 +2040,29 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         player_id = raw_id + 1 if isinstance(raw_id, int) else path.stem
     player = f"Jogador {player_id}"
     report["players_seen"].add(str(player_id))
-    report["entries_read"] += len(doc["entries"])
-    entries, ignored_after_elimination = _active_entries_before_elimination(doc["entries"])
+    entries_total = len(doc["entries"])
+    report["entries_read"] += entries_total
+    entries, ignored_after_elimination = _active_entries_before_elimination(
+        doc["entries"], compact_in_place=True
+    )
+    doc["entries"] = entries
     report.setdefault("elimination_filter", {})[player] = {
-        "entries_total": len(doc["entries"]),
+        "entries_total": entries_total,
         "entries_analyzed_while_alive": len(entries),
         "entries_ignored_after_elimination": ignored_after_elimination,
         "active_action_count": sum(1 for entry in entries if isinstance(entry, dict) and entry.get("event_type") == "action"),
     }
     audit_purchase_sequences(entries, player, report)
+    try:
+        from viewer.purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    except ImportError:
+        from purchase_unit_lifecycle_audit import audit_purchase_unit_lifecycle
+    audit_purchase_unit_lifecycle(entries, player, report)
+    try:
+        from viewer.behavior_loop_audit import audit_behavior_loops
+    except ImportError:
+        from behavior_loop_audit import audit_behavior_loops
+    audit_behavior_loops(entries, player, report, window=max(4, loop_window))
     audit_economic_actions(entries, player, report)
     audit_xp_stabilization_opportunities(entries, player, report)
     audit_composition_direction_changes(entries, player, report)
@@ -1766,11 +2075,17 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
     outcomes_start = len(report.setdefault("round_outcome_timeline", []))
     audit_decision_context(entries, player, report)
     document_match_id = doc.get("match_id")
-    for event in report["decision_timeline"][timeline_start:]:
+    # Stamp only records appended for this player without allocating temporary
+    # slices proportional to the player's decision/outcome count.
+    decision_timeline = report["decision_timeline"]
+    for event_index in range(timeline_start, len(decision_timeline)):
+        event = decision_timeline[event_index]
         event["source_file"] = path.name
         if document_match_id:
             event["match_id"] = document_match_id
-    for outcome in report["round_outcome_timeline"][outcomes_start:]:
+    outcome_timeline = report["round_outcome_timeline"]
+    for outcome_index in range(outcomes_start, len(outcome_timeline)):
+        outcome = outcome_timeline[outcome_index]
         outcome["source_file"] = path.name
         if document_match_id:
             outcome["match_id"] = document_match_id
@@ -1778,7 +2093,7 @@ def audit_json(path: Path, doc: dict, report: dict, loop_window: int, comp_windo
         report.setdefault("session_metadata", {}).setdefault("match_id", document_match_id)
     report["log_files"].append(str(path))
 
-    entries = sorted(entries, key=lambda e: (e.get("sequence_id", 0), e.get("step", 0)))
+    # The active-entry filter already sorted the list in place.
     recent_moves = deque(maxlen=loop_window)
     state_visits = defaultdict(lambda: deque(maxlen=loop_window))
     comp_history = deque(maxlen=comp_window)
@@ -1927,7 +2242,33 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     preserves the source evidence and labels inferred conformity as a candidate.
     """
     try:
-        content = path.read_text(encoding="utf-8-sig", errors="replace")
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, find_orphaned_partition_files,
+            iter_partitioned_text_lines,
+        )
+        raw_position_warnings = Counter()
+        raw_board_section = False
+        for raw_line in iter_partitioned_text_lines(path):
+            if "FIM DO ROUND" in raw_line:
+                raw_board_section = False
+            if "--- CONFIGURAÇÃO DO TABULEIRO ---" in raw_line:
+                raw_board_section = True
+            elif (
+                "--- ITENS ---" in raw_line
+                or "--- ESTADO DO BANCO ---" in raw_line
+                or "🛒 LOJA:" in raw_line
+                or "LOJA:" in raw_line
+            ):
+                raw_board_section = False
+            elif raw_board_section and "⚠️" in raw_line:
+                warning = raw_line.split("⚠️", 1)[1].strip().casefold()
+                raw_position_warnings[warning] += 1
+        log_lines = iter_partitioned_text_lines(path)
+        orphaned_parts = find_orphaned_partition_files(path)
+        if orphaned_parts:
+            report.setdefault("notes", []).append(
+                f"{path.name}: partes .tft órfãs de uma gravação interrompida: {orphaned_parts}"
+            )
     except OSError as exc:
         print(f"[WARN] Falha lendo {path}: {exc}", file=sys.stderr)
         return
@@ -1951,18 +2292,24 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     direction_line = re.compile(r"COMP DIRECTION:\s*(?P<direction>[^|]+)\|\s*FOCUS:\s*(?P<focus>[^|]+)\|\s*LOCK:\s*(?P<lock>[^|]+)\|\s*STRENGTH:\s*(?P<strength>[\d.]+)", re.I)
     metrics = {
         "player": player, "actions": 0, "action_counts": {}, "reward_by_action": {},
-        "strategy_action_counts": {}, "gold_observations": [], "rounds": [],
-        "composition_changes": 0, "composition_change_events": [],
-        "position_warnings": Counter(), "item_snapshots": 0, "item_nonempty_snapshots": 0,
+        "strategy_action_counts": {},
+        "gold_observations": DiskBackedJsonEntries(),
+        "rounds": DiskBackedJsonEntries(),
+        "composition_changes": 0,
+        "composition_change_events": DiskBackedJsonEntries(),
+        "position_warnings": Counter(), "position_warnings_raw": raw_position_warnings,
+        "active_action_limit": max_actions,
+        "item_snapshots": 0, "item_nonempty_snapshots": 0,
         "shop_snapshots": 0, "shop_offers": 0, "buy_costs": 0,
-        "strategies_seen": Counter(), "action_rewards": [], "timeline": [],
+        "strategies_seen": Counter(), "reward_sum": 0.0,
+        "timeline": DiskBackedJsonEntries(),
     }
     current_round = "?"
     current_event = None
     board_section = False
     item_section = False
     shop_section = False
-    for line_no, line in enumerate(content.splitlines(), 1):
+    for line_no, line in enumerate(log_lines, 1):
         if max_actions is not None and metrics["actions"] >= max_actions and action_line.search(line):
             break
         rm = round_line.search(line)
@@ -2036,8 +2383,10 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             bucket["sum"] += reward
             bucket["positive"] += int(reward > 0)
             bucket["negative"] += int(reward < 0)
-            metrics["action_rewards"].append(reward)
-            board_section = item_section = shop_section = False
+            metrics["reward_sum"] += reward
+            # Keep board_section open across the action line: warnings emitted
+            # immediately after the action still belong to this active action window.
+            item_section = shop_section = False
             continue
 
         if current_event is None:
@@ -2089,8 +2438,9 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             current_event["conformity_candidate"] = "FAST8_REROLL_REVIEW"
         elif current_event["strategy"] == "SLOWROLL" and current_event["action"] == "BUY_XP":
             current_event["conformity_candidate"] = "SLOWROLL_BUY_XP_REVIEW"
+        metrics["timeline"].replace(-1, current_event)
 
-    for action in metrics["timeline"]:
+    for action_index, action in enumerate(metrics["timeline"]):
         if action["strategy"] == "STABILIZE" and action["action"] == "PASS" and action.get("gold_after") is not None and action["gold_after"] >= 10:
             action["conformity_candidate"] = "STABILIZE_PASS_WITH_GOLD_REVIEW"
         # Unit purchases are a valid ECON use of gold below 50: they can
@@ -2106,29 +2456,133 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             add_issue(report, "MEDIUM", action["conformity_candidate"], player, action.get("round"),
                       action.get("line"), "Possível divergência entre estratégia observada e ação; revisar HP, nível, valor marginal e alternativas que não estão totalmente disponíveis no log legado.",
                       {k: action.get(k) for k in ("action", "strategy", "strategy_reason", "gold_after", "comp_direction", "comp_focus", "reward", "raw_action")})
+        metrics["timeline"].replace(action_index, action)
     for action, bucket in metrics["reward_by_action"].items():
         bucket["mean"] = round(bucket["sum"] / bucket["count"], 5) if bucket["count"] else 0.0
-    metrics["mean_reward"] = round(sum(metrics["action_rewards"]) / len(metrics["action_rewards"]), 5) if metrics["action_rewards"] else 0.0
+    metrics["mean_reward"] = round(
+        metrics["reward_sum"] / metrics["actions"], 5
+    ) if metrics["actions"] else 0.0
+    metrics.pop("reward_sum", None)
     metrics["strategies_seen"] = dict(metrics["strategies_seen"])
     metrics["position_warnings"] = dict(metrics["position_warnings"])
-    metrics.pop("action_rewards", None)
-    report.setdefault("text_log_metrics", {})[player] = metrics
+    metrics["position_warnings_raw"] = dict(metrics["position_warnings_raw"])
+    metrics["position_warning_occurrences_raw"] = sum(metrics["position_warnings_raw"].values())
+    metrics["position_warning_occurrences_active"] = sum(metrics["position_warnings"].values())
+    metrics["position_warning_occurrences_outside_active_window"] = max(
+        0,
+        metrics["position_warning_occurrences_raw"]
+        - metrics["position_warning_occurrences_active"],
+    )
     report.setdefault("decision_timeline", []).extend(metrics["timeline"])
-    # Corroborate movement oscillations. Text labels are not unit identity; these
-    # remain candidates, never confirmed unit-level cycles.
-    moves = []
+    # Corroborate movement oscillations with a fixed-size sliding window.
+    # Text labels are not unit identity; these remain review candidates.
+    moves = deque(maxlen=4)
     for event in metrics["timeline"]:
         if event["action"] not in ("MOVE_BENCH", "MOVE_BOARD"):
             continue
         mm = MOVE_RE.search(event["raw_action"] + " | Rew: " + str(event["reward"]))
-        if mm:
-            moves.append((event["line"], event["round"], mm.group(1), mm.group(2).strip(), mm.group(3).strip(), event["reward"], event["raw_action"]))
-    for i in range(len(moves) - 3):
-        a, b, c, d = moves[i:i + 4]
-        if (a[2:5] == c[2:5] and b[2:5] == d[2:5] and a[2:5] != b[2:5]):
-            add_issue(report, "HIGH", "TEXT_MOVE_OSCILLATION", player, d[1], d[0],
-                      "Possível alternância de duas unidades; confirme identidade/estado nos snapshots estruturados.",
-                      [a[6], b[6], c[6], d[6]])
+        if not mm:
+            continue
+        moves.append((
+            event["line"], event["round"], mm.group(1), mm.group(2).strip(),
+            mm.group(3).strip(), event["reward"], event["raw_action"],
+        ))
+        if len(moves) == 4:
+            a, b, c, d = moves
+            if (a[2:5] == c[2:5] and b[2:5] == d[2:5] and a[2:5] != b[2:5]):
+                add_issue(report, "HIGH", "TEXT_MOVE_OSCILLATION", player, d[1], d[0],
+                          "Possível alternância de duas unidades; confirme identidade/estado nos snapshots estruturados.",
+                          [a[6], b[6], c[6], d[6]])
+    # Keep the per-player timeline available to direct audit_text callers.
+    # audit_session_inputs moves it into the aggregate text timeline and then
+    # releases this per-player store to avoid duplicate persisted payloads.
+    report.setdefault("text_log_metrics", {})[player] = metrics
+
+
+def _resolve_policy_input_dimensions_from_checkpoint(metadata: dict) -> dict:
+    """Recover legacy session dimensions only from the exact SHA-256-bound checkpoint."""
+    if isinstance(metadata.get("policy_input_dimensions"), dict):
+        return {}
+    raw_checkpoint_path = str(metadata.get("checkpoint_path") or "").replace("\\", "/")
+    checkpoint_path = Path(raw_checkpoint_path).expanduser()
+    expected_sha = metadata.get("checkpoint_sha256")
+    checkpoint_name = raw_checkpoint_path.rsplit("/", 1)[-1]
+    if not checkpoint_path.is_file() and checkpoint_name:
+        # A cloned repository may move while the session keeps the old absolute path.
+        # Resolve only by basename here; the exact SHA-256 below remains mandatory.
+        local_candidate = REPO_ROOT / checkpoint_name
+        if local_candidate.is_file():
+            checkpoint_path = local_candidate
+    if not checkpoint_path.is_file() or not isinstance(expected_sha, str) or len(expected_sha) != 64:
+        return {"policy_input_dimensions_error": "checkpoint_path_or_sha256_unavailable"}
+
+    digest = hashlib.sha256()
+    try:
+        with checkpoint_path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError:
+        return {"policy_input_dimensions_error": "checkpoint_file_unreadable"}
+    if digest.hexdigest() != expected_sha:
+        return {"policy_input_dimensions_error": "checkpoint_sha256_mismatch"}
+
+    try:
+        import torch
+        from semantic_observation import build_policy_input_dimension_contract
+        try:
+            payload = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False, mmap=True
+            )
+        except TypeError:
+            payload = torch.load(
+                checkpoint_path, map_location="cpu", weights_only=False
+            )
+    except Exception as exc:
+        return {"policy_input_dimensions_error": f"checkpoint_metadata_load_failed:{type(exc).__name__}"}
+
+    run_manifest = payload.get("training_run_manifest") if isinstance(payload, dict) else None
+    policy_identity = run_manifest.get("policy") if isinstance(run_manifest, dict) else None
+    carrier_dim = policy_identity.get("observation_carrier_dim") if isinstance(policy_identity, dict) else None
+    session_dim = metadata.get("observation_dim")
+    if type(carrier_dim) is not int:
+        return {"policy_input_dimensions_error": "checkpoint_carrier_dimension_missing"}
+    if type(session_dim) is not int:
+        return {"policy_input_dimensions_error": "session_observation_dimension_missing"}
+    if carrier_dim != session_dim:
+        return {
+            "checkpoint_observation_carrier_dim": carrier_dim,
+            "policy_input_dimensions_error": "checkpoint_session_carrier_dimension_mismatch",
+        }
+
+    policy_state = payload.get("policy")
+    encoder_weight = (
+        policy_state.get("semantic_encoder.0.weight")
+        if isinstance(policy_state, dict) else None
+    )
+    semantic_contract = payload.get("semantic_state_contract")
+    if not isinstance(encoder_weight, torch.Tensor) or encoder_weight.ndim != 2:
+        return {"policy_input_dimensions_error": "checkpoint_semantic_encoder_shape_missing"}
+    encoder_dim = int(encoder_weight.shape[1])
+    declared_encoder_dim = policy_identity.get("semantic_encoder_input_dim") if isinstance(policy_identity, dict) else None
+    if declared_encoder_dim is not None and declared_encoder_dim != encoder_dim:
+        return {"policy_input_dimensions_error": "checkpoint_semantic_encoder_dimension_mismatch"}
+    try:
+        dimensions = build_policy_input_dimension_contract(
+            carrier_dim, semantic_contract, encoder_dim
+        )
+    except (TypeError, ValueError):
+        return {"policy_input_dimensions_error": "checkpoint_semantic_contract_invalid"}
+    declared_dimensions = policy_identity.get("input_dimensions") if isinstance(policy_identity, dict) else None
+    if declared_dimensions is not None and declared_dimensions != dimensions:
+        return {"policy_input_dimensions_error": "checkpoint_declared_input_dimensions_mismatch"}
+    return {
+        "observation_carrier_dim": session_dim,
+        "checkpoint_observation_carrier_dim": carrier_dim,
+        "observation_carrier_dimension_status": "matched",
+        "policy_input_dimensions_verified": True,
+        "policy_input_dimensions": dimensions,
+        "policy_input_dimensions_source": "checkpoint_file_sha256_verified",
+    }
 
 
 def markdown_report(report: dict) -> str:
@@ -2141,6 +2595,49 @@ def markdown_report(report: dict) -> str:
         f"- Achados: **{len(report['issues'])}**",
         f"- CRITICAL: {counts['CRITICAL']} | HIGH: {counts['HIGH']} | MEDIUM: {counts['MEDIUM']} | LOW: {counts['LOW']}", "",
     ]
+    if report.get("text_log_metrics"):
+        raw_warnings = sum(
+            metrics.get("position_warning_occurrences_raw", 0)
+            for metrics in report["text_log_metrics"].values()
+        )
+        active_warnings = sum(
+            metrics.get("position_warning_occurrences_active", 0)
+            for metrics in report["text_log_metrics"].values()
+        )
+        lines += [
+            "### Reconciliação dos avisos de posicionamento",
+            "",
+            f"- Avisos nos logs completos: **{raw_warnings}**",
+            f"- Avisos dentro do trecho de ações ativas auditado: **{active_warnings}**",
+            f"- Avisos fora do limite de ações ativas: **{max(0, raw_warnings - active_warnings)}**",
+            "",
+            "Os achados TEXT_POSITION_WARNING consideram o trecho ativo delimitado pelas ações registradas no SQLite. Avisos posteriores continuam contabilizados como evidência textual, mas não são tratados como decisões da política.",
+            "",
+        ]
+    positioning_by_player = report.get("positioning_audit_metrics") or {}
+    if positioning_by_player:
+        lines += [
+            "### Geometria e proteção de posicionamento",
+            "",
+            "| Jogador | Snapshots | Orientação validada | Orientação inconclusiva | Revisões estruturais | Proteção de carry | Ameaçados | Sem ameaça no mapa | Ameaça inconclusiva |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for player, metrics in sorted(positioning_by_player.items()):
+            lines.append(
+                f"| {player} | {metrics.get('snapshots_with_board', 0)} | "
+                f"{metrics.get('orientation_verified_snapshots', 0)} | "
+                f"{metrics.get('orientation_inconclusive_snapshots', 0)} | "
+                f"{metrics.get('structural_review_alerts', 0)} | "
+                f"{metrics.get('carry_protection_review_alerts', 0)} | "
+                f"{metrics.get('tactical_threatened_units', 0)} | "
+                f"{metrics.get('tactical_clear_units', 0)} | "
+                f"{metrics.get('tactical_inconclusive_units', 0)} |"
+            )
+        lines += [
+            "",
+            "As revisões de carry usam apenas vizinhança local de unidades aliadas. Sem alcance e ameaças inimigas no snapshot, a conclusão tática permanece inconclusiva.",
+            "",
+        ]
     metadata = report.get("session_metadata") or {}
     if metadata:
         lines += [
@@ -2149,7 +2646,39 @@ def markdown_report(report: dict) -> str:
             f"- Match ID: {metadata.get('match_id', '—')}",
             f"- Seed: {metadata.get('seed', '—')} | Engine: {metadata.get('engine', '—')} | Política determinística: {metadata.get('deterministic', '—')}",
             f"- Checkpoint SHA-256: {metadata.get('checkpoint_sha256', '—')}",
-            f"- Policy: {metadata.get('policy_class', '—')} | Observation dim: {metadata.get('observation_dim', '—')} | Action dims: {metadata.get('action_dims', '—')}",
+            f"- Policy: {metadata.get('policy_class', '—')} | Action dims: {metadata.get('action_dims', '—')}",
+        ]
+        dimensions = metadata.get("policy_input_dimensions")
+        if isinstance(dimensions, dict):
+            carrier = dimensions.get("observation_carrier") or {}
+            semantic = dimensions.get("semantic_state") or {}
+            numeric = semantic.get("numeric") or {}
+            champions = semantic.get("champion_ids") or {}
+            traits = semantic.get("trait_ids") or {}
+            item_blocks = semantic.get("item_blocks") or {}
+            encoder = dimensions.get("policy_encoder") or {}
+            lines += [
+                f"- Observation carrier: {carrier.get('shape', 'não registrado')} "
+                f"(dimensão {carrier.get('dimension', 'não registrada')}; papel: {carrier.get('role', 'não identificado')})",
+                f"- Carrier no Engine: {metadata.get('observation_carrier_shape', 'não registrado')} | "
+                f"Carrier esperado pelo checkpoint: {metadata.get('checkpoint_observation_carrier_dim', 'não registrado')} "
+                f"(validação: {metadata.get('observation_carrier_dimension_status', 'não registrada')})",
+                f"- Semantic state: {semantic.get('contract_id', 'não registrado')} v{semantic.get('contract_version', '—')} | "
+                f"numeric {numeric.get('shape', 'não registrado')} | champion_ids {champions.get('shape', 'não registrado')} | "
+                f"trait_ids {traits.get('shape', 'não registrado')}",
+                f"- Semantic item blocks: {item_blocks or 'não registrados'}",
+                f"- Entrada do semantic encoder: {encoder.get('semantic_encoder_input_dim', 'não registrada')} | "
+                f"Dimensões verificadas: {metadata.get('policy_input_dimensions_verified', False)} | "
+                f"Origem da validação: {metadata.get('policy_input_dimensions_source', 'não registrada')}",
+            ]
+        else:
+            lines.append(
+                f"- Dimensões PPO: não registradas no contrato explícito. "
+                f"Campo legado observation_dim={metadata.get('observation_dim', 'ausente')} "
+                "não é interpretado como dimensão total de features. "
+                f"Validação do checkpoint: {metadata.get('policy_input_dimensions_error', 'não executada ou indisponível')}."
+            )
+        lines += [
             f"- Sidecars estruturados descobertos: {report.get('input_inventory', {}).get('structured_sidecars_discovered', 0)}",
             "",
         ]
@@ -2198,7 +2727,7 @@ def markdown_report(report: dict) -> str:
     if report.get("text_log_metrics"):
         lines += ["## Reconstrução de decisões dos logs legados", "",
                   "Esta seção usa o que está explícito em cada linha de ação. HP, nível, máscara legal e canais separados de recompensa não são inferidos quando o log não os registra.", "",
-                  "| Jogador | Ações | Compras | Vendas | XP | Rerolls | Passes | Movimentos | Δ recompensa média | Mudanças comp/foco | Warnings posicionamento |",
+                  "| Jogador | Ações | Compras | Vendas | XP | Rerolls | Passes | Movimentos | Δ recompensa média | Mudanças comp/foco | Warnings ativos/total |",
                   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
         for player, metrics in sorted(report["text_log_metrics"].items()):
             counts = metrics.get("action_counts", {})
@@ -2206,7 +2735,7 @@ def markdown_report(report: dict) -> str:
                 f"| {player} | {metrics.get('actions', 0)} | {counts.get('BUY', 0)} | {counts.get('SELL', 0)} | "
                 f"{counts.get('BUY_XP', 0)} | {counts.get('REROLL', 0)} | {counts.get('PASS', 0)} | "
                 f"{counts.get('MOVE_BENCH', 0) + counts.get('MOVE_BOARD', 0)} | {metrics.get('mean_reward', 0):.4f} | "
-                f"{metrics.get('composition_changes', 0)} | {sum(metrics.get('position_warnings', {}).values())} |"
+                f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
             lines.append(f"- {player} — ações por estratégia: " + ", ".join(f"{k}: {v}" for k, v in sorted(metrics.get("strategy_action_counts", {}).items())))
             lines.append(f"- {player} — recompensas por ação: " + ", ".join(f"{k}: média {v.get('mean', 0):.4f} (n={v.get('count', 0)})" for k, v in sorted(metrics.get("reward_by_action", {}).items())))
@@ -2229,7 +2758,7 @@ def markdown_report(report: dict) -> str:
         lines += [
             "### Evidência adicional dos logs do Viewer",
             "",
-            "| Jogador | Rounds observados | Snapshots de loja | Ofertas vistas | Snapshots de itens | Itens não vazios | Observações de ouro | Transições comp/foco | Warnings de posição |",
+            "| Jogador | Rounds observados | Snapshots de loja | Ofertas vistas | Snapshots de itens | Itens não vazios | Observações de ouro | Transições comp/foco | Warnings ativos/totais |",
             "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for player, metrics in sorted(report["text_log_metrics"].items()):
@@ -2237,7 +2766,7 @@ def markdown_report(report: dict) -> str:
                 f"| {player} | {len(metrics.get('rounds', []))} | {metrics.get('shop_snapshots', 0)} | "
                 f"{metrics.get('shop_offers', 0)} | {metrics.get('item_snapshots', 0)} | "
                 f"{metrics.get('item_nonempty_snapshots', 0)} | {len(metrics.get('gold_observations', []))} | "
-                f"{metrics.get('composition_changes', 0)} | {sum(metrics.get('position_warnings', {}).values())} |"
+                f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
         lines += [
             "",
@@ -2451,6 +2980,78 @@ def markdown_report(report: dict) -> str:
                   "As classificações detalhadas e sequências correlacionadas permanecem nos dados estruturados de origem.",
                   "Compra/venda impulsiva exige baixo fit e baixo valor estratégico, sem par/upgrade, alternativa melhor ainda possuída, transição de composição, implantação, banco cheio ou venda que financie uma ação necessária.",
                   "Compras de alto fit sem justificativa observável ficam em UNJUSTIFIED_REVIEW, não são tratadas como impulsivas. Uma venda sem compra correspondente na janela é UNKNOWN; identidades ambíguas nunca são penalizadas automaticamente.", ""]
+    if report.get("purchase_unit_lifecycle"):
+        lines += ["", "## Ciclo de vida de compras, unidades e custo de oportunidade", "",
+                  "| Jogador | Compras executadas | Compras inconclusivas/falhas | Vendas executadas | Rollbacks explícitos | Transições de unidade | Anomalias |",
+                  "|---|---:|---:|---:|---:|---:|---:|"]
+        for player, audit in sorted(report["purchase_unit_lifecycle"].items()):
+            tx = audit.get("transaction_counts", {})
+            timeline = audit.get("unit_timeline", [])
+            lines.append(
+                f"| {player} | {tx.get('buy_executed', 0)} | "
+                f"{tx.get('buy_inconclusive', 0) + tx.get('buy_failed_or_rolled_back', 0)} | "
+                f"{tx.get('sell_executed', 0)} | {tx.get('buy_rolled_back', 0) + tx.get('sell_rolled_back', 0)} | "
+                f"{len(timeline)} | {len(audit.get('anomalies', []))} |"
+            )
+            for item in audit.get("opportunity_cost", []):
+                lines.append(
+                    f"- {player} — {item.get('action')} ({item.get('round')}, step {item.get('step')}): "
+                    f"ouro gasto realizado={item.get('realized_gold_spent')}, "
+                    f"ouro recuperado={item.get('realized_gold_recovered')}, "
+                    f"juros observados perdidos={item.get('observed_interest_loss')}, "
+                    f"Δ XP={item.get('xp_delta')}, Δ nível={item.get('level_delta')}, "
+                    f"custo potencial={item.get('potential_cost') or 'não estimado'}."
+                )
+            for anomaly in audit.get("anomalies", []):
+                lines.append(
+                    f"- {player} — anomalia candidata {anomaly.get('code')} (step {anomaly.get('step')}): "
+                    f"{anomaly.get('evidence') or anomaly.get('champion') or anomaly.get('action') or 'evidência incompleta'}."
+                )
+        lines += [
+            "",
+            "Custos realizados vêm de deltas observados. Custo potencial só deve ser estimado quando alternativas e premissas estiverem registradas; ausência de evidência permanece indisponível, não zero.",
+            "Identidade UUID é a referência forte. Fallback por campeão/estrela/local/slot é explicitamente fraco e não prova continuidade entre movimentos ou compactação.",
+            "Falha e rollback só são separados quando há evento explícito de rollback; sem isso o status permanece agrupado ou inconclusivo.",
+            "",
+        ]
+
+    if report.get("behavior_loop_audit"):
+        lines += [
+            "", "## Loops, indecisão e comportamento estratégico", "",
+            "| Jogador | Ações analisadas | Alertas | Sem mudança | Estado recorrente | Buy/sell/rebuy | Reroll sem progresso | XP/reroll | Pivots sem ganho | Pivot sem evidência nova | Troca de unidade | Plano inviável persistente |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        ]
+        for player, audit in sorted(report["behavior_loop_audit"].items()):
+            counts = audit.get("alert_counts", {})
+            lines.append(
+                f"| {player} | {audit.get('actions', 0)} | {len(audit.get('alerts', []))} | "
+                f"{counts.get('REPEATED_NO_STATE_CHANGE', 0)} | {counts.get('RECURRING_TACTICAL_STATE', 0)} | "
+                f"{counts.get('BUY_SELL_REBUY', 0)} | {counts.get('REROLL_WITHOUT_BOARD_PROGRESS', 0)} | "
+                f"{counts.get('XP_REROLL_ALTERNATION', 0)} | {counts.get('COMPOSITION_PIVOT_WITHOUT_GAIN', 0)} | "
+                f"{counts.get('COMPOSITION_PIVOT_WITHOUT_NEW_EVIDENCE', 0)} | "
+                f"{counts.get('UNIT_LOCATION_OSCILLATION', 0)} | {counts.get('LOW_VIABILITY_PLAN_PERSISTENCE', 0)} |"
+            )
+            for round_id, action_counts in sorted(audit.get("round_action_counts", {}).items()):
+                action_summary = ", ".join(f"{action}={count}" for action, count in sorted(action_counts.items()))
+                lines.append(f"- **{player} · round {round_id}** — ações: {action_summary or 'sem dados'}.")
+            for alert in audit.get("alerts", []):
+                evidence = ", ".join(
+                    f"step {item.get('step')} {item.get('action')}"
+                    for item in alert.get("evidence", [])
+                )
+                lines.append(
+                    f"- **{player} · {alert.get('code')} ({alert.get('severity')})** — "
+                    f"{alert.get('classification')}; confiança={alert.get('confidence')}; "
+                    f"janela={evidence or 'sem referência'}. {alert.get('explanation')} "
+                    f"Custo realizado observado={alert.get('realized_cost') if alert.get('realized_cost') is not None else 'indisponível'}."
+                )
+        lines += [
+            "",
+            "Alertas de ciclo e pivot são hipóteses, não vereditos: a ausência de ganho mensurável não prova que a ação foi ruim. Cada evidência preserva referências para decisão, Evaluator, Planner/Controller, máscara e recompensas quando esses dados existem.",
+            "Máscaras, recomendações e rewards são contexto de auditoria; esta análise não altera ações, política ou recompensa PPO. Campos ausentes permanecem indisponíveis.",
+            "",
+        ]
+
     if report["issues"]:
         lines += ["## Achados", "", "| Severidade | Jogador | Round | Step | Código | Descrição |",
                   "|---|---|---:|---:|---|---|"]
@@ -2469,7 +3070,8 @@ def markdown_report(report: dict) -> str:
               "- Os registros estruturados são a fonte primária para estado de decisão, máscaras, política e recompensas; registros textuais legados são usados apenas quando faltam dados estruturados.",
               "- A auditoria não pode decidir se uma compra era ótima sem comparar loja, ouro, limite do banco, máscaras e avaliação de composição no mesmo estado.",
               "- Uma fusão só pode ser confirmada com segurança se o log registrar cópias elegíveis antes/depois e o evento de merge; contar cópias é apenas um indício.",
-              "- Alertas de posicionamento dependem de role/row nos dados; em tabuleiro achatado assume-se grade 4x7 com rows 0-1 na frontline, convenção a validar no Viewer.",
+              "- A geometria nativa 4x7 row-major, combinada às regras de PositioningEngine, BoardEvaluation e NativeSpatialContext, estabelece as linhas 0-1 como frontline; o Viewer só aplica essa convenção após validar o contrato geométrico do snapshot.",
+              "- Alertas role/linha com orientação comprovada são revisões estruturais de baixa severidade, não erros táticos: alcance, ameaças e proteção contextual ainda precisam de evidência.",
               "- Alertas de unidade core ausente exigem três snapshots consecutivos; podem indicar estratégia em transição, então revise o contexto antes de concluir que é bug.", ""]
     return "\n".join(lines)
 
@@ -2490,14 +3092,46 @@ def markdown_full_report(report: dict) -> str:
         "",
     ]
 
-    decisions = {}
-    for decision in report.get("decision_timeline", []):
-        key = (
-            str(decision.get("player")),
-            str(decision.get("round")),
-            decision.get("step"),
+    issues = report.get("issues", [])
+    decision_lookup = None
+    if issues:
+        # Keep the issue-to-decision lookup on disk. A Python dict duplicated
+        # every large decision payload while the replayable timeline was already
+        # available in SQLite-backed storage.
+        try:
+            from viewer.partitioned_artifacts import connect_temporary_sqlite
+        except ImportError:
+            from partitioned_artifacts import connect_temporary_sqlite
+        decision_lookup = connect_temporary_sqlite()
+        decision_lookup.execute("PRAGMA temp_store=FILE")
+        decision_lookup.execute(
+            "CREATE TABLE decisions (identity_key TEXT PRIMARY KEY, payload TEXT NOT NULL) WITHOUT ROWID"
         )
-        decisions[key] = decision
+        for decision in report.get("decision_timeline", []):
+            key = (
+                str(decision.get("player")),
+                str(decision.get("round")),
+                decision.get("step"),
+            )
+            decision_lookup.execute(
+                "INSERT INTO decisions(identity_key, payload) VALUES (?, ?) "
+                "ON CONFLICT(identity_key) DO UPDATE SET payload=excluded.payload",
+                (
+                    json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),
+                    json.dumps(
+                        {
+                            field: decision.get(field)
+                            for field in (
+                                "action_name", "raw_action", "strategy", "strategy_reason",
+                                "decision_context", "legal_action_audit",
+                                "reward_components", "unit_changes",
+                            )
+                        },
+                        ensure_ascii=False, separators=(",", ":"), default=str,
+                    ),
+                ),
+            )
+        decision_lookup.commit()
 
     def compact(value, limit=5):
         if value is None:
@@ -2510,9 +3144,8 @@ def markdown_full_report(report: dict) -> str:
             return ", ".join(parts) if parts else f"{len(value)} campos"
         if isinstance(value, (list, tuple, set)):
             return f"{len(value)} itens"
-        return str(value).replace("|", "/").replace("\\n", " ")[:180]
+        return str(value).replace("|", "/").replace("\n", " ")[:180]
 
-    issues = report.get("issues", [])
     if not issues:
         lines.append("Nenhum achado registrado.")
     else:
@@ -2522,7 +3155,11 @@ def markdown_full_report(report: dict) -> str:
                 str(issue.get("round")),
                 issue.get("step"),
             )
-            decision = decisions.get(key, {})
+            decision_row = decision_lookup.execute(
+                "SELECT payload FROM decisions WHERE identity_key=?",
+                (json.dumps(key, ensure_ascii=False, separators=(",", ":"), default=str),),
+            ).fetchone()
+            decision = json.loads(decision_row[0]) if decision_row else {}
             context = decision.get("decision_context") or {}
             legal = decision.get("legal_action_audit") or {}
             rewards = decision.get("reward_components") or {}
@@ -2537,7 +3174,7 @@ def markdown_full_report(report: dict) -> str:
                 f"{issue.get('player', '—')} · {issue.get('round', '—')} · "
                 f"step {issue.get('step', '—')}",
                 "",
-                str(issue.get("message", "Sem descrição.")).replace("\\n", " "),
+                str(issue.get("message", "Sem descrição.")).replace("\n", " "),
             ]
             if decision:
                 lines += [
@@ -2572,7 +3209,9 @@ def markdown_full_report(report: dict) -> str:
         "- Campos ausentes são exibidos como “—”; não são inferidos como zero.",
         "",
     ]
-    return "\\n".join(lines)
+    if decision_lookup is not None:
+        decision_lookup.close()
+    return "\n".join(lines)
 
 
 def discover_session_inputs(source: Path) -> tuple[list[Path], list[Path], Path]:
@@ -2642,50 +3281,177 @@ def _player_log_key(path: Path) -> str:
     return match.group(1) if match else path.stem
 
 
-def audit_session_inputs(tft_files: list[Path], json_files: list[Path], report: dict,
-                         loop_window: int, comp_window: int) -> None:
-    """Use JSON for full decision evidence and .tft for complementary Viewer context."""
+def audit_session_inputs(
+    tft_files: list[Path],
+    json_files: list[Path],
+    report: dict,
+    loop_window: int,
+    comp_window: int,
+    *,
+    start_after: int = 0,
+    on_player_complete=None,
+) -> int:
+    """Audit player artifacts with a resumable boundary after each player."""
+    try:
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from partitioned_artifacts import DiskBackedJsonEntries
     json_by_player = {_player_log_key(path): path for path in json_files}
-    processed_json = set()
+    sqlite_path = next(
+        (parent / "viewer_session.sqlite3" for parent in tft_files[0].parents
+         if (parent / "viewer_session.sqlite3").is_file()),
+        None,
+    ) if tft_files else None
+    sqlite_reader = None
+    if sqlite_path is not None:
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader, SQLitePlayerEventEntries
+        stat = sqlite_path.stat()
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        cache_key = str(sqlite_path.resolve())
+        already_verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(cache_key) == signature
+        sqlite_reader = ViewerSQLiteAuditReader(
+            sqlite_path, verify_integrity=not already_verified
+        )
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[cache_key] = signature
+    processed_json = set(json_files) if sqlite_reader is not None else set()
+    player_index = 0
     for text_path in tft_files:
+        player_index += 1
+        if player_index <= start_after:
+            continue
         player_key = _player_log_key(text_path)
-        sidecar = json_by_player.get(player_key)
+        sidecar = json_by_player.get(player_key) if sqlite_reader is None else None
+        profile_inputs = [text_path]
+        if sidecar is not None:
+            profile_inputs.append(sidecar)
+        if sqlite_reader is not None:
+            profile_inputs.append(sqlite_path)
+        profile_started = time.perf_counter()
+        profile_entries_before = int(report.get("entries_read", 0) or 0)
+        profile_bytes = sum(
+            path.stat().st_size for path in profile_inputs if path.is_file()
+        )
         text_doc = read_json(text_path) if _looks_like_json_document(text_path) else None
+        structured_available = False
         if sidecar is not None:
             doc = read_json(sidecar)
             if doc:
                 audit_json(sidecar, doc, report, loop_window, comp_window)
                 processed_json.add(sidecar)
+                structured_available = True
             else:
                 report.setdefault("notes", []).append(
                     f"{sidecar.name}: sidecar estruturado inválido; análise estruturada indisponível."
                 )
+        elif sqlite_reader is not None:
+            player_id = int(player_key) - 1 if str(player_key).isdigit() else None
+            entries = (
+                SQLitePlayerEventEntries(sqlite_reader, player_id)
+                if player_id is not None else None
+            )
+            if entries is not None and len(entries):
+                doc = {
+                    "schema_version": 2,
+                    "match_id": sqlite_reader.match_id,
+                    "player_id": player_id,
+                    "player_number": player_id + 1,
+                    "entries": entries,
+                }
+                try:
+                    audit_json(sqlite_path, doc, report, loop_window, comp_window)
+                    structured_available = True
+                finally:
+                    final_entries = doc.get("entries")
+                    if callable(getattr(final_entries, "close", None)):
+                        final_entries.close()
+            else:
+                report.setdefault("notes", []).append(
+                    f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
+                )
         elif text_doc:
             audit_json(text_path, text_doc, report, loop_window, comp_window)
+            structured_available = True
 
-        # Keep text-only context even when the structured sidecar is available.
+        # Keep text-only context even when structured SQLite evidence is available.
         if not text_doc:
             timeline_start = len(report.setdefault("decision_timeline", []))
             player_metrics = report.get("elimination_filter", {}).get(f"Jogador {player_key}", {})
-            max_active_actions = player_metrics.get("active_action_count") if sidecar is not None else None
+            max_active_actions = player_metrics.get("active_action_count") if structured_available else None
             audit_text(text_path, report, max_actions=max_active_actions)
-            text_events = report["decision_timeline"][timeline_start:]
-            if text_events:
-                del report["decision_timeline"][timeline_start:]
-                report.setdefault("text_decision_timeline", []).extend(text_events)
+            timeline = report["decision_timeline"]
+            if len(timeline) > timeline_start:
+                text_timeline = report.setdefault("text_decision_timeline", DiskBackedJsonEntries())
+                for event_index in range(timeline_start, len(timeline)):
+                    text_timeline.append(timeline[event_index])
+                truncate_timeline = getattr(timeline, "truncate", None)
+                if callable(truncate_timeline):
+                    truncate_timeline(timeline_start)
+                else:
+                    del timeline[timeline_start:]
+            player_text_metrics = report.get("text_log_metrics", {}).get(
+                f"Jogador {player_key}", {}
+            )
+            player_text_timeline = player_text_metrics.pop("timeline", None)
+            if callable(getattr(player_text_timeline, "close", None)):
+                player_text_timeline.close()
         elif sidecar is not None:
             report.setdefault("notes", []).append(
                 f"{text_path.name}: JSON estruturado duplicado; priorizado {sidecar.name}."
             )
+        profile_duration = time.perf_counter() - profile_started
+        profile_records = max(
+            0, int(report.get("entries_read", 0) or 0) - profile_entries_before
+        )
+        report.setdefault("player_log_profile", []).append({
+            "batch_index": player_index,
+            "player_key": str(player_key),
+            "input_files": [path.name for path in profile_inputs],
+            "input_bytes": profile_bytes,
+            "records_processed": profile_records,
+            "duration_seconds": round(profile_duration, 6),
+            "records_per_second": (
+                round(profile_records / profile_duration, 3)
+                if profile_duration > 0 else None
+            ),
+        })
+        if callable(on_player_complete):
+            on_player_complete(player_index)
 
     for path in json_files:
         if path in processed_json:
             continue
         if any(_player_log_key(tft) == _player_log_key(path) for tft in tft_files):
             continue
+        player_index += 1
+        if player_index <= start_after:
+            continue
+        profile_started = time.perf_counter()
+        profile_entries_before = int(report.get("entries_read", 0) or 0)
+        profile_bytes = path.stat().st_size if path.is_file() else 0
         doc = read_json(path)
         if doc:
             audit_json(path, doc, report, loop_window, comp_window)
+        profile_duration = time.perf_counter() - profile_started
+        profile_records = max(
+            0, int(report.get("entries_read", 0) or 0) - profile_entries_before
+        )
+        report.setdefault("player_log_profile", []).append({
+            "batch_index": player_index,
+            "player_key": str(_player_log_key(path)),
+            "input_files": [path.name],
+            "input_bytes": profile_bytes,
+            "records_processed": profile_records,
+            "duration_seconds": round(profile_duration, 6),
+            "records_per_second": (
+                round(profile_records / profile_duration, 3)
+                if profile_duration > 0 else None
+            ),
+        })
+        if callable(on_player_complete):
+            on_player_complete(player_index)
+    if sqlite_reader is not None:
+        sqlite_reader.close()
+    return player_index
 
 
 
@@ -2741,7 +3507,12 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     if len(boundaries) < 2:
         raise ValueError("relatório não possui seções suficientes para divisão segura")
     total = len(markdown)
-    first = min(boundaries, key=lambda point: abs(point - total / 3))
+    # Keep the preamble (title/introduction) with the first complete section.
+    # Splitting at the first heading would create a metadata-only first part.
+    first_candidates = boundaries[1:]
+    if not first_candidates:
+        raise ValueError("não foi possível encontrar três partes não vazias")
+    first = min(first_candidates, key=lambda point: abs(point - total / 3))
     later = [point for point in boundaries if point > first]
     if not later:
         raise ValueError("não foi possível encontrar três partes não vazias")
@@ -2752,7 +3523,564 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     return parts
 
 
-def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -> list[str]:
+_SQLITE_INTEGRITY_VERIFICATION_CACHE: dict[str, tuple[int, int, int]] = {}
+
+
+class _ReplayableSQLiteTableRecords:
+    """Re-open a read-only SQLite stream for each audit consumer."""
+
+    def __init__(self, database_path: Path, method_name: str):
+        self.database_path = Path(database_path)
+        self.method_name = method_name
+        self.errors: list[str] = []
+
+    def __bool__(self) -> bool:
+        return self.database_path.is_file()
+
+    def _open_reader(self):
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        stat = self.database_path.stat()
+        signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
+        key = str(self.database_path.resolve())
+        verified = _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(key) == signature
+        reader = ViewerSQLiteAuditReader(
+            self.database_path, verify_integrity=not verified
+        )
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[key] = signature
+        return reader
+
+    def __iter__(self):
+        with self._open_reader() as reader:
+            yield from getattr(reader, self.method_name)()
+
+
+class _ReplayableSQLiteEvaluatorContextRecords(_ReplayableSQLiteTableRecords):
+    """Preserve the legacy evaluator filter and sequence validation on SQLite."""
+
+    def __init__(self, database_path: Path):
+        super().__init__(database_path, "iter_decision_context")
+        self._count: int | None = None
+        self._verified = False
+        self.sequence_validation = None
+        self.global_sequence_validation = None
+
+    def __iter__(self):
+        from viewer.partitioned_artifacts import _DiskBackedDecisionSequenceValidation
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        count = 0
+        try:
+            with self._open_reader() as reader:
+                for record in reader.iter_decision_context():
+                    if validator is not None:
+                        validator.add(record)
+                    if record.get("record_type") == "policy_decision_context":
+                        count += 1
+                        yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
+
+    def __len__(self) -> int:
+        if self._count is None:
+            self._count = sum(1 for _ in self)
+        return self._count
+
+
+def build_sqlite_session_events_audit(session_root: Path) -> tuple[dict, str] | None:
+    """Summarize session-wide event ordering and durable Viewer persistence failures."""
+    database_path = session_root / "viewer_session.sqlite3"
+    if not database_path.is_file():
+        return None
+
+    event_records = _ReplayableSQLiteTableRecords(database_path, "iter_session_events")
+    event_types = Counter()
+    previous_sequence = None
+    first_sequence = None
+    last_sequence = None
+    gaps = duplicates = out_of_order = total = 0
+    for record in event_records:
+        total += 1
+        event_types[str(record.get("event_type") or "not_provided")] += 1
+        sequence = record.get("sequence_id")
+        if type(sequence) is not int:
+            continue
+        if first_sequence is None:
+            first_sequence = sequence
+        if previous_sequence is not None:
+            if sequence == previous_sequence:
+                duplicates += 1
+            elif sequence < previous_sequence:
+                out_of_order += 1
+            elif sequence > previous_sequence + 1:
+                gaps += sequence - previous_sequence - 1
+        previous_sequence = sequence
+        last_sequence = sequence
+
+    persistence_records = _ReplayableSQLiteTableRecords(database_path, "iter_persistence_errors")
+    persistence_by_type = Counter()
+    persistence_samples = []
+    persistence_total = 0
+    for record in persistence_records:
+        persistence_total += 1
+        artifact_type = str(record.get("artifact_type") or "unknown")
+        persistence_by_type[artifact_type] += 1
+        if len(persistence_samples) < 20:
+            persistence_samples.append({
+                "artifact_type": artifact_type,
+                "source_sequence": record.get("source_sequence"),
+                "error": str(record.get("error") or ""),
+            })
+
+    metrics = {
+        "session_event_count": total,
+        "event_type_counts": dict(event_types),
+        "first_sequence": first_sequence,
+        "last_sequence": last_sequence,
+        "sequence_gap_count": gaps,
+        "sequence_duplicate_count": duplicates,
+        "sequence_out_of_order_count": out_of_order,
+        "persistence_error_count": persistence_total,
+        "persistence_errors_by_artifact": dict(persistence_by_type),
+        "persistence_error_samples": persistence_samples,
+    }
+    lines = [
+        "# Eventos globais e integridade da persistência do Viewer",
+        "",
+        f"- Eventos globais registrados: {total}.",
+        f"- Intervalo de sequência: {first_sequence if first_sequence is not None else 'indisponível'}–{last_sequence if last_sequence is not None else 'indisponível'}.",
+        f"- Lacunas de sequência: {gaps}; duplicadas adjacentes: {duplicates}; fora de ordem: {out_of_order}.",
+        f"- Falhas de persistência registradas: {persistence_total}.",
+        "",
+        "## Tipos de eventos",
+        "",
+        "| Tipo | Registros |",
+        "|---|---:|",
+    ]
+    lines.extend(f"| {kind} | {count} |" for kind, count in sorted(event_types.items()))
+    lines.extend(["", "## Falhas de persistência por artefato", "", "| Artefato | Falhas |", "|---|---:|"])
+    lines.extend(
+        f"| {kind} | {count} |"
+        for kind, count in sorted(persistence_by_type.items())
+    )
+    if persistence_samples:
+        lines.extend(["", "### Amostras de falhas", ""])
+        for item in persistence_samples:
+            message = item["error"].replace("|", "\\|").replace("\n", " ")
+            lines.append(
+                f"- **{item['artifact_type']}** · sequência {item['source_sequence']}: {message}"
+            )
+    lines.append("")
+    return metrics, "\n".join(lines)
+
+
+def _accumulate_positioning_comparison(policy_output: dict, statuses: Counter, reasons: Counter) -> None:
+    """Summarize the Viewer-only PPO versus native positioning proposal comparison."""
+    if not isinstance(policy_output, dict):
+        statuses["invalid_policy_output"] += 1
+        return
+    comparison = policy_output.get("positioning_policy_comparison")
+    if not isinstance(comparison, dict):
+        statuses["not_recorded"] += 1
+        return
+    status = comparison.get("status")
+    statuses[
+        status if isinstance(status, str) and status in {"match", "divergence", "inconclusive"}
+        else "unknown"
+    ] += 1
+    reason = comparison.get("reason")
+    reasons[reason if isinstance(reason, str) and reason else "reason_unavailable"] += 1
+
+
+def build_decision_context_audit(session_root: Path) -> tuple[dict, str] | None:
+    """Validate and summarize the exact inference-context stream without loading it all."""
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    manifest_path = session_root / "decision_context.manifest.json"
+    if sqlite_path.is_file():
+        records = _ReplayableSQLiteTableRecords(sqlite_path, "iter_decision_context")
+        source_name = sqlite_path.name
+        orphaned_parts = []
+    else:
+        # Historical sessions remain readable; newly recorded sessions must
+        # use SQLite and never reconstruct/import JSONL sidecars.
+        from viewer.partitioned_artifacts import (
+            find_orphaned_jsonl_parts, iter_partitioned_jsonl,
+            recover_partitioned_jsonl,
+        )
+        if not manifest_path.is_file():
+            return None
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        has_uncommitted_tail = any(
+            (session_root / part["path"]).stat().st_size != int(part["size_bytes"])
+            for part in manifest_data.get("parts", [])
+            if (session_root / part["path"]).is_file()
+        )
+        if orphaned_parts or has_uncommitted_tail:
+            manifest_data = recover_partitioned_jsonl(manifest_path)
+            orphaned_parts = find_orphaned_jsonl_parts(manifest_path)
+        records = iter_partitioned_jsonl(manifest_path, verify=False)
+        source_name = manifest_path.name
+    records_by_player = {}
+    producers = Counter()
+    namespaces = Counter()
+    future_projection_status = Counter()
+    policy_logit_heads = Counter()
+    viewer_only_context_count = 0
+    missing_input_fields = Counter()
+    positioning_comparison_statuses = Counter()
+    positioning_comparison_reasons = Counter()
+    total = 0
+    for record in records:
+        total += 1
+        player = str(record.get("player_id", "unknown"))
+        state = records_by_player.setdefault(player, {
+            "count": 0, "sequence_counts": Counter(), "last_sequence": None,
+            "out_of_order": 0, "observation_shapes": set(),
+            "semantic_hashes": set(),
+        })
+        state["count"] += 1
+        sequence = record.get("player_decision_sequence")
+        if isinstance(sequence, int):
+            state["sequence_counts"][sequence] += 1
+            previous_sequence = state["last_sequence"]
+            if previous_sequence is not None and sequence < previous_sequence:
+                state["out_of_order"] += 1
+            state["last_sequence"] = sequence
+        observation = (record.get("policy_input") or {}).get("observation")
+        if isinstance(observation, list):
+            shape = [len(observation)]
+            if observation and isinstance(observation[0], list):
+                shape.append(len(observation[0]))
+            state["observation_shapes"].add(tuple(shape))
+        semantic = (record.get("policy_input") or {}).get("semantic_state") or {}
+        for digest in semantic.get("hashes", []) if isinstance(semantic.get("hashes"), list) else []:
+            state["semantic_hashes"].add(str(digest))
+        provenance = record.get("native_provenance") or {}
+        producers[str(provenance.get("producer") or "not_provided")] += 1
+        namespaces[str(provenance.get("source_namespace") or "not_provided")] += 1
+        future_projection_status[str(
+            (record.get("future_projection_delivery") or {}).get("status") or "not_provided"
+        )] += 1
+        viewer_only_context_count += int(
+            record.get("viewer_only_context_not_passed_to_policy") is not None
+        )
+        policy_output = record.get("policy_output") or {}
+        _accumulate_positioning_comparison(
+            policy_output, positioning_comparison_statuses, positioning_comparison_reasons
+        )
+        for distribution in policy_output.get("distributions", []) if isinstance(policy_output.get("distributions"), list) else []:
+            if isinstance(distribution, dict) and distribution.get("logits") is not None:
+                policy_logit_heads[str(distribution.get("head") or "unknown")] += 1
+        for field in ("observation", "action_masks", "semantic_state"):
+            if field not in (record.get("policy_input") or {}):
+                missing_input_fields[field] += 1
+
+    player_summary = {}
+    gap_count = 0
+    for player, state in sorted(records_by_player.items(), key=lambda item: int(item[0]) if item[0].isdigit() else 9999):
+        sequences = sorted(state["sequence_counts"])
+        gaps = sum(max(0, right - left - 1) for left, right in zip(sequences, sequences[1:]))
+        gap_count += gaps
+        player_summary[player] = {
+            "decision_count": state["count"],
+            "player_sequence_gaps": gaps,
+            "player_sequence_duplicates": sum(state["sequence_counts"].values()) - len(sequences),
+            "player_sequence_out_of_order": state["out_of_order"],
+            "observation_shapes": [list(shape) for shape in sorted(state["observation_shapes"])],
+            "semantic_hash_count": len(state["semantic_hashes"]),
+        }
+    metrics = {
+        "manifest": source_name,
+        "record_count": total,
+        "players": player_summary,
+        "producer_counts": dict(producers),
+        "source_namespace_counts": dict(namespaces),
+        "future_projection_status_counts": dict(future_projection_status),
+        "viewer_only_context_record_count": viewer_only_context_count,
+        "policy_logit_head_counts": dict(policy_logit_heads),
+        "positioning_comparison_status_counts": dict(positioning_comparison_statuses),
+        "positioning_comparison_reason_counts": dict(positioning_comparison_reasons),
+        "missing_policy_input_fields": dict(missing_input_fields),
+        "player_sequence_gap_count": gap_count,
+        "player_sequence_duplicate_count": sum(
+            values["player_sequence_duplicates"] for values in player_summary.values()
+        ),
+        "player_sequence_out_of_order_count": sum(
+            values["player_sequence_out_of_order"] for values in player_summary.values()
+        ),
+        "integrity_verified": True,
+        "integrity_method": "PRAGMA integrity_check" if source_name == "viewer_session.sqlite3" else "partition_manifest",
+        "orphaned_parts": orphaned_parts,
+    }
+    lines = [
+        "# Contexto exato entregue à IA",
+        "",
+        f"- Decisões registradas: {total}.",
+        f"- Jogadores com decisões: {len(player_summary)}.",
+        f"- Lacunas de sequência por jogador: {gap_count}.",
+        f"- Sequências duplicadas: {sum(values['player_sequence_duplicates'] for values in player_summary.values())}.",
+        f"- Sequências fora de ordem: {sum(values['player_sequence_out_of_order'] for values in player_summary.values())}.",
+        (
+            "- Integridade do SQLite: PRAGMA integrity_check = ok; consultas feitas em modo read-only."
+            if source_name == "viewer_session.sqlite3"
+            else "- Integridade dos artefatos: SHA-256 e contagens verificados."
+        ),
+        f"- Partes órfãs de gravações interrompidas: {len(orphaned_parts)}.",
+        "",
+        "## Decisões por jogador",
+        "",
+        "### PPO × proposta nativa de posicionamento",
+        "",
+        (
+            "- Comparações: "
+            + ", ".join(
+                f"{status}={count}"
+                for status, count in sorted(positioning_comparison_statuses.items())
+            )
+            + "."
+            if positioning_comparison_statuses else
+            "- Nenhuma comparação de posicionamento foi registrada."
+        ),
+        (
+            "- Motivos: "
+            + ", ".join(
+                f"{reason}={count}"
+                for reason, count in sorted(positioning_comparison_reasons.items())
+            )
+            + "."
+            if positioning_comparison_reasons else
+            "- Motivos indisponíveis."
+        ),
+        "",
+        "| Jogador | Decisões | Lacunas | Duplicadas | Fora de ordem | Dimensões da observação | Hashes semânticos |",
+        "|---|---:|---:|---:|---:|---|---:|",
+    ]
+    for player, values in player_summary.items():
+        shapes = ", ".join("×".join(map(str, shape)) for shape in values["observation_shapes"]) or "indisponível"
+        lines.append(
+            f"| {player} | {values['decision_count']} | {values['player_sequence_gaps']} | "
+            f"{values['player_sequence_duplicates']} | {values['player_sequence_out_of_order']} | "
+            f"{shapes} | {values['semantic_hash_count']} |"
+        )
+    lines.extend(["", "## Projeções futuras e contexto disponível", ""])
+    lines.extend(
+        f"- Projeções futuras {key}: {value}"
+        for key, value in sorted(future_projection_status.items())
+    )
+    lines.append(
+        f"- Registros com contexto adicional disponível apenas ao Viewer: {viewer_only_context_count}."
+    )
+    lines.extend(
+        f"- Cabeça de política com logits capturados ({key}): {value}"
+        for key, value in sorted(policy_logit_heads.items())
+    )
+    lines.extend(["", "## Proveniência nativa", ""])
+    lines.extend(f"- Producer {key}: {value}" for key, value in sorted(producers.items()))
+    lines.extend(["", "## Namespace de origem", ""])
+    lines.extend(f"- {key}: {value}" for key, value in sorted(namespaces.items()))
+    lines.extend(["", "## Integridade do payload", ""])
+    if missing_input_fields:
+        lines.append(f"- Campos de entrada ausentes: {dict(missing_input_fields)}.")
+    else:
+        lines.append("- Todos os registros contêm observação, máscaras e estado semântico.")
+    lines.extend([
+        "",
+        ("O payload completo, sem resumo ou arredondamento, está no SQLite da sessão."
+         if source_name == "viewer_session.sqlite3" else
+         "O payload completo, sem resumo ou arredondamento, está nos arquivos "
+         "decision_context.part-*.jsonl; o manifesto lista a ordem e os hashes."),
+        "",
+    ])
+    return metrics, "\n".join(lines)
+
+
+
+class _ReplayableEvaluatorContextRecords:
+    """Replay the filtered context stream without retaining all source envelopes."""
+
+    def __init__(self, manifest_path: Path):
+        self.manifest_path = manifest_path
+        self._count: int | None = None
+        self._verified = False
+
+    def __bool__(self) -> bool:
+        return self.manifest_path.is_file()
+
+    def __iter__(self):
+        from viewer.partitioned_artifacts import (
+            _DiskBackedDecisionSequenceValidation,
+            iter_partitioned_jsonl,
+        )
+
+        count = 0
+        validator = _DiskBackedDecisionSequenceValidation() if not self._verified else None
+        try:
+            for record in iter_partitioned_jsonl(self.manifest_path, verify=not self._verified):
+                if validator is not None:
+                    validator.add(record)
+                if (
+                    isinstance(record, dict)
+                    and record.get("record_type") == "policy_decision_context"
+                ):
+                    count += 1
+                    yield record
+            if validator is not None:
+                self.sequence_validation = validator.result()
+                self.global_sequence_validation = validator.global_result()
+            self._verified = True
+            self._count = count
+        finally:
+            if validator is not None:
+                validator.close()
+
+    def __len__(self) -> int:
+        if self._count is None:
+            self._count = sum(1 for _ in self)
+        return self._count
+
+
+def load_action_evaluator_context_records(session_root: Path):
+    """Return a replayable SQLite stream, with a legacy JSONL fallback."""
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    if sqlite_path.is_file():
+        return _ReplayableSQLiteEvaluatorContextRecords(sqlite_path)
+    manifest_path = session_root / "decision_context.manifest.json"
+    if not manifest_path.is_file():
+        return []
+    return _ReplayableEvaluatorContextRecords(manifest_path)
+
+
+
+CANONICAL_QUALITY_REPORT_NAMES = (
+    "audit_sessao_integrado.md",
+    "audit_action_evaluator_por_decisao.md",
+    "audit_comparacao_contextual_ppo_evaluator.md",
+    "audit_reconciliacao_metricas.md",
+    "audit_proveniencia_treinamento.md",
+    "audit_performance.md",
+    "audit_strategic_planner.md",
+    "audit_economia.md",
+    "audit_direcao_pivot.md",
+    "audit_composition_intelligence.md",
+    "audit_eventos_sessao.md",
+    "audit_contexto_ia.md",
+    "audit_trilha_decisao_ppo.md",
+    "audit_ouro_excedente_ppo.md",
+    "audit_planner_controller_cobertura.md",
+    "audit_cobertura_artefatos.md",
+)
+
+
+def preserve_canonical_quality_reports(
+    quality_documents: dict[str, str], source_documents: dict[str, str]
+) -> dict[str, str]:
+    """Keep canonical reports independently available beside consolidated chapters."""
+    quality_documents.update({
+        name: source_documents[name]
+        for name in CANONICAL_QUALITY_REPORT_NAMES
+        if isinstance(source_documents.get(name), str)
+    })
+    return quality_documents
+
+
+def build_consolidated_quality_audit(
+    documents: dict[str, str], *, max_chapter_chars: int = 500_000
+) -> dict[str, str]:
+    """Create one navigable game-quality audit without dropping source evidence."""
+    import re
+
+    excluded = {
+        "audit_composition_vs_ppo.md", "audit_integrado.md",
+        "audit_divergencias.md", "audit_report.md", "audit_report_completo.md",
+    }
+    sources = [
+        (name, body) for name, body in sorted(documents.items())
+        if name not in excluded and name != "audit_qualidade_partida.md"
+        and isinstance(body, str) and body.strip()
+    ]
+    chapters: dict[str, str] = {}
+    index_lines = [
+        "# Auditoria de qualidade da partida",
+        "",
+        "Relatório principal consolidado. Os capítulos abaixo preservam integralmente "
+        "o conteúdo dos relatórios de origem; nenhum dado é resumido ou descartado.",
+        "",
+        "## Fontes canônicas para comparação por decisão",
+        "",
+        "- [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.",
+        "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
+        "- [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.",
+        "- [Reconciliação de métricas](audit_reconciliacao_metricas.md): escopo de sequências, pareamento, identidades e disponibilidade do Evaluator.",
+        "- [Proveniência do treinamento](audit_proveniencia_treinamento.md): vínculo entre checkpoint, artifact manifest e run manifest da sessão.",
+        "- [Performance da auditoria](audit_performance.md): duração, throughput, entradas e pico de memória por etapa.",
+        "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
+        "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
+        "",
+        "Os capítulos históricos preservam análises agregadas e diagnósticos anteriores. Quando houver diferença de métricas, os relatórios canônicos por decisão e seus contratos de identidade prevalecem; contagens legadas não devem ser somadas nem tratadas como comparação ação-a-ação.",
+        "",
+        "## Índice",
+        "",
+    ]
+    chapter_number = 0
+    for source_name, body in sources:
+        boundaries = [match.start() for match in re.finditer(r"(?m)^#{1,6}\s+", body)]
+        if not boundaries:
+            blocks = [body]
+        else:
+            blocks = ([body[:boundaries[0]]] if boundaries[0] else []) + [
+                body[start:end]
+                for start, end in zip(boundaries, boundaries[1:] + [len(body)])
+            ]
+        source_parts = []
+        current = ""
+        for block in blocks:
+            if current and len(current) + len(block) > max_chapter_chars:
+                source_parts.append(current)
+                current = ""
+            if not current and len(block) > max_chapter_chars:
+                source_parts.append(block)
+            else:
+                current += block
+        if current:
+            source_parts.append(current)
+        for part_index, part in enumerate(source_parts, 1):
+            chapter_number += 1
+            filename = f"audit_qualidade_partida_capitulo_{chapter_number:03d}.md"
+            title = source_name.removesuffix(".md").replace("_", " ").title()
+            part_label = f" — parte {part_index}" if len(source_parts) > 1 else ""
+            chapters[filename] = (
+                f"<!-- source: {source_name}; part: {part_index}/{len(source_parts)} -->\n"
+                + part
+            )
+            index_lines.append(f"- [{title}{part_label}]({filename})")
+    index_lines.extend([
+        "",
+        "## Integridade e escopo",
+        "",
+        f"- Relatórios de origem incorporados: {len(sources)}.",
+        f"- Capítulos gerados: {chapter_number}.",
+        "- Comparações legadas entre evaluators e PPO não são apresentadas como auditoria principal.",
+        "- Índices diagnósticos estruturados permanecem no JSON interno da auditoria.",
+        "- Cada capítulo preserva o texto-fonte integralmente; se uma seção indivisível exceder o limite-alvo, ela não é truncada.",
+        "",
+    ])
+    chapters["audit_qualidade_partida.md"] = "\n".join(index_lines)
+    return chapters
+
+
+def finalize_markdown_documents(
+    markdown_dir: Path,
+    documents: dict[str, str],
+    *,
+    prune_stale: bool = True,
+) -> list[str]:
     """Persist split reports and all other outputs before deleting old monoliths."""
     originals = {}
     for source_name, prefix in (
@@ -2798,9 +4126,66 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
     # Delete legacy files only after every report and all six parts were persisted.
     for source_name in originals:
         (markdown_dir / source_name).unlink(missing_ok=True)
-    return sorted(documents)
 
-def main() -> int:
+    # Remove stale Markdown from previous generations so the manifest describes
+    # exactly the published bundle (and never includes internal JSON/SQLite).
+    if prune_stale:
+        expected = set(documents)
+        for existing in markdown_dir.rglob("*.md"):
+            relative = existing.relative_to(markdown_dir).as_posix()
+            if relative != "audit_bundle_manifest.md" and relative not in expected:
+                existing.unlink()
+
+    # The manifest covers the complete published directory, including reports
+    # written by an earlier persistence stage (for example audit_performance).
+    manifest_rows = []
+    published_markdown = sorted(
+        path for path in markdown_dir.rglob("*.md")
+        if path != markdown_dir / "audit_bundle_manifest.md"
+    )
+    for path in published_markdown:
+        filename = path.relative_to(markdown_dir).as_posix()
+        canonical = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+        manifest_rows.append(
+            f"| {filename} | {len(canonical)} | {hashlib.sha256(canonical).hexdigest()} |"
+        )
+    manifest = "\n".join([
+        "# Viewer audit bundle manifest",
+        "",
+        "Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.",
+        "",
+        "| File | Canonical bytes | SHA-256 |",
+        "|---|---:|---|",
+        *manifest_rows,
+        "",
+    ])
+    manifest_path = markdown_dir / "audit_bundle_manifest.md"
+    temporary_manifest = markdown_dir / "audit_bundle_manifest.md.tmp"
+    temporary_manifest.write_text(manifest, encoding="utf-8", newline="\n")
+    temporary_manifest.replace(manifest_path)
+    return sorted([*documents, "audit_bundle_manifest.md"])
+
+
+
+def _write_json_report(path: Path, document: dict) -> None:
+    """Publish a complete JSON report atomically, streaming disk-backed arrays."""
+    try:
+        from viewer.audit_runtime import AuditCheckpointStore
+    except ImportError:
+        from audit_runtime import AuditCheckpointStore
+    AuditCheckpointStore._atomic_write_json(path, document)
+
+def _run_main() -> int:
+    # Markdown reports may contain Unicode symbols (for example Δ). The
+    # Windows default console encoding can be CP1252, so never let printing
+    # the already-written report turn a successful audit into exit code 1.
+    stdout_reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if callable(stdout_reconfigure):
+        try:
+            stdout_reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            # Captured or redirected streams may not support reconfiguration.
+            pass
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("input", type=Path, help="pasta da sessão ou arquivo player log")
     parser.add_argument("--out-dir", type=Path, help="diretório temporário dos dados estruturados e relatórios internos; padrão: <entrada>/audit")
@@ -2808,9 +4193,34 @@ def main() -> int:
     parser.add_argument("--loop-window", type=int, default=8, help="janela para repetição de posição (mínimo 4)")
     parser.add_argument("--comp-window", type=int, default=8, help="janela para instabilidade de composição (mínimo 3)")
     parser.add_argument("--strict", action="store_true", help="retorna código 1 se houver CRITICAL/HIGH")
+    parser.add_argument(
+        "--excess-gold-session", type=Path, action="append", default=[],
+        help="sessão adicional ou viewer_session.sqlite3 para agregar partidas na auditoria de ouro; pode repetir",
+    )
+    parser.add_argument(
+        "--checkpoint-dir", type=Path,
+        help="diretório de checkpoints retomáveis; padrão: <out-dir>/.checkpoints",
+    )
+    parser.add_argument(
+        "--max-memory-mb", type=int, default=None,
+        help="limite opcional de pico de RSS em MiB; ao exceder, a auditoria aborta sem publicar relatório completo",
+    )
+    parser.add_argument(
+        "--verify-checkpoint-provenance", action="store_true",
+        help="recalcula o SHA-256 do checkpoint referenciado pela sessão (leitura integral opcional)",
+    )
     args = parser.parse_args()
+
+    # Fail before expensive parsing/aggregation if a required semantic dependency
+    # is missing. The module is cached and reused by the end-to-end trace stage.
+    from viewer.decision_trace_audit import (
+        build_end_to_end_decision_trace,
+        format_end_to_end_decision_trace,
+    )
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
+    if args.max_memory_mb is not None and args.max_memory_mb <= 0:
+        parser.error("--max-memory-mb precisa ser maior que zero")
     source = args.input
     try:
         tft_files, json_files, session_root = discover_session_inputs(source)
@@ -2818,51 +4228,255 @@ def main() -> int:
         parser.error(str(exc))
     if not tft_files and not json_files:
         parser.error(f"nenhum player_*_log.tft ou player_*_log.json encontrado em: {source}")
-    default_out = session_root / "audit"
+    default_out = session_root / ".audit_internal"
+    try:
+        from viewer.partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
+    except ImportError:
+        from partitioned_artifacts import (
+            DiskBackedJsonEntries, close_all_temporary_audit_stores,
+        )
+
+    def ensure_disk_backed_timelines(target_report: dict) -> None:
+        for timeline_name in ("decision_timeline", "round_outcome_timeline", "text_decision_timeline"):
+            if timeline_name == "text_decision_timeline" and timeline_name not in target_report:
+                continue
+            current = target_report.get(timeline_name)
+            if isinstance(current, DiskBackedJsonEntries):
+                continue
+            disk_backed = DiskBackedJsonEntries()
+            disk_backed.extend(current or ())
+            target_report[timeline_name] = disk_backed
+
     report = {"source": str(source), "log_files": [], "players_seen": set(),
               "purchase_sequence_metrics": {}, "economic_action_metrics": {},
               "composition_direction_metrics": {},
               "strategic_planner_metrics": {},
               "board_quality_metrics": {},
               "team_progression_metrics": {},
-              "decision_audit_metrics": {}, "decision_timeline": [], "round_outcome_timeline": [],
-              "entries_read": 0, "diagnostics_missing": 0, "issues": [], "notes": [],
+              "decision_audit_metrics": {}, "decision_timeline": DiskBackedJsonEntries(), "round_outcome_timeline": DiskBackedJsonEntries(),
+              "entries_read": 0, "diagnostics_missing": 0,
+              "issues": DiskBackedJsonEntries(), "notes": [],
               "mask_note_added": False,
               "input_inventory": {
                   "text_logs_discovered": len(tft_files),
                   "structured_sidecars_discovered": len(json_files),
-                  "metadata_manifest_found": (session_root / "metadata.json").is_file(),
+                  "metadata_manifest_found": (session_root / "viewer_session.sqlite3").is_file() or (session_root / "metadata.json").is_file(),
               }}
     metadata_path = session_root / "metadata.json"
-    if metadata_path.is_file():
+    sqlite_metadata_path = session_root / "viewer_session.sqlite3"
+    raw_metadata = None
+    if sqlite_metadata_path.is_file():
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        with ViewerSQLiteAuditReader(sqlite_metadata_path) as metadata_reader:
+            raw_metadata = dict(metadata_reader.session_metadata)
+        metadata_stat = sqlite_metadata_path.stat()
+        _SQLITE_INTEGRITY_VERIFICATION_CACHE[str(sqlite_metadata_path.resolve())] = (
+            int(metadata_stat.st_size), int(metadata_stat.st_mtime_ns),
+            int(metadata_stat.st_ctime_ns),
+        )
+    elif metadata_path.is_file():
+        # Historical sessions only: new Viewer sessions keep metadata in SQLite.
         try:
             raw_metadata = json.loads(metadata_path.read_text(encoding="utf-8-sig"))
-            if isinstance(raw_metadata, dict):
-                report["session_metadata"] = {
-                    key: raw_metadata.get(key) for key in (
-                        "match_id", "seed", "engine", "deterministic", "created_at",
-                        "checkpoint_sha256", "policy_class", "observation_dim",
-                        "action_dims", "log_format",
-                    ) if raw_metadata.get(key) is not None
-                }
         except (OSError, json.JSONDecodeError):
-            report.setdefault("notes", []).append("metadata.json indisponível ou inválido.")
-    audit_session_inputs(tft_files, json_files, report, args.loop_window, args.comp_window)
-    unique, seen = [], set()
-    for item in report["issues"]:
-        key = (item["severity"], item["code"], item["player"], item["round"], item["step"], item["message"])
-        if key not in seen:
-            seen.add(key)
-            unique.append(item)
-    report["issues"] = unique
-    report["decision_timeline"].sort(key=lambda e: (str(e.get("player")), e.get("step") or 0, e.get("sequence_id") or 0))
+            report.setdefault("notes", []).append("metadata.json legado indisponível ou inválido.")
+    if isinstance(raw_metadata, dict):
+        report["session_metadata"] = {
+            key: raw_metadata.get(key) for key in (
+                "match_id", "seed", "engine", "deterministic", "created_at",
+                "checkpoint_sha256", "checkpoint_path", "policy_class", "observation_dim",
+                "observation_carrier_dim", "observation_carrier_shape",
+                "checkpoint_observation_carrier_dim", "observation_carrier_dimension_status",
+                "policy_input_dimensions_verified", "policy_input_dimensions",
+                "policy_input_dimensions_source", "action_dims", "log_format", "termination_status",
+                "termination_reason", "termination_timestamp", "last_round",
+                "last_stage", "last_step", "alive_player_ids",
+            ) if raw_metadata.get(key) is not None
+        }
+        report["session_metadata"].update(
+            _resolve_policy_input_dimensions_from_checkpoint(report["session_metadata"])
+        )
+    elif not sqlite_metadata_path.is_file() and not metadata_path.is_file():
+        report.setdefault("notes", []).append(
+            "Metadados de sessão ausentes: SQLite e metadata.json legado não encontrados."
+        )
+    try:
+        from viewer.audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
+    except ImportError:
+        from audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
+    repository_root = Path(__file__).resolve().parents[1]
+    training_provenance = audit_training_provenance(
+        report.get("session_metadata"),
+        repository_root=repository_root,
+        session_root=session_root,
+        verify_checkpoint_hash=args.verify_checkpoint_provenance,
+    )
+    report["training_provenance"] = training_provenance
+    if training_provenance.get("status") == "invalid":
+        add_issue(
+            report, "HIGH", "TRAINING_PROVENANCE_INVALID", "Sessão", "?",
+            None,
+            "A cadeia de proveniência do checkpoint/run manifest contém referências ou hashes inválidos.",
+            training_provenance,
+        )
+    elif training_provenance.get("status") in {
+        "checkpoint_present_manifest_not_found", "ambiguous_artifact_manifest", "partial"
+    }:
+        add_issue(
+            report, "MEDIUM", "TRAINING_PROVENANCE_INCOMPLETE", "Sessão", "?",
+            None,
+            "A proveniência do checkpoint não pôde ser confirmada integralmente; consulte o relatório específico.",
+            training_provenance,
+        )
+    try:
+        from viewer.audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
+    except ImportError:
+        from audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
+    memory_budget_bytes = (
+        args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
+    )
+    resource_monitor = AuditResourceMonitor(
+        max_memory_bytes=memory_budget_bytes,
+        telemetry_path=(args.out_dir or default_out) / "audit_resource_metrics.json",
+    )
+    checkpoint_store = AuditCheckpointStore(
+        args.checkpoint_dir or ((args.out_dir or default_out) / ".checkpoints"),
+        enabled=not (session_root / "viewer_session.sqlite3").is_file(),
+    )
+    repository_root = Path(__file__).resolve().parents[1]
+    audit_code_inputs = [
+        Path(__file__).resolve(),
+        repository_root / "viewer" / "partitioned_artifacts.py",
+        repository_root / "viewer" / "audit_runtime.py",
+        repository_root / "viewer" / "integrated_audit.py",
+        repository_root / "viewer" / "contextual_ppo_evaluator_audit.py",
+        repository_root / "viewer" / "audit_metric_reconciliation.py",
+        repository_root / "viewer" / "audit_training_provenance.py",
+        repository_root / "viewer" / "composition_diagnostics.py",
+        repository_root / "viewer" / "planner_controller_audit.py",
+        repository_root / "viewer" / "strategic_direction_pivot_audit.py",
+    ]
+    audit_code_inputs = [path for path in audit_code_inputs if path.is_file()]
+    player_input_paths = list(audit_code_inputs)
+    for artifact_path in [*tft_files, *json_files]:
+        player_input_paths.extend(artifact_checkpoint_inputs(artifact_path))
+    metadata_checkpoint_path = session_root / "metadata.json"
+    if metadata_checkpoint_path.is_file():
+        player_input_paths.append(metadata_checkpoint_path)
+    player_checkpoint_stage = f"player_logs_v4_loop{args.loop_window}_comp{args.comp_window}"
+    player_incremental_stage = f"player_logs_incremental_v4_loop{args.loop_window}_comp{args.comp_window}_latest"
+    player_timeline_factories = {
+        ("decision_timeline",): DiskBackedJsonEntries,
+        ("round_outcome_timeline",): DiskBackedJsonEntries,
+        ("text_decision_timeline",): DiskBackedJsonEntries,
+        ("issues",): DiskBackedJsonEntries,
+    }
+    for field in ("gold_observations", "rounds", "composition_change_events"):
+        player_timeline_factories[("text_log_metrics", "*", field)] = DiskBackedJsonEntries
+    for field in ("purchase_records", "sale_review_records", "sale_potential_records"):
+        player_timeline_factories[("purchase_sequence_metrics", "*", field)] = DiskBackedJsonEntries
+    for field in ("xp_purchase_records", "review_windows"):
+        player_timeline_factories[("xp_stabilization_metrics", "*", field)] = DiskBackedJsonEntries
+    player_timeline_factories[
+        ("team_progression_metrics", "*", "purchase_records")
+    ] = DiskBackedJsonEntries
+    integrated_checkpoint_stage = f"integrated_correlation_v2_loop{args.loop_window}_comp{args.comp_window}"
+    player_checkpoint_hit = False
+    standalone_json_files = [
+        path for path in json_files
+        if not any(_player_log_key(tft) == _player_log_key(path) for tft in tft_files)
+    ]
+    player_unit_count = len(tft_files) + len(standalone_json_files)
+
+    def save_player_progress(completed_players: int) -> None:
+        snapshot = dict(report)
+        snapshot["players_seen"] = sorted(report.get("players_seen", set()))
+        snapshot["_audit_resume_player_index"] = completed_players
+        checkpoint_store.save_json(
+            player_incremental_stage, player_input_paths, snapshot
+        )
+        resource_monitor.progress(
+            player_stage, report.get("entries_read", 0)
+        )
+
+    with resource_monitor.measure("player_logs", player_input_paths) as player_stage:
+        cached_player_report = checkpoint_store.load_json(
+            player_checkpoint_stage,
+            player_input_paths,
+            disk_backed_arrays=player_timeline_factories,
+        )
+        resume_after = 0
+        if cached_player_report is not None:
+            report.clear()
+            report.update(cached_player_report)
+            report["players_seen"] = set(report.get("players_seen", []))
+            ensure_disk_backed_timelines(report)
+            player_checkpoint_hit = True
+        else:
+            # The latest completed player is atomically checkpointed. Its
+            # fingerprint covers the complete source set, so any changed input
+            # invalidates the snapshot instead of mixing source generations.
+            partial = checkpoint_store.load_json(
+                player_incremental_stage,
+                player_input_paths,
+                disk_backed_arrays=player_timeline_factories,
+            )
+            if partial is not None:
+                resume_after = int(partial.pop("_audit_resume_player_index", 0))
+                report.clear()
+                report.update(partial)
+                report["players_seen"] = set(report.get("players_seen", []))
+                ensure_disk_backed_timelines(report)
+                resource_monitor.progress(
+                    player_stage, report.get("entries_read", 0)
+                )
+            audit_session_inputs(
+                tft_files,
+                json_files,
+                report,
+                args.loop_window,
+                args.comp_window,
+                start_after=resume_after,
+                on_player_complete=save_player_progress,
+            )
+        player_stage["checkpoint_hit"] = player_checkpoint_hit
+        player_stage["resumed_after_player"] = resume_after
+        player_stage["records_processed"] = report.get("entries_read", 0)
+        player_stage["checkpoint_fingerprint_stats"] = checkpoint_store.fingerprint_stats()
+        player_stage["file_profiles"] = report.get("player_log_profile", [])
+    if not player_checkpoint_hit:
+        checkpoint_report = dict(report)
+        checkpoint_report["players_seen"] = sorted(report.get("players_seen", set()))
+        checkpoint_store.save_json(player_checkpoint_stage, player_input_paths, checkpoint_report)
+    with resource_monitor.measure("issue_deduplication") as issue_stage:
+        unique_issues, issue_summary, issue_records_processed = deduplicate_issues_disk_backed(
+            report["issues"],
+            progress_callback=lambda count: resource_monitor.progress(issue_stage, count),
+        )
+        issue_stage["records_processed"] = issue_records_processed
+    report["issues"].close()
+    report["issues"] = unique_issues
+    report["decision_timeline"].sort_decisions()
     report["players_seen"] = sorted(report["players_seen"], key=lambda x: int(x) if x.isdigit() else 9999)
-    report["summary"] = dict(Counter(x["severity"] for x in unique))
+    report["summary"] = issue_summary
     out_dir = args.out_dir or default_out
-    markdown_dir = args.markdown_dir or out_dir
+    markdown_dir = args.markdown_dir or (session_root / "audit")
     out_dir.mkdir(parents=True, exist_ok=True)
     markdown_dir.mkdir(parents=True, exist_ok=True)
-    json_path = out_dir / "audit_report.json"
 
     # Structured data is an internal processing artifact. The Viewer passes a
     # temporary out-dir, so no JSON file is left in the user's session/audit folder.
@@ -2877,6 +4491,9 @@ def main() -> int:
     markdown_inputs["_markdown_general"] = general_md
     markdown_inputs["_markdown_evidence"] = evidence_md
     markdown_documents = build_shadow_markdown_reports(markdown_inputs)
+    markdown_documents["audit_proveniencia_treinamento.md"] = (
+        format_training_provenance(training_provenance)
+    )
     # BUY_XP coverage is generated from the same in-memory session reports.
     add_buy_xp_coverage_report(markdown_documents)
     add_hold_baseline_report(markdown_documents)
@@ -2887,39 +4504,63 @@ def main() -> int:
     try:
         from viewer.composition_diagnostics import (
             audit_diagnostic_records,
-            format_composition_vs_ppo,
             format_diagnostic_audit,
-            load_diagnostic_jsonl,
+            ReplayableDiagnosticRecords,
         )
+        from viewer.audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
     except ImportError:
         from composition_diagnostics import (
             audit_diagnostic_records,
-            format_composition_vs_ppo,
             format_diagnostic_audit,
-            load_diagnostic_jsonl,
+            ReplayableDiagnosticRecords,
         )
+        from audit_runtime import AuditCheckpointStore, artifact_checkpoint_inputs
 
     diagnostics_path = session_root / "composition_diagnostics.jsonl"
-    if diagnostics_path.is_file():
-        composition_records, composition_errors = load_diagnostic_jsonl(diagnostics_path)
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_composition = sqlite_path.is_file()
+    composition_source = sqlite_path if use_sqlite_composition else diagnostics_path
+    composition_checkpoint_inputs = [
+        *artifact_checkpoint_inputs(composition_source),
+        *audit_code_inputs,
+    ]
+    composition_stage = resource_monitor.start("composition_diagnostics", composition_checkpoint_inputs)
+    composition_stage["checkpoint_dir"] = str(checkpoint_store.root)
+    if use_sqlite_composition or diagnostics_path.is_file():
+        composition_records = (
+            _ReplayableSQLiteTableRecords(sqlite_path, "iter_composition_diagnostics")
+            if use_sqlite_composition else ReplayableDiagnosticRecords(diagnostics_path)
+        )
+        cached_composition_report = checkpoint_store.load_json(
+            "composition_diagnostics", composition_checkpoint_inputs
+        )
+        if cached_composition_report is not None:
+            composition_report = cached_composition_report
+            composition_errors = list(composition_report.get("parse_errors", []))
+            composition_stage["checkpoint_hit"] = True
+        else:
+            composition_errors = composition_records.errors
+            composition_report = audit_diagnostic_records(composition_records, composition_errors)
+            checkpoint_store.save_json(
+                "composition_diagnostics", composition_checkpoint_inputs, composition_report
+            )
+            composition_stage["checkpoint_hit"] = False
     else:
-        composition_records = []
+        composition_records = ()
         composition_errors = [
-            "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão."
+            ("SQLite sem registros de composition_diagnostics." if use_sqlite_composition else "Arquivo composition_diagnostics.jsonl não encontrado na pasta da sessão.")
         ]
-    composition_report = audit_diagnostic_records(composition_records, composition_errors)
+        composition_report = audit_diagnostic_records(composition_records, composition_errors)
+        composition_stage["checkpoint_hit"] = False
+    resource_monitor.finish(composition_stage, records_processed=composition_report["record_count"])
     markdown_documents["audit_composition_intelligence.md"] = (
         format_diagnostic_audit(composition_records, composition_report) + "\n"
     )
-    markdown_documents["audit_composition_vs_ppo.md"] = (
-        format_composition_vs_ppo(
-            composition_records, report.get("decision_timeline", []),
-            report.get("text_log_metrics", {}),
-        ) + "\n"
-    )
+    # Legacy Composition-vs-PPO comparison is intentionally not emitted as a
+    # primary report. Raw diagnostic records remain available for correlation.
     report["composition_intelligence_metrics"] = {
-        "source_file": str(diagnostics_path),
-        "source_found": diagnostics_path.is_file(),
+        "source_file": str(composition_source),
+        "source_found": use_sqlite_composition or diagnostics_path.is_file(),
         "snapshots": composition_report["record_count"],
         "unique_reviews": composition_report["unique_review_count"],
         "unique_unit_intentions": composition_report["unique_intent_count"],
@@ -2933,36 +4574,61 @@ def main() -> int:
         from viewer.strategic_direction_pivot_audit import (
             audit_direction_pivot_records,
             format_direction_pivot_audit,
-            load_direction_pivot_jsonl,
+            iter_direction_pivot_jsonl,
         )
     except ImportError:
         from strategic_direction_pivot_audit import (
             audit_direction_pivot_records,
             format_direction_pivot_audit,
-            load_direction_pivot_jsonl,
+            iter_direction_pivot_jsonl,
         )
 
     strategic_cycle_path = session_root / "strategic_direction_pivot.jsonl"
-    if strategic_cycle_path.is_file():
-        strategic_cycle_records, strategic_cycle_errors = load_direction_pivot_jsonl(
-            strategic_cycle_path
+    sqlite_path = session_root / "viewer_session.sqlite3"
+    use_sqlite_pivots = sqlite_path.is_file()
+    strategic_source = sqlite_path if use_sqlite_pivots else strategic_cycle_path
+    strategic_checkpoint_inputs = [
+        *artifact_checkpoint_inputs(strategic_source),
+        *audit_code_inputs,
+    ]
+    strategic_stage = resource_monitor.start("strategic_direction_pivot", strategic_checkpoint_inputs)
+    if use_sqlite_pivots or strategic_cycle_path.is_file():
+        cached_strategic_report = checkpoint_store.load_json(
+            "strategic_direction_pivot", strategic_checkpoint_inputs
         )
+        if cached_strategic_report is not None:
+            strategic_cycle_report = cached_strategic_report
+            strategic_cycle_errors = list(strategic_cycle_report.get("parse_errors", []))
+            strategic_stage["checkpoint_hit"] = True
+        else:
+            strategic_cycle_errors = []
+            strategic_cycle_records = (
+                _ReplayableSQLiteTableRecords(sqlite_path, "iter_strategic_pivots")
+                if use_sqlite_pivots else
+                iter_direction_pivot_jsonl(strategic_cycle_path, strategic_cycle_errors)
+            )
+            strategic_cycle_report = audit_direction_pivot_records(
+                strategic_cycle_records, strategic_cycle_errors
+            )
+            checkpoint_store.save_json(
+                "strategic_direction_pivot", strategic_checkpoint_inputs, strategic_cycle_report
+            )
+            strategic_stage["checkpoint_hit"] = False
     else:
-        strategic_cycle_records = []
         strategic_cycle_errors = [
             "Arquivo strategic_direction_pivot.jsonl não encontrado na pasta da sessão."
         ]
-    strategic_cycle_report = audit_direction_pivot_records(
-        strategic_cycle_records, strategic_cycle_errors
-    )
+        strategic_cycle_report = audit_direction_pivot_records((), strategic_cycle_errors)
+        strategic_stage["checkpoint_hit"] = False
+    resource_monitor.finish(strategic_stage, records_processed=strategic_cycle_report["record_count"])
     markdown_documents["audit_direcao_pivot.md"] = (
         format_direction_pivot_audit(
-            strategic_cycle_report, source_found=strategic_cycle_path.is_file()
-        ) + "\\n"
+            strategic_cycle_report, source_found=(use_sqlite_pivots or strategic_cycle_path.is_file())
+        ) + "\n"
     )
     report["strategic_direction_pivot_metrics"] = {
-        "source_file": str(strategic_cycle_path),
-        "source_found": strategic_cycle_path.is_file(),
+        "source_file": str(strategic_source),
+        "source_found": use_sqlite_pivots or strategic_cycle_path.is_file(),
         "data_status": strategic_cycle_report["data_status"],
         "snapshots": strategic_cycle_report["record_count"],
         "phase_counts": strategic_cycle_report["phase_counts"],
@@ -2973,9 +4639,9 @@ def main() -> int:
         "duplicate_sequences": strategic_cycle_report["duplicate_sequences"],
         "parse_errors": strategic_cycle_report["parse_errors"],
     }
-    if not strategic_cycle_path.is_file():
+    if not (use_sqlite_pivots or strategic_cycle_path.is_file()):
         report.setdefault("notes", []).append(
-            "A sessão não contém strategic_direction_pivot.jsonl; "
+            "A sessão não contém eventos strategic_direction_pivot no SQLite nem strategic_direction_pivot.jsonl; "
             "a auditoria final foi gerada, mas os eventos da máquina unificada "
             "ainda não são produzidos pelo runtime desta sessão."
         )
@@ -2984,21 +4650,114 @@ def main() -> int:
     # planners, rewriting source logs, or treating correlation as causality.
     try:
         from viewer.integrated_audit import (
-            build_integrated_audit_index, format_integrated_audit_markdown,
+            _DiskBackedAuditGroups,
+            build_integrated_audit_index,
+            reconcile_integrated_evaluator_comparisons,
+            build_action_evaluator_decision_audit,
+            format_integrated_audit_markdown,
+            format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
         )
     except ImportError:
         from integrated_audit import (
-            build_integrated_audit_index, format_integrated_audit_markdown,
+            _DiskBackedAuditGroups,
+            build_integrated_audit_index,
+            reconcile_integrated_evaluator_comparisons,
+            build_action_evaluator_decision_audit,
+            format_integrated_audit_markdown,
+            format_action_evaluator_decision_audit,
+            build_economic_controller_decision_audit,
+            format_economic_controller_decision_audit,
+            build_strategic_planner_decision_audit,
+            format_strategic_planner_decision_audit,
+        )
+    try:
+        from viewer.contextual_ppo_evaluator_audit import (
+            build_contextual_ppo_evaluator_audit,
+            format_contextual_ppo_evaluator_audit,
+        )
+    except ImportError:
+        from contextual_ppo_evaluator_audit import (
+            build_contextual_ppo_evaluator_audit,
+            format_contextual_ppo_evaluator_audit,
         )
     session_match_id = (report.get("session_metadata") or {}).get("match_id")
-    integrated_index = build_integrated_audit_index(
-        report.get("decision_timeline", []),
-        report.get("round_outcome_timeline", []),
-        composition_records,
-        composition_errors,
-        match_id=session_match_id,
+    context_manifest_path = session_root / "decision_context.manifest.json"
+    context_inputs = [
+        *artifact_checkpoint_inputs(
+            session_root / "decision_context.jsonl", context_manifest_path
+        ),
+        *audit_code_inputs,
+    ]
+    integrated_code_inputs = audit_code_inputs
+    session_manifest_inputs = [
+        path for path in session_root.iterdir()
+        if path.is_file()
+        and path.suffix.lower() == ".json"
+        and path.name not in {
+            "audit_report.json", "audit_execution_status.json",
+            "audit_resource_metrics.json", "artifact_coverage.json"
+        }
+    ]
+    integrated_checkpoint_inputs = sorted(
+        {
+            Path(path).resolve()
+            for path in (
+                *player_input_paths,
+                *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+                *(path for path in context_inputs if Path(path).is_file()),
+                *session_manifest_inputs,
+                *(path for path in integrated_code_inputs if path.is_file()),
+            )
+        },
+        key=str,
     )
+    integrated_checkpoint_hit = False
+    with resource_monitor.measure(
+        "integrated_correlation", integrated_checkpoint_inputs
+    ) as integrated_stage:
+        integrated_index = checkpoint_store.load_json(
+            integrated_checkpoint_stage,
+            integrated_checkpoint_inputs,
+            disk_backed_arrays={("groups",): _DiskBackedAuditGroups},
+        )
+        if integrated_index is None:
+            integrated_index = build_integrated_audit_index(
+                report.get("decision_timeline", []),
+                report.get("round_outcome_timeline", []),
+                composition_records,
+                composition_errors,
+                match_id=session_match_id,
+                session_metadata=report.get("session_metadata"),
+                progress_callback=lambda count: resource_monitor.progress(
+                    integrated_stage, count
+                ),
+                checkpoint_dir=checkpoint_store.root / "integrated-correlation",
+                checkpoint_inputs=integrated_checkpoint_inputs,
+            )
+        else:
+            integrated_checkpoint_hit = True
+            cached_groups = integrated_index.get("groups")
+            if isinstance(cached_groups, list):
+                integrated_index["groups"] = _DiskBackedAuditGroups.from_records(
+                    cached_groups
+                )
+        integrated_stage["checkpoint_hit"] = integrated_checkpoint_hit
+        if integrated_checkpoint_hit:
+            resource_monitor.progress(
+                integrated_stage,
+                integrated_index.get("records_processed", 0),
+            )
+        integrated_stage["records_processed"] = integrated_stage["progress_records"]
+    if not integrated_checkpoint_hit:
+        checkpoint_store.save_json(
+            integrated_checkpoint_stage, integrated_checkpoint_inputs, integrated_index
+        )
     report["integrated_audit_index"] = integrated_index
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(integrated_index)
     report["integrated_audit_metrics"] = {
         "schema_version": integrated_index["schema_version"],
         "group_count": integrated_index["group_count"],
@@ -3018,21 +4777,859 @@ def main() -> int:
         "incompatible_schema_count": integrated_index["incompatible_schema_count"],
         "recommendation_vs_ppo": integrated_index["recommendation_vs_ppo"],
     }
-    markdown_documents["audit_integrado.md"] = format_integrated_audit_markdown(integrated_index)
+    # The consolidated report now includes the exact per-decision evaluator
+    # comparison and reconciliation; the index remains in structured JSON too.
 
-    report_for_json = dict(report)
-    json_path.write_text(json.dumps(report_for_json, ensure_ascii=False, indent=2), encoding="utf-8")
+    context_stage = resource_monitor.start("decision_context_audit", context_inputs)
+    cached_context_audit = checkpoint_store.load_json("decision_context_audit", context_inputs)
+    if cached_context_audit is not None:
+        context_audit = (
+            cached_context_audit.get("metrics", {}),
+            cached_context_audit.get("markdown", ""),
+        )
+        context_stage["checkpoint_hit"] = True
+    else:
+        context_audit = build_decision_context_audit(session_root)
+        context_stage["checkpoint_hit"] = False
+        if context_audit is not None:
+            checkpoint_store.save_json(
+                "decision_context_audit",
+                context_inputs,
+                {"metrics": context_audit[0], "markdown": context_audit[1]},
+            )
+    resource_monitor.finish(
+        context_stage,
+        records_processed=(context_audit[0].get("record_count", 0) if context_audit else 0),
+    )
+    if context_audit is not None:
+        context_metrics, context_markdown = context_audit
+        report["decision_context_metrics"] = context_metrics
+        markdown_documents["audit_contexto_ia.md"] = context_markdown
+    else:
+        report.setdefault("notes", []).append(
+            "A sessão não contém decision_context.manifest.json; contexto exato da inferência indisponível."
+        )
 
+    session_event_audit = build_sqlite_session_events_audit(session_root)
+    if session_event_audit is not None:
+        session_event_metrics, session_event_markdown = session_event_audit
+        report["session_event_metrics"] = session_event_metrics
+        markdown_documents["audit_eventos_sessao.md"] = session_event_markdown
+        for failure in session_event_metrics["persistence_error_samples"]:
+            add_issue(
+                report, "HIGH", "VIEWER_PERSISTENCE_ERROR", "Sessão", "?",
+                failure.get("source_sequence"),
+                "O Viewer registrou falha ao persistir evidência estruturada.",
+                failure,
+            )
+
+    checkpoint_match_key = re.sub(
+        r"[^A-Za-z0-9_.-]+", "_", str(session_match_id or "unknown")
+    )[:64]
+    evaluator_checkpoint_stage = f"action_evaluator_decisions_v2_{checkpoint_match_key}"
+    evaluator_checkpoint_inputs = [
+        *player_input_paths,
+        *(path for path in context_inputs if Path(path).is_file()),
+    ]
+    evaluator_context_records = load_action_evaluator_context_records(session_root)
+    with resource_monitor.measure(
+        "action_evaluator_decisions", evaluator_checkpoint_inputs
+    ) as evaluator_stage:
+        evaluator_decision_audit = checkpoint_store.load_json(
+            evaluator_checkpoint_stage,
+            evaluator_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
+        )
+        if evaluator_decision_audit is None:
+            evaluator_decision_audit = build_action_evaluator_decision_audit(
+                evaluator_context_records,
+                report.get("decision_timeline", []),
+                match_id=session_match_id,
+                progress_callback=lambda count: resource_monitor.progress(
+                    evaluator_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                evaluator_checkpoint_stage,
+                evaluator_checkpoint_inputs,
+                evaluator_decision_audit,
+            )
+            evaluator_stage["checkpoint_hit"] = False
+        else:
+            evaluator_stage["checkpoint_hit"] = True
+        evaluator_stage["records_processed"] = evaluator_decision_audit.get(
+            "decision_context_count", 0
+        )
+        if evaluator_stage["checkpoint_hit"]:
+            resource_monitor.progress(
+                evaluator_stage, evaluator_stage["records_processed"]
+            )
+    report["action_evaluator_decision_audit"] = evaluator_decision_audit
+    report["action_evaluator_decision_metrics"] = {
+        "schema_version": evaluator_decision_audit["schema_version"],
+        "decision_context_count": evaluator_decision_audit["decision_context_count"],
+        "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
+        "total_action_event_count": evaluator_decision_audit["total_action_event_count"],
+        "coverage": evaluator_decision_audit["coverage"],
+        "matched_action_count": evaluator_decision_audit["matched_action_count"],
+        "native_v2_matched_action_count": evaluator_decision_audit["native_v2_matched_action_count"],
+        "legacy_matched_action_count": evaluator_decision_audit["legacy_matched_action_count"],
+        "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
+        "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
+        "reconciliation": evaluator_decision_audit["reconciliation"],
+        "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
+        "inference_without_action_reason_counts": evaluator_decision_audit["inference_without_action_reason_counts"],
+        "action_without_context_reason_counts": evaluator_decision_audit["action_without_context_reason_counts"],
+    }
+    markdown_documents["audit_action_evaluator_por_decisao.md"] = (
+        format_action_evaluator_decision_audit(evaluator_decision_audit)
+    )
+    contextual_ppo_evaluator_audit = build_contextual_ppo_evaluator_audit(
+        evaluator_decision_audit
+    )
+    report["contextual_ppo_evaluator_audit"] = contextual_ppo_evaluator_audit
+    report["contextual_ppo_evaluator_metrics"] = {
+        "schema_version": contextual_ppo_evaluator_audit["schema_version"],
+        "decision_context_count": contextual_ppo_evaluator_audit["decision_context_count"],
+        "assessment_counts": contextual_ppo_evaluator_audit["assessment_counts"],
+        "evaluator_status_counts": contextual_ppo_evaluator_audit["evaluator_status_counts"],
+        "stale_evaluator_context_count": contextual_ppo_evaluator_audit["stale_evaluator_context_count"],
+        "alignment_reason_counts": contextual_ppo_evaluator_audit["alignment_reason_counts"],
+    }
+    markdown_documents["audit_comparacao_contextual_ppo_evaluator.md"] = (
+        format_contextual_ppo_evaluator_audit(contextual_ppo_evaluator_audit)
+    )
+
+    # Reconcile counts without conflating player-local, Engine-global and
+    # Viewer-persistence sequence domains. This is reporting-only and reuses
+    # already materialized metrics; it performs no new inference or Evaluator call.
+    try:
+        from viewer.audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    except ImportError:
+        from audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    metric_reconciliation = build_metric_reconciliation(
+        decision_context=report.get("decision_context_metrics"),
+        integrated=report.get("integrated_audit_metrics"),
+        session_events=report.get("session_event_metrics"),
+        evaluator_decisions=report.get("action_evaluator_decision_metrics"),
+        contextual_evaluator=report.get("contextual_ppo_evaluator_metrics"),
+    )
+    report["metric_reconciliation"] = metric_reconciliation
+    markdown_documents["audit_reconciliacao_metricas.md"] = (
+        format_metric_reconciliation(metric_reconciliation)
+    )
+
+    # Canonical end-to-end decision trace. Context records are replayed from
+    # their verified partition manifest; the trace does not infer matches from
+    # round proximity and keeps the Evaluator recommendation diagnostic-only.
+    trace_checkpoint_stage = f"end_to_end_decision_trace_v4_{checkpoint_match_key}"
+    trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
+    trace_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *([trace_code_input] if trace_code_input.is_file() else []),
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "end_to_end_decision_trace", trace_checkpoint_inputs
+    ) as trace_stage:
+        decision_trace_audit = checkpoint_store.load_json(
+            trace_checkpoint_stage,
+            trace_checkpoint_inputs,
+            disk_backed_arrays={"records": DiskBackedJsonEntries},
+        )
+        if decision_trace_audit is None:
+            decision_trace_audit = build_end_to_end_decision_trace(
+                evaluator_decision_audit,
+                report.get("decision_timeline", []),
+                composition_records,
+                report.get("round_outcome_timeline", []),
+                decision_context_records=evaluator_context_records,
+                match_id=session_match_id,
+            )
+            checkpoint_store.save_json(
+                trace_checkpoint_stage, trace_checkpoint_inputs, decision_trace_audit
+            )
+            trace_stage["checkpoint_hit"] = False
+        else:
+            trace_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                trace_stage, decision_trace_audit.get("decision_count", 0)
+            )
+        trace_stage["records_processed"] = decision_trace_audit.get("decision_count", 0)
+    report["end_to_end_decision_trace"] = decision_trace_audit
+    report["end_to_end_decision_trace_metrics"] = {
+        "schema_version": decision_trace_audit["schema_version"],
+        "decision_count": decision_trace_audit["decision_count"],
+        "status_counts": decision_trace_audit["status_counts"],
+        "evidence_domain_counts": decision_trace_audit["evidence_domain_counts"],
+        "by_player": decision_trace_audit["by_player"],
+        "by_round": decision_trace_audit["by_round"],
+        "by_action": decision_trace_audit["by_action"],
+        "strategy_metrics": decision_trace_audit["strategy_metrics"],
+        "composition_plan_metrics": decision_trace_audit["composition_plan_metrics"],
+    }
+    markdown_documents["audit_trilha_decisao_ppo.md"] = (
+        format_end_to_end_decision_trace(decision_trace_audit)
+    )
+
+    # Excess-gold audit reuses the canonical PPO trace and Viewer SQLite evidence.
+    # It is intentionally downstream of inference and never enters the Trainer.
+    try:
+        from viewer.excess_gold_audit import (
+            build_excess_gold_audit,
+            format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
+        )
+    except ImportError:
+        from excess_gold_audit import (
+            build_excess_gold_audit,
+            format_excess_gold_audit,
+            load_excess_gold_trace_records_from_sqlite_sessions,
+        )
+    additional_session_databases = []
+    current_session_database = (session_root / "viewer_session.sqlite3").resolve()
+    for extra_session in args.excess_gold_session:
+        database = (
+            extra_session / "viewer_session.sqlite3"
+            if extra_session.is_dir() else extra_session
+        ).expanduser().resolve()
+        if database == current_session_database:
+            continue
+        if not database.is_file():
+            parser.error(f"SQLite da sessão adicional não encontrado: {database}")
+        additional_session_databases.append(str(database))
+    additional_session_databases = sorted(set(additional_session_databases))
+    additional_trace_records = (
+        load_excess_gold_trace_records_from_sqlite_sessions(additional_session_databases)
+        if additional_session_databases else []
+    )
+    excess_gold_audit = build_excess_gold_audit([
+        decision_trace_audit,
+        {"records": additional_trace_records},
+    ])
+    report["excess_gold_audit_metrics"] = {
+        "schema_version": excess_gold_audit["schema_version"],
+        "decision_count": excess_gold_audit["decision_count"],
+        "match_count": excess_gold_audit["match_count"],
+        "player_match_count": excess_gold_audit["player_match_count"],
+        "status_counts": excess_gold_audit["status_counts"],
+    }
+    markdown_documents["audit_ouro_excedente_ppo.md"] = (
+        format_excess_gold_audit(excess_gold_audit)
+    )
+
+    try:
+        from viewer.planner_controller_audit import (
+            build_planner_controller_coverage_audit,
+            format_planner_controller_coverage_audit,
+        )
+        from viewer.partitioned_artifacts import DiskBackedJsonEntries
+    except ImportError:
+        from planner_controller_audit import (
+            build_planner_controller_coverage_audit,
+            format_planner_controller_coverage_audit,
+        )
+        from partitioned_artifacts import DiskBackedJsonEntries
+
+    planner_controller_checkpoint_stage = (
+        f"planner_controller_coverage_v1_{checkpoint_match_key}"
+    )
+    planner_controller_checkpoint_inputs = [
+        *trace_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "planner_controller_coverage", planner_controller_checkpoint_inputs
+    ) as planner_controller_stage:
+        planner_controller_audit = checkpoint_store.load_json(
+            planner_controller_checkpoint_stage,
+            planner_controller_checkpoint_inputs,
+            disk_backed_arrays={"records": DiskBackedJsonEntries},
+        )
+        if planner_controller_audit is None:
+            planner_controller_audit = build_planner_controller_coverage_audit(
+                decision_trace_audit,
+                composition_report,
+                composition_artifact_found=(use_sqlite_composition or diagnostics_path.is_file()),
+                parse_errors=composition_errors,
+                progress_callback=lambda count: resource_monitor.progress(
+                    planner_controller_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                planner_controller_checkpoint_stage,
+                planner_controller_checkpoint_inputs,
+                planner_controller_audit,
+            )
+            planner_controller_stage["checkpoint_hit"] = False
+        else:
+            planner_controller_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                planner_controller_stage,
+                planner_controller_audit.get("decision_count", 0),
+            )
+        planner_controller_stage["records_processed"] = planner_controller_audit.get(
+            "decision_count", 0
+        )
+    report["planner_controller_coverage_audit"] = planner_controller_audit
+    report["planner_controller_coverage_metrics"] = {
+        "schema_version": planner_controller_audit["schema_version"],
+        "decision_count": planner_controller_audit["decision_count"],
+        "composition_artifact": planner_controller_audit["composition_artifact"],
+        "planner": planner_controller_audit["planner"],
+        "economic_controller": planner_controller_audit["economic_controller"],
+        "ppo_delivery_status_counts": planner_controller_audit["ppo_delivery_status_counts"],
+        "by_player": planner_controller_audit["by_player"],
+        "by_round": planner_controller_audit["by_round"],
+    }
+    markdown_documents["audit_planner_controller_cobertura.md"] = (
+        format_planner_controller_coverage_audit(planner_controller_audit)
+    )
+    economic_checkpoint_stage = f"economic_controller_decisions_v2_{checkpoint_match_key}"
+    economic_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "economic_controller_decisions", economic_checkpoint_inputs
+    ) as economic_stage:
+        economic_controller_audit = checkpoint_store.load_json(
+            economic_checkpoint_stage,
+            economic_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
+        )
+        if economic_controller_audit is None:
+            economic_controller_audit = build_economic_controller_decision_audit(
+                evaluator_decision_audit,
+                composition_records,
+                progress_callback=lambda count: resource_monitor.progress(
+                    economic_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                economic_checkpoint_stage,
+                economic_checkpoint_inputs,
+                economic_controller_audit,
+            )
+            economic_stage["checkpoint_hit"] = False
+        else:
+            economic_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                economic_stage,
+                int(composition_report.get("record_count", 0))
+                + len(evaluator_decision_audit.get("records", [])),
+            )
+        economic_stage["records_processed"] = economic_stage["progress_records"]
+    report["economic_controller_decision_audit"] = economic_controller_audit
+    report["economic_controller_decision_metrics"] = {
+        "schema_version": economic_controller_audit["schema_version"],
+        "decision_context_count": economic_controller_audit["decision_context_count"],
+        "records_with_identity": economic_controller_audit["records_with_identity"],
+        "correlated_action_count": economic_controller_audit["correlated_action_count"],
+        "composition_identity_matched_count": economic_controller_audit["composition_identity_matched_count"],
+        "controller_execution_count": economic_controller_audit["controller_execution_count"],
+        "correlated_controller_execution_count": economic_controller_audit["correlated_controller_execution_count"],
+        "posture_available_count": economic_controller_audit["posture_available_count"],
+        "status_counts": economic_controller_audit["status_counts"],
+        "correlated_status_counts": economic_controller_audit["correlated_status_counts"],
+        "execution_rate_over_correlated_actions": economic_controller_audit["execution_rate_over_correlated_actions"],
+        "availability_rate_over_correlated_actions": economic_controller_audit["availability_rate_over_correlated_actions"],
+    }
+    markdown_documents["audit_economia.md"] = (
+        format_economic_controller_decision_audit(economic_controller_audit)
+    )
+    integrated_index["producer_counts"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"]
+    )
+    integrated_index["source_presence"]["economic_controller"] = (
+        economic_controller_audit["controller_execution_count"] > 0
+    )
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["economic_controller_decision_metrics"] = (
+        report["economic_controller_decision_metrics"]
+    )
+
+    strategic_checkpoint_stage = f"strategic_planner_decisions_v2_{checkpoint_match_key}"
+    strategic_checkpoint_inputs = [
+        *evaluator_checkpoint_inputs,
+        *(path for path in composition_checkpoint_inputs if Path(path).is_file()),
+    ]
+    with resource_monitor.measure(
+        "strategic_planner_decisions", strategic_checkpoint_inputs
+    ) as strategic_stage:
+        strategic_planner_audit = checkpoint_store.load_json(
+            strategic_checkpoint_stage,
+            strategic_checkpoint_inputs,
+            disk_backed_arrays={("records",): DiskBackedJsonEntries},
+        )
+        if strategic_planner_audit is None:
+            strategic_planner_audit = build_strategic_planner_decision_audit(
+                composition_records,
+                evaluator_decision_audit,
+                progress_callback=lambda count: resource_monitor.progress(
+                    strategic_stage, count
+                ),
+            )
+            checkpoint_store.save_json(
+                strategic_checkpoint_stage,
+                strategic_checkpoint_inputs,
+                strategic_planner_audit,
+            )
+            strategic_stage["checkpoint_hit"] = False
+        else:
+            strategic_stage["checkpoint_hit"] = True
+            resource_monitor.progress(
+                strategic_stage,
+                len(evaluator_decision_audit.get("records", []))
+                + int(composition_report.get("record_count", 0)),
+            )
+        strategic_stage["records_processed"] = strategic_stage["progress_records"]
+    report["strategic_planner_decision_audit"] = strategic_planner_audit
+    report["strategic_planner_decision_metrics"] = {
+        "schema_version": strategic_planner_audit["schema_version"],
+        "record_count": strategic_planner_audit["record_count"],
+        "correlated_record_count": strategic_planner_audit["correlated_record_count"],
+        "status_counts": strategic_planner_audit["status_counts"],
+        "correlated_status_counts": strategic_planner_audit["correlated_status_counts"],
+        "identity_unavailable_count": strategic_planner_audit["identity_unavailable_count"],
+        "ambiguous_action_identity_count": strategic_planner_audit["ambiguous_action_identity_count"],
+    }
+    markdown_documents["audit_strategic_planner.md"] = (
+        format_strategic_planner_decision_audit(strategic_planner_audit)
+    )
+    integrated_index["producer_counts"]["strategic_planner"] = strategic_planner_audit["record_count"]
+    integrated_index["source_presence"]["strategic_planner"] = strategic_planner_audit["record_count"] > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["strategic_planner_decision_metrics"] = report["strategic_planner_decision_metrics"]
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["strategic_planner_decision_metrics"] = (
+        report["strategic_planner_decision_metrics"]
+    )
+
+    evaluator_baseline_count = sum(
+        bool(record.get("baseline")) for record in evaluator_decision_audit.get("records", [])
+    )
+    contextual_evaluator_count = sum(
+        bool(record.get("contextual")) for record in evaluator_decision_audit.get("records", [])
+    )
+    integrated_index["producer_counts"]["action_evaluator_baseline"] = evaluator_baseline_count
+    integrated_index["producer_counts"]["contextual_action_evaluator"] = contextual_evaluator_count
+    integrated_index["source_presence"]["action_evaluator_baseline"] = evaluator_baseline_count > 0
+    integrated_index["source_presence"]["contextual_action_evaluator"] = contextual_evaluator_count > 0
+    integrated_index["missing_producers"] = [
+        name for name, present in integrated_index["source_presence"].items() if not present
+    ]
+    integrated_index["action_evaluator_decision_metrics"] = report["action_evaluator_decision_metrics"]
+    exact_reconciliation = reconcile_integrated_evaluator_comparisons(
+        integrated_index, evaluator_decision_audit
+    )
+    report["integrated_audit_index"] = integrated_index
+    report["integrated_audit_metrics"]["action_evaluator_decision_metrics"] = (
+        report["action_evaluator_decision_metrics"]
+    )
+    report["integrated_audit_metrics"]["exact_evaluator_reconciliation"] = exact_reconciliation
+    report["integrated_audit_metrics"]["recommendation_vs_ppo"] = (
+        integrated_index["recommendation_vs_ppo"]
+    )
+    markdown_documents["audit_sessao_integrado.md"] = format_integrated_audit_markdown(
+        integrated_index
+    )
+
+    root_manifest_path = session_root / "viewer_artifacts.manifest.json"
+    if root_manifest_path.is_file():
+        from viewer.partitioned_artifacts import validate_session_artifact_manifest
+        try:
+            root_manifest = validate_session_artifact_manifest(root_manifest_path)
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            root_manifest = None
+            report["artifact_manifest_metrics"] = {
+                "local_integrity_verified": False,
+                "integrity_scope": "local_filesystem_only",
+                "validation_error": f"{type(exc).__name__}: {exc}",
+            }
+            report.setdefault("notes", []).append(
+                "Manifesto raiz presente, mas sua validação falhou: "
+                + f"{type(exc).__name__}: {exc}"
+            )
+        if root_manifest is not None:
+            report["artifact_manifest_metrics"] = {
+                "artifact_count": root_manifest["artifact_count"],
+                "part_count": root_manifest["part_count"],
+                "record_count": root_manifest["record_count"],
+                "payload_size_bytes": root_manifest["payload_size_bytes"],
+                "orphaned_part_count": root_manifest["orphaned_part_count"],
+                "local_integrity_verified": True,
+                "sha256_validation": "skipped_for_audit_performance",
+                "integrity_scope": "local_filesystem_only",
+            }
+            markdown_documents["audit_integridade_artefatos.md"] = "\n".join([
+                "# Integridade e reprodutibilidade dos artefatos da sessão",
+                "",
+                f"- Artefatos indexados: {root_manifest['artifact_count']}.",
+                f"- Partes físicas indexadas: {root_manifest['part_count']}.",
+                f"- Registros indexados: {root_manifest['record_count']}.",
+                f"- Payload total: {root_manifest['payload_size_bytes']} bytes.",
+                f"- Partes órfãs detectadas: {root_manifest['orphaned_part_count']}.",
+                "- Integridade estrutural local: arquivos, tamanhos, contagens e partes órfãs verificados.",
+                "- SHA-256 não recalculado durante a auditoria para evitar releitura integral dos payloads.",
+                "- Envio ao GitHub: **desativado; os artefatos permanecem locais**.",
+                "- Não considerar esta validação local como prova de reprodutibilidade no commit.",
+                "",
+            ])
+    else:
+        report.setdefault("notes", []).append(
+            "Sessão sem viewer_artifacts.manifest.json; leitura em modo compatível com logs antigos."
+        )
+
+    # Inventory every session artifact and profile observed JSON fields.
+    # Candidate destinations are not presented as proof of semantic use.
+    try:
+        from viewer.coverage_audit import (
+            build_artifact_coverage_audit,
+            format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
+        )
+    except ImportError:
+        from coverage_audit import (
+            build_artifact_coverage_audit,
+            format_artifact_coverage_markdown,
+            build_sqlite_session_coverage_audit,
+            format_sqlite_session_coverage_markdown,
+        )
+    repository_root = Path(__file__).resolve().parents[1]
+    coverage_code_inputs = [
+        repository_root / "viewer" / name
+        for name in (
+            "coverage_audit.py", "integrated_audit.py", "behavior_report.py",
+            "composition_diagnostics.py", "planner_controller_audit.py",
+            "strategic_direction_pivot_audit.py",
+            "partitioned_artifacts.py", "audit_report_io.py",
+        )
+    ]
+    scripts_root = repository_root / "scripts"
+    coverage_code_inputs.extend(sorted(scripts_root.glob("audit*.py")))
+    strategic_comparison_source = scripts_root / "strategic_economic_comparison.py"
+    if strategic_comparison_source.is_file():
+        coverage_code_inputs.append(strategic_comparison_source)
+    generated_coverage_outputs = {
+        "audit_report.json", "audit_execution_status.json", "artifact_coverage.json",
+    }
+    coverage_session_inputs = [
+        path for path in session_root.iterdir()
+        if path.is_file()
+        and path.name not in generated_coverage_outputs
+        and not path.name.endswith((".tmp", ".pyc"))
+    ]
+    coverage_checkpoint_inputs = [
+        *coverage_session_inputs,
+        *(path for path in coverage_code_inputs if path.is_file()),
+    ]
+    with resource_monitor.measure(
+        "artifact_coverage", coverage_checkpoint_inputs
+    ) as coverage_stage:
+        coverage_audit = checkpoint_store.load_json(
+            "artifact_coverage_v1", coverage_checkpoint_inputs
+        )
+        if coverage_audit is None:
+            if (session_root / "viewer_session.sqlite3").is_file():
+                sqlite_path = session_root / "viewer_session.sqlite3"
+                sqlite_stat = sqlite_path.stat()
+                sqlite_signature = (
+                    int(sqlite_stat.st_size), int(sqlite_stat.st_mtime_ns),
+                    int(sqlite_stat.st_ctime_ns),
+                )
+                sqlite_cache_key = str(sqlite_path.resolve())
+                sqlite_integrity_preverified = (
+                    _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(sqlite_cache_key)
+                    == sqlite_signature
+                )
+                coverage_audit = build_sqlite_session_coverage_audit(
+                    session_root,
+                    player_log_paths=tft_files,
+                    verify_integrity=not sqlite_integrity_preverified,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
+                # Reuse the verified identity only while the exact file signature
+                # remains unchanged; otherwise the coverage reader performs its
+                # own integrity check before profiling the database.
+                _SQLITE_INTEGRITY_VERIFICATION_CACHE[sqlite_cache_key] = sqlite_signature
+            else:
+                coverage_audit = build_artifact_coverage_audit(
+                    session_root,
+                    progress_callback=lambda count: resource_monitor.progress(
+                        coverage_stage, count
+                    ),
+                )
+            checkpoint_store.save_json(
+                "artifact_coverage_v1", coverage_checkpoint_inputs, coverage_audit
+            )
+            coverage_stage["checkpoint_hit"] = False
+        else:
+            coverage_stage["checkpoint_hit"] = True
+            summary = coverage_audit.get("summary", {})
+            resource_monitor.progress(
+                coverage_stage,
+                int(summary.get("logical_json_artifact_count", 0))
+                + int(summary.get("physical_file_count", 0)),
+            )
+        coverage_stage["records_processed"] = coverage_stage["progress_records"]
+    coverage_json_path = out_dir / "artifact_coverage.json"
+    _write_json_report(coverage_json_path, coverage_audit)
+    report["artifact_coverage_metrics"] = {
+        "schema_version": coverage_audit["schema_version"],
+        "status": coverage_audit["status"],
+        "complete": coverage_audit["complete"],
+        "summary": coverage_audit["summary"],
+        "coverage_json": None,
+        "coverage_json_storage": "internal_only",
+    }
+    markdown_documents["audit_cobertura_artefatos.md"] = (
+        format_sqlite_session_coverage_markdown(coverage_audit)
+        if coverage_audit.get("source") == "viewer_session.sqlite3"
+        else format_artifact_coverage_markdown(coverage_audit)
+    )
+    if not coverage_audit["complete"]:
+        report["issues"].append({
+            "severity": "HIGH",
+            "code": "ARTIFACT_COVERAGE_INCOMPLETE",
+            "player": "Sessão",
+            "round": "?",
+            "step": None,
+            "message": (
+                "A cobertura dos artefatos/campos não foi comprovada. "
+                "Consulte audit_cobertura_artefatos.md; o JSON detalhado fica no cache local interno."
+            ),
+            "evidence": coverage_audit["summary"],
+        })
+        report["summary"]["HIGH"] = report["summary"].get("HIGH", 0) + 1
+
+    # Build the explainable, player-by-player synthesis only after all
+    # decision-domain audits and coverage checks have completed.
+    try:
+        from viewer.behavior_report import (
+            build_behavioral_report,
+            format_behavioral_report_markdown,
+            format_audit_html,
+        )
+    except ImportError:
+        from behavior_report import (
+            build_behavioral_report,
+            format_behavioral_report_markdown,
+            format_audit_html,
+        )
+    behavioral_report = build_behavioral_report(report)
+    report["behavioral_report"] = behavioral_report
+    report["behavioral_report_metrics"] = {
+        "schema_version": behavioral_report["schema_version"],
+        "report_version": behavioral_report["report_version"],
+        "player_count": behavioral_report["summary"]["players"],
+        "decision_count": behavioral_report["summary"]["decisions"],
+        "finding_count": behavioral_report["summary"]["findings"],
+        "limitation_count": len(behavioral_report["limitations"]),
+    }
+    _write_json_report(out_dir / "behavioral_report.json", behavioral_report)
+    markdown_documents["audit_relatorio_comportamental.md"] = (
+        format_behavioral_report_markdown(behavioral_report)
+    )
+
+    # Publish the consolidated quality audit and its lossless chapters.
+    # The obsolete legacy evaluator chapter is omitted; the current-schema
+    # per-decision evaluator chapter and its exact correlations are published.
+    markdown_stage = resource_monitor.start("markdown_consolidation")
+    quality_documents = build_consolidated_quality_audit(markdown_documents)
+    # Canonical domain reports remain independently navigable; the consolidated
+    # chapters are an additional handoff, not a replacement for these sources.
+    preserve_canonical_quality_reports(quality_documents, markdown_documents)
+    # Keep the coverage chapter both in the navigable consolidated report and
+    # as a standalone artifact that the Viewer can persist beside the reports.
+    quality_documents["audit_cobertura_artefatos.md"] = (
+        format_sqlite_session_coverage_markdown(coverage_audit)
+        if coverage_audit.get("source") == "viewer_session.sqlite3"
+        else format_artifact_coverage_markdown(coverage_audit)
+    )
+    markdown_documents.clear()
+    markdown_documents.update(quality_documents)
+
+    # Compact handoff: context, opportunity costs, evaluator comparison,
+    # unit identity and any explicitly captured per-unit combat damage.
+    from viewer.audit_context_export import build_context_markdown_documents
+    markdown_documents.update(build_context_markdown_documents(report))
+
+    resource_monitor.finish(markdown_stage, records_processed=len(markdown_documents))
+
+    markdown_persistence_stage = resource_monitor.start("markdown_persistence")
     written_reports = finalize_markdown_documents(markdown_dir, markdown_documents)
+    resource_monitor.finish(
+        markdown_persistence_stage,
+        records_processed=len(written_reports),
+    )
+    report["resource_metrics"] = resource_monitor.to_dict()
+    performance_report = format_audit_resource_metrics_markdown(report["resource_metrics"])
+    performance_reports = finalize_markdown_documents(
+        markdown_dir, {"audit_performance.md": performance_report}, prune_stale=False
+    )
+    written_reports.extend(
+        filename for filename in performance_reports if filename not in written_reports
+    )
 
-    print(general_md)
-    print("\nRelatórios Markdown salvos em:")
-    for filename in written_reports:
-        print(f"- {markdown_dir / filename}")
-    print(f"\nDados estruturados temporários: {json_path}")
-    if args.strict and any(x["severity"] in ("CRITICAL", "HIGH") for x in unique):
-        return 1
-    return 0
+    exit_code = int(
+        args.strict and any(
+            issue["severity"] in ("CRITICAL", "HIGH") for issue in report["issues"]
+        )
+    )
+    report["execution_status"] = {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+    }
+
+    # Print only the Markdown deliverables. The subprocess boundary uses a
+    # compact execution envelope; domain findings remain Markdown documents.
+    try:
+        print(general_md)
+        print("\nRelatórios Markdown salvos em:")
+        for filename in written_reports:
+            print(f"- {markdown_dir / filename}")
+    except (BrokenPipeError, OSError):
+        pass
+
+    publication_stage = resource_monitor.start("execution_status_publication")
+    status_path = out_dir / "audit_execution_status.json"
+    _write_json_report(status_path, {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+        "summary": dict(report.get("summary", {})),
+        "entries_read": int(report.get("entries_read", 0) or 0),
+        "players_seen": list(report.get("players_seen", [])),
+        "markdown_reports": written_reports,
+        "resource_metrics": report.get("resource_metrics", {}),
+    })
+    resource_monitor.finish(publication_stage, records_processed=1)
+
+    # Release every disk-backed report store only after all Markdown and
+    # execution-status outputs have been persisted. The registry also covers
+    # nested audit records and temporary stores created on exceptional paths.
+    cleanup_stage = resource_monitor.start("temporary_store_cleanup")
+    close_all_temporary_audit_stores()
+    integrated_groups = (
+        report.get("integrated_audit_index", {}).get("groups")
+        if isinstance(report.get("integrated_audit_index"), dict) else None
+    )
+    if callable(getattr(integrated_groups, "close", None)):
+        integrated_groups.close()
+    resource_monitor.finish(cleanup_stage, records_processed=1)
+    return exit_code
+
+
+
+def main() -> int:
+    """Run the audit with an external fail-closed execution status."""
+    try:
+        faulthandler.enable(all_threads=True)
+    except (OSError, RuntimeError):
+        pass
+    status_path = None
+    telemetry_path = None
+    try:
+        status_parser = argparse.ArgumentParser(add_help=False)
+        status_parser.add_argument("input", type=Path)
+        status_parser.add_argument("--out-dir", type=Path)
+        status_args, _ = status_parser.parse_known_args()
+        source = status_args.input
+        default_root = source if source.is_dir() else source.parent
+        output_root = status_args.out_dir or (default_root / ".audit_internal")
+        output_root.mkdir(parents=True, exist_ok=True)
+        (output_root / "audit_report.json").unlink(missing_ok=True)
+        status_path = output_root / "audit_execution_status.json"
+        telemetry_path = output_root / "audit_resource_metrics.json"
+        telemetry_path.unlink(missing_ok=True)
+        running_status = {
+            "schema_version": 1,
+            "status": "running",
+            "complete": False,
+        }
+        _write_json_report(status_path, running_status)
+    except SystemExit:
+        raise
+    except Exception:
+        # The actual parser remains authoritative; status setup must not mask it.
+        status_path = None
+
+    try:
+        exit_code = _run_main()
+    except BaseException as exc:
+        original_traceback = traceback.format_exc()
+        cleanup_error = None
+        try:
+            from viewer.partitioned_artifacts import close_all_temporary_audit_stores
+        except ImportError:
+            from partitioned_artifacts import close_all_temporary_audit_stores
+        try:
+            close_all_temporary_audit_stores()
+        except BaseException as cleanup_exc:
+            cleanup_error = {
+                "type": type(cleanup_exc).__name__,
+                "message": str(cleanup_exc),
+                "traceback": traceback.format_exc(),
+            }
+            print(
+                "Falha adicional ao fechar armazenamentos SQLite temporários:\n"
+                + cleanup_error["traceback"],
+                file=sys.stderr,
+            )
+        failure = {
+            "schema_version": 1,
+            "status": "incomplete",
+            "complete": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "traceback": original_traceback,
+        }
+        if cleanup_error is not None:
+            failure["cleanup_error"] = cleanup_error
+        if status_path is not None:
+            try:
+                _write_json_report(status_path, failure)
+            except OSError:
+                pass
+
+        raise
+
+    completion = {
+        "schema_version": 1,
+        "status": "completed",
+        "complete": True,
+        "exit_code": exit_code,
+    }
+    if status_path is not None:
+        previous = {}
+        try:
+            previous = json.loads(status_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            pass
+        if isinstance(previous, dict):
+            completion = {**previous, **completion}
+        _write_json_report(status_path, completion)
+    return exit_code
 
 
 if __name__ == "__main__":

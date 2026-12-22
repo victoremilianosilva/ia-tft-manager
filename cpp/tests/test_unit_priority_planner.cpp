@@ -128,6 +128,7 @@ void validated_item_snapshot_protects_outside_target_unit() {
     ctx.match_id = 99;
     ctx.player_id = 0;
     ctx.round = 12;
+    ctx.sequence = 31;
     ctx.owned_units = {{8, 1, 1, false, {}}};
     CompositionTransitionPlan transition;
     transition.sell_candidate_unit_ids = {8};
@@ -138,11 +139,16 @@ void validated_item_snapshot_protects_outside_target_unit() {
     evidence.composition_id = active.candidate.composition_id;
     evidence.composition_version = active.version;
     evidence.round = 12;
+    evidence.sequence = 31;
     evidence.items.metadata.source = "ItemEngine";
     evidence.items.metadata.source_round = 12;
     evidence.items.metadata.expected_round = 12;
     evidence.items.metadata.quality = EvidenceQuality::Valid;
     evidence.items.metadata.available = true;
+    evidence.items.metadata.source_sequence = 31;
+    evidence.items.metadata.uncertainty = 0.0;
+    evidence.items.metadata.calibration_version = "fixture.v1";
+    evidence.items.metadata.unavailable_reason.clear();
     evidence.items.units.push_back({8, {"equipped-item"}, {}, 0.0, 0.0, true, false});
     ctx.planner_evidence = &evidence;
     auto result = UnitPriorityPlanner{}.resolve(active, ctx);
@@ -152,6 +158,15 @@ void validated_item_snapshot_protects_outside_target_unit() {
             protected_unit = unit.intent == UnitIntent::Hold && unit.sale_restricted;
     assert(protected_unit);
     assert(!result.evidence_rejected.empty()); // Board evidence was intentionally absent.
+
+    auto mismatched_evidence = evidence;
+    mismatched_evidence.items.metadata.source_sequence = 30;
+    auto mismatched_context = ctx;
+    mismatched_context.planner_evidence = &mismatched_evidence;
+    const auto mismatched_result = UnitPriorityPlanner{}.resolve(active, mismatched_context);
+    assert(std::find(mismatched_result.evidence_consumed.begin(),
+        mismatched_result.evidence_consumed.end(), "ItemEngine:equipped_item_risk") ==
+        mismatched_result.evidence_consumed.end());
 }
 
 void board_gap_increases_matching_missing_unit_priority() {
@@ -169,6 +184,7 @@ void board_gap_increases_matching_missing_unit_priority() {
     metadata.source = "BoardEvaluation";
     metadata.source_round = 10; metadata.expected_round = 10;
     metadata.quality = EvidenceQuality::Valid; metadata.available = true;
+    metadata.uncertainty = 0.0; metadata.calibration_version = "fixture.v1"; metadata.unavailable_reason.clear();
     evidence.board.missing_frontline_count = 1;
     ctx.planner_evidence = &evidence;
     const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
@@ -497,9 +513,43 @@ void unavailable_contribution_is_not_promoted_to_measured_evidence() {
         }));
 }
 
+void duplicate_physical_units_are_aggregated_by_champion_identity() {
+    ActiveCompositionManager manager;
+    manager.publish(comp());
+    const auto active = *manager.current();
+    auto ctx = context(active);
+    UnitPriorityOwnedUnit board_copy;
+    board_copy.champion_id = 1; board_copy.copies = 1; board_copy.highest_star = 1;
+    board_copy.on_board = true; board_copy.copies_by_star[1] = 1;
+    UnitPriorityOwnedUnit bench_copy;
+    bench_copy.champion_id = 1; bench_copy.copies = 1; bench_copy.highest_star = 1;
+    bench_copy.copies_by_star[1] = 1; bench_copy.equipped_item_ids = {"item-x"};
+    UnitPriorityOwnedUnit second_bench_copy;
+    second_bench_copy.champion_id = 1; second_bench_copy.copies = 1;
+    second_bench_copy.highest_star = 1; second_bench_copy.copies_by_star[1] = 1;
+    ctx.owned_units = {board_copy, bench_copy, second_bench_copy};
+    ctx.evidence = {{1, 0.8, 0.7, 0.9, 0}};
+    const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
+    const auto carry = std::find_if(result.units.begin(), result.units.end(),
+        [](const auto& unit) { return unit.champion_id == 1; });
+    assert(carry != result.units.end());
+    assert(carry->copies_owned == 3);
+    assert(carry->highest_star == 1);
+    assert(carry->on_board);
+    assert(carry->copies_by_star[1] == 3);
+    assert(carry->has_pair);
+    assert(carry->intent == UnitIntent::Upgrade);
+    assert(carry->target_star == 2);
+    assert(carry->sale_restricted);
+    assert(std::find_if(carry->reasons.begin(), carry->reasons.end(),
+        [](const auto& reason) { return reason.code == UnitReasonCode::EquippedItemRisk; })
+        != carry->reasons.end());
+}
+
 void missing_active_is_safe() {
     auto result = UnitPriorityPlanner{}.resolve(std::nullopt, {});
-    assert(result.stale && result.units.empty());
+    assert(!result.stale && result.units.empty());
+    assert(result.stale_reason.empty());
 }
 }
 int main() {
@@ -563,5 +613,8 @@ int main() {
     std::cerr << "RUN missing_active_is_safe\n";
     missing_active_is_safe();
     std::cerr << "PASS missing_active_is_safe\n";
+    std::cerr << "RUN duplicate_physical_units_are_aggregated_by_champion_identity\\n";
+    duplicate_physical_units_are_aggregated_by_champion_identity();
+    std::cerr << "PASS duplicate_physical_units_are_aggregated_by_champion_identity\\n";
     std::cout << "Unit Priority Planner tests passed\n";
 }

@@ -132,8 +132,28 @@ void shadow_runtime_uses_native_core_and_item_evidence_without_legacy_strategy()
         }) != prioritized_core->reasons.end());
 }
 
+void begin_cycle_retains_only_the_current_native_composition_candidate_set() {
+    CompositionIntelligencePlayerRuntime runtime;
+    nlohmann::json candidate_set = {
+        {"schema_version", 1},
+        {"match_id", 901},
+        {"player_id", 3},
+        {"round", 12},
+        {"source_sequence", 44},
+        {"valid", true},
+        {"has_options", true},
+        {"options", nlohmann::json::array({{{"composition_identity", "native:trait-a"}}})}
+    };
+
+    runtime.begin_cycle(901, 3, 12, true, false, candidate_set);
+    assert(runtime.composition_candidate_set == candidate_set);
+    assert(!runtime.composition_candidate_set_json_for(901, 3, 12, 44).empty());
+    assert(runtime.composition_candidate_set_json_for(901, 3, 12, 43).empty());
+}
+
 int main() {
     shadow_runtime_uses_native_core_and_item_evidence_without_legacy_strategy();
+    begin_cycle_retains_only_the_current_native_composition_candidate_set();
 
     CompositionIntelligencePlayerRuntime player_a;
     CompositionIntelligencePlayerRuntime player_b;
@@ -183,6 +203,70 @@ int main() {
     assert(player_a.next_player_sequence() == 1);
     player_b.begin_cycle(77, 1, 13);
     assert(player_b.next_player_sequence() == 2);
+    CompositionIntelligencePlayerRuntime checkpoint_runtime;
+    checkpoint_runtime.begin_cycle(900, 0, 12, true, true);
+    CompositionCandidate checkpoint_composition;
+    checkpoint_composition.composition_id = "checkpoint-composition";
+    checkpoint_composition.source = CompositionSource::Native;
+    checkpoint_composition.set_id = "18";
+    checkpoint_composition.units = {{42, UnitRole::MainCarry, true, 90}};
+    checkpoint_composition.main_carry_id = 42;
+    checkpoint_composition.target_board_size = 1;
+    assert(checkpoint_runtime.active.publish(checkpoint_composition).status ==
+           PublishStatus::Published);
+    checkpoint_runtime.composition_candidate_set = {
+        {"schema_version", 1},
+        {"match_id", 900},
+        {"player_id", 0},
+        {"round", 12},
+        {"source_sequence", 4},
+        {"valid", true},
+        {"options", nlohmann::json::array({
+            {{"composition_identity", "candidate-a"},
+             {"direction", "TraitA"},
+             {"candidate_unit_ids", {42}},
+             {"main_carry_id", 42}}
+        })}
+    };
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 12, 4).size() > 0);
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 13, 4).empty());
+    assert(checkpoint_runtime.composition_candidate_set_json_for(900, 0, 12, 5).empty());
+    checkpoint_runtime.mark_stage("snapshot", "completed");
+    nlohmann::json checkpoint_json = {
+        {"composition_id", "checkpoint-composition"},
+        {"composition_version", 1},
+        {"sequence", 1}
+    };
+    assert(checkpoint_runtime.append_snapshot(checkpoint_json));
+    const auto runtime_checkpoint = checkpoint_runtime.capture_snapshot();
+    assert(checkpoint_runtime.validate_snapshot(runtime_checkpoint));
+    assert(runtime_checkpoint.version == CompositionIntelligencePlayerRuntime::Snapshot::kVersion);
+    assert(runtime_checkpoint.composition_candidate_set["options"].size() == 1);
+    checkpoint_runtime.composition_candidate_set = nullptr;
+    assert(checkpoint_runtime.restore_snapshot(runtime_checkpoint));
+    assert(checkpoint_runtime.composition_candidate_set["match_id"] == 900);
+    checkpoint_runtime.begin_cycle(900, 0, 13);
+    assert(checkpoint_runtime.composition_candidate_set.is_null());
+    assert(checkpoint_runtime.restore_snapshot(runtime_checkpoint));
+
+    auto alternate_composition = checkpoint_composition;
+    alternate_composition.composition_id = "alternate-composition";
+    checkpoint_runtime.active.reset();
+    assert(checkpoint_runtime.active.publish(alternate_composition).status ==
+           PublishStatus::Published);
+    checkpoint_runtime.begin_cycle(900, 0, 13);
+    assert(checkpoint_runtime.restore_snapshot(runtime_checkpoint));
+    assert(checkpoint_runtime.active.current()->candidate.composition_id ==
+           "checkpoint-composition");
+    assert(checkpoint_runtime.active.current()->version == 1);
+    assert(checkpoint_runtime.snapshots.size() == 1);
+    assert(checkpoint_runtime.snapshots.front()["composition_id"] ==
+           "checkpoint-composition");
+    auto invalid_runtime_checkpoint = runtime_checkpoint;
+    invalid_runtime_checkpoint.version = 99;
+    assert(!checkpoint_runtime.restore_snapshot(invalid_runtime_checkpoint));
+    checkpoint_runtime.reset();
+    assert(checkpoint_runtime.composition_candidate_set.is_null());
     std::cout << "Composition Intelligence runtime isolation tests passed\n";
     return 0;
 }

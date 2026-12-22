@@ -1,4 +1,4 @@
-"""Per-player legacy-style TFT text logs, with structured entries kept in memory.
+"""Per-player legacy-style TFT text logs with structured events persisted to SQLite.
 
 The persisted .tft files are readable UTF-8 timelines matching the old observer.
 The native audit snapshot does not expose the old impact helper, so i: uses the
@@ -7,10 +7,16 @@ native board-power contribution (cost * star * 2).
 from __future__ import annotations
 
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.board_geometry import validate_geometry_contract
+
+
 
 ACTION_NAMES = {
     0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
@@ -41,6 +47,101 @@ def _jsonable(value: Any):
     if isinstance(value, (str, int, bool)) or value is None:
         return value
     return str(value)
+
+
+
+
+_NATIVE_DECISION_IDENTITY_FIELDS = (
+    "match_id", "engine_match_id", "episode_id", "engine_instance_id",
+    "decision_sequence", "player_decision_sequence", "player_id", "round", "stage",
+)
+
+
+def _backfill_decision_identity_from_context(
+    diagnostic: dict, context_record: dict
+) -> dict:
+    """Copy exact native identity from the same PPO context when action metadata is incomplete."""
+    if not isinstance(diagnostic, dict) or not isinstance(context_record, dict):
+        return diagnostic
+    for field in _NATIVE_DECISION_IDENTITY_FIELDS:
+        if diagnostic.get(field) is None and context_record.get(field) is not None:
+            diagnostic[field] = context_record[field]
+    return diagnostic
+
+
+
+def _attach_native_board_geometry(state: dict, audit_snapshot: dict) -> None:
+    """Preserve the root native board contract in per-player timeline snapshots."""
+    if not isinstance(state, dict) or not isinstance(audit_snapshot, dict):
+        return
+    geometry = {
+        key: audit_snapshot.get(key)
+        for key in (
+            "board_geometry_id", "board_geometry_version", "board_rows",
+            "board_columns", "board_position_formula",
+        )
+    }
+    if validate_geometry_contract(geometry):
+        state["native_state_snapshot"] = geometry
+
+
+def _reward_audit_for_player(payload: Any, player_id: int) -> dict | None:
+    """Project the native lobby ledger to one seat without duplicating all eight records."""
+    if not isinstance(payload, dict):
+        return None
+    records = payload.get("player_rewards")
+    if not isinstance(records, list):
+        return _jsonable(payload)
+    selected = next(
+        (
+            record for record in records
+            if isinstance(record, dict)
+            and int(record.get("player_id", -1)) == int(player_id)
+        ),
+        None,
+    )
+    if selected is None:
+        return None
+    return {
+        key: _jsonable(value)
+        for key, value in payload.items()
+        if key != "player_rewards"
+    } | {"player_reward": _jsonable(selected)}
+
+
+def _reward_audit_components(player_record: dict | None) -> dict:
+    """Expose native reward families as numeric audit components when available."""
+    if not isinstance(player_record, dict):
+        return {}
+    values = player_record.get("components")
+    result = {}
+    if isinstance(values, dict):
+        for name in ("opportunity_cost", "acquisition", "unit_progression"):
+            value = values.get(name)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    for key, name in (
+        ("economic_contextual_reward", "economic_contextual"),
+        ("strategic_coherence_reward", "strategic_coherence"),
+        ("board_quality_shadow", "board_quality_shadow"),
+    ):
+        record = player_record.get(key)
+        if isinstance(record, dict):
+            value = record.get("total", record.get("reward", record.get("shadow_reward")) )
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                result[name] = float(value)
+    action_decision = player_record.get("action_decision")
+    if isinstance(action_decision, dict):
+        event = action_decision.get("event")
+        if isinstance(event, dict):
+            for field, name in (
+                ("item_assignment_reward", "item_assignment"),
+                ("action_efficiency_reward", "action_efficiency"),
+            ):
+                value = event.get(field)
+                if isinstance(value, (int, float)) and not isinstance(value, bool):
+                    result[name] = float(value)
+    return result
 
 
 def _player_by_id(players, player_id):
@@ -138,7 +239,10 @@ class PlayerJsonLogWriter:
     def __init__(
         self, session_dir: str | Path, *, match_id: str, checkpoint_sha256: str,
         seed: int, deterministic: bool, catalog_path: str | Path,
-        initial_snapshot: dict | None = None, flush_interval_steps: int = 10,
+        initial_snapshot: dict | None = None, flush_interval_steps: int = 50,
+        max_tft_bytes: int | None = None, max_tft_records: int | None = None,
+        max_json_bytes: int | None = None, max_json_records: int | None = None,
+        sqlite_store=None, retain_memory: bool = True,
     ):
         self.session_dir = Path(session_dir)
         self.session_dir.mkdir(parents=True, exist_ok=True)
@@ -147,6 +251,16 @@ class PlayerJsonLogWriter:
         self.seed = int(seed)
         self.deterministic = bool(deterministic)
         self.flush_interval_steps = max(1, int(flush_interval_steps))
+        self.max_tft_bytes = max(1024, int(max_tft_bytes or os.environ.get("TFT_VIEWER_TFT_MAX_BYTES", (2**63 - 1))))
+        self.max_tft_records = max(1, int(max_tft_records or os.environ.get("TFT_VIEWER_TFT_MAX_RECORDS", (2**63 - 1))))
+        # Legacy JSON limits remain visible for compatibility only; no JSON
+        # sidecars are written by this writer anymore.
+        self.max_json_bytes = max(1024, int(max_json_bytes or os.environ.get("TFT_VIEWER_JSON_MAX_BYTES", (2**63 - 1))))
+        self.max_json_records = max(1, int(max_json_records or os.environ.get("TFT_VIEWER_JSON_MAX_RECORDS", (2**63 - 1))))
+        self.sqlite_store = sqlite_store
+        self._retain_memory = bool(retain_memory)
+        self._flushed_sequence = [0] * 8
+        self._persisted_sequence = [0] * 8
         self._sequence = [0] * 8
         self._pass_logged = [False] * 8
         self._dirty = set(range(8))
@@ -176,7 +290,6 @@ class PlayerJsonLogWriter:
                 "entries": [],
             })
             self.paths.append(self.session_dir / f"player_{player_number}_log.tft")
-            self.json_paths.append(self.session_dir / f"player_{player_number}_log.json")
         snapshot = initial_snapshot or {}
         initial_round = int(snapshot.get("round", 1) or 1)
         stage, round_in_stage = _round_coordinates(initial_round)
@@ -379,7 +492,7 @@ class PlayerJsonLogWriter:
                 "status": "present" if legacy_strategy_present else "unavailable",
                 "source": "native StrategyInfo audit compatibility fields" if legacy_strategy_present else None,
                 "authority": "compatibility_only_not_canonical_strategy_state",
-                "canonical_shadow_source": "composition_diagnostics.jsonl",
+                "canonical_shadow_source": "composition_diagnostics SQLite table",
             },
             "shadow_composition": _jsonable(audit.get("shadow_composition", {
                 "status": "unavailable",
@@ -1018,7 +1131,8 @@ class PlayerJsonLogWriter:
         round_number: int, stage: int, round_in_stage: int, audit: dict,
         public: dict, action: list[int], reward: float, before_state: dict,
         after_state: dict, diagnostics: dict, engine_events: list[str],
-        economic_diagnostics: dict, combat_reward: float,
+        economic_diagnostics: dict, combat_reward: float, combat_evidence: dict | None = None,
+        decision_data: dict | None = None,
     ):
         self._append_entry(
             player_id, timestamp=timestamp, timestamp_iso=timestamp_iso, step=step,
@@ -1042,10 +1156,19 @@ class PlayerJsonLogWriter:
             ),
             tag="round_msg",
             data={
-                "action": action, "action_name": ACTION_NAMES.get(int(action[0]), "UNKNOWN"),
+                **(decision_data or {}),
+                "action": action, "action_name": (decision_data or {}).get(
+                    "action_name", ACTION_NAMES.get(int(action[0]), "UNKNOWN")
+                ),
                 "reward": reward, "state_before": before_state, "state_after": after_state,
                 "economic_diagnostics": economic_diagnostics,
                 "combat_reward": combat_reward,
+                "combat_evidence": combat_evidence or {},
+                "engine_match_id": diagnostics.get("engine_match_id"),
+                "episode_id": diagnostics.get("episode_id"),
+                "engine_instance_id": diagnostics.get("engine_instance_id"),
+                "decision_sequence": diagnostics.get("decision_sequence"),
+                "player_decision_sequence": diagnostics.get("player_decision_sequence"),
                 "strategic_snapshot_before": self._strategic_snapshot(before_state),
                 "strategic_snapshot_after": self._strategic_snapshot(after_state),
                 "purchase_marginal_value": economic_diagnostics.get("purchase_marginal_value"),
@@ -1236,6 +1359,77 @@ class PlayerJsonLogWriter:
         action_rewards = _jsonable(info.get("action_rewards"))
         combat_rewards = _jsonable(info.get("combat_rewards"))
         placement_rewards = _jsonable(info.get("placement_rewards"))
+        audit_snapshot = _jsonable(info.get("audit_snapshot") or {})
+        if not isinstance(audit_snapshot, dict):
+            audit_snapshot = {}
+
+        def _combat_evidence_for_player(player_id: int, player_audit: dict) -> dict:
+            def _belongs(event: dict, fields: tuple[str, ...]) -> bool:
+                for field in fields:
+                    try:
+                        if int(event.get(field, -1)) == player_id:
+                            return True
+                    except (TypeError, ValueError):
+                        continue
+                return False
+
+            damage_all = [item for item in audit_snapshot.get("combat_damage_events", []) if isinstance(item, dict)]
+            attacks_all = [item for item in audit_snapshot.get("combat_attack_events", []) if isinstance(item, dict)]
+            deaths_all = [item for item in audit_snapshot.get("combat_death_events", []) if isinstance(item, dict)]
+            damage = [item for item in damage_all if _belongs(item, ("source_player_id", "target_player_id"))]
+            attacks = [item for item in attacks_all if _belongs(item, ("source_player_id", "target_player_id"))]
+            deaths = [item for item in deaths_all if _belongs(item, ("unit_player_id", "killer_player_id"))]
+            by_unit = {}
+            for event in damage:
+                amount = float(event.get("final_damage", event.get("raw_damage", 0.0)) or 0.0)
+                for side, owner_key, uuid_key in (
+                    ("damage_dealt", "source_player_id", "source_unit_uuid"),
+                    ("damage_taken", "target_player_id", "target_unit_uuid"),
+                ):
+                    try:
+                        owner_id = int(event.get(owner_key, -1))
+                    except (TypeError, ValueError):
+                        owner_id = -1
+                    if owner_id != player_id:
+                        continue
+                    unit_uuid = str(event.get(uuid_key) or "")
+                    if not unit_uuid:
+                        continue
+                    bucket = by_unit.setdefault(unit_uuid, {
+                        "unit_uuid": unit_uuid, "damage_dealt": 0.0,
+                        "damage_taken": 0.0, "damage_events": 0,
+                        "critical_hits": 0, "ability_hits": 0,
+                    })
+                    bucket[side] += amount
+                    bucket["damage_events"] += 1
+                    bucket["critical_hits"] += int(bool(event.get("critical")))
+                    bucket["ability_hits"] += int(bool(event.get("ability_damage")))
+            unit_labels = {}
+            for location in ("board", "bench"):
+                for slot, unit in enumerate((player_audit or {}).get(location, []) or []):
+                    if not isinstance(unit, dict) or not unit.get("uuid"):
+                        continue
+                    unit_labels[str(unit["uuid"])] = {
+                        "champion": unit.get("champion_id") or unit.get("apiName") or unit.get("name"),
+                        "location": location,
+                        "slot": slot,
+                        "star": unit.get("star"),
+                    }
+            return {
+                "combat_sequence": audit_snapshot.get("combat_sequence"),
+                "unit_labels": unit_labels,
+                "damage_event_count": len(damage),
+                "damage_events_truncated": bool(audit_snapshot.get("combat_damage_events_truncated")) or len(damage) > 200,
+                "damage_events": damage[:200],
+                "attack_event_count": len(attacks),
+                "attack_events_truncated": bool(audit_snapshot.get("combat_attack_events_truncated")) or len(attacks) > 200,
+                "attack_events": attacks[:200],
+                "death_event_count": len(deaths),
+                "death_events_truncated": bool(audit_snapshot.get("combat_death_events_truncated")) or len(deaths) > 100,
+                "death_events": deaths[:100],
+                "unit_damage_summary": sorted(by_unit.values(), key=lambda item: (-item["damage_dealt"], item["unit_uuid"])),
+            }
+
         if round_resolved:
             self._pass_logged = [False] * 8
 
@@ -1257,6 +1451,10 @@ class PlayerJsonLogWriter:
             is_round_end = round_resolved or finished
             before_state = self._player_snapshot(before_audit, before_public)
             after_state = self._player_snapshot(after_audit, after_public)
+            # The 4×7 geometry contract belongs to the root AuditSnapshot,
+            # not to an individual player row. Preserve it for offline audits.
+            _attach_native_board_geometry(before_state, audit_snapshot)
+            _attach_native_board_geometry(after_state, audit_snapshot)
             item_before = self._item_state(before_audit)
             item_after = self._item_state(after_audit)
             item_audit = {
@@ -1322,19 +1520,53 @@ class PlayerJsonLogWriter:
                     economic_diagnostics["measurable_improvement"] = level_up
             else:
                 economic_diagnostics["cost_source"] = "gold_delta_fallback"
+            before_direction_change_count = before_state.get("composition_direction_change_count")
+            after_direction_change_count = after_state.get("composition_direction_change_count")
+            direction_change_count_increased = (
+                before_direction_change_count is not None
+                and after_direction_change_count is not None
+                and after_direction_change_count > before_direction_change_count
+            )
+            reward_audit_envelope = (
+                info.get("reward_audit")
+                or info.get("reward_audit_records")
+                or info.get("reward_ledger")
+            )
+            reward_audit_payload = _reward_audit_for_player(reward_audit_envelope, player_id)
+            reward_player_record = (
+                reward_audit_payload.get("player_reward")
+                if isinstance(reward_audit_payload, dict) else None
+            )
+            native_reward_components = _reward_audit_components(reward_player_record)
+            unit_intent_comparison = diagnostic.get("unit_intent_comparison")
+            unit_intent_payload = (
+                diagnostic.get("unit_intentions")
+                or diagnostic.get("unit_intent_diagnostics")
+            )
             primary_data = {
                 "action": action, "action_name": (
                     "ANVIL_CHOICE" if item_audit.get("decision", {}).get("is_anvil_choice")
                     else ACTION_NAMES.get(action_type, "UNKNOWN")
                 ),
+                "decision_sequence": diagnostic.get("decision_sequence"),
+                "player_decision_sequence": diagnostic.get("player_decision_sequence"),
+                "engine_match_id": diagnostic.get("engine_match_id"),
+                "episode_id": diagnostic.get("episode_id"),
+                "engine_instance_id": diagnostic.get("engine_instance_id"),
+                "composition_id": diagnostic.get("composition_id"),
+                "composition_version": diagnostic.get("composition_version"),
                 "reward": reward,
                 "action_reward": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                 "combat_reward": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                 "placement_reward": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                "reward_audit": _jsonable(reward_audit_payload),
+                "unit_intent_diagnostics": _jsonable(unit_intent_payload),
+                "unit_intent_comparison": _jsonable(unit_intent_comparison),
                 "reward_components": {
                     "action": action_rewards[player_id] if isinstance(action_rewards, list) and player_id < len(action_rewards) else None,
                     "combat": combat_rewards[player_id] if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else None,
                     "placement": placement_rewards[player_id] if isinstance(placement_rewards, list) and player_id < len(placement_rewards) else None,
+                    **native_reward_components,
                     "returned_reward": reward,
                 },
                 "state_changed": before_state != after_state,
@@ -1393,8 +1625,7 @@ class PlayerJsonLogWriter:
                             "reason": after_state.get("composition_direction_change_reason"),
                             "change_count": after_state.get("composition_direction_change_count"),
                         }
-                        if after_state.get("composition_direction_change_count", 0)
-                        > before_state.get("composition_direction_change_count", 0)
+                        if direction_change_count_increased
                         else None
                     ),
                     "candidate_direction": after_state.get("composition_candidate_direction"),
@@ -1447,6 +1678,17 @@ class PlayerJsonLogWriter:
                     economic_diagnostics=economic_diagnostics,
                     combat_reward=float(combat_rewards[player_id] or 0.0)
                         if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else 0.0,
+                    combat_evidence=_combat_evidence_for_player(player_id, after_audit),
+                    decision_data=primary_data,
+                )
+            elif action_type == 6 and self._pass_logged[player_id]:
+                # Keep every PPO PASS in the structured audit stream so it can
+                # pair with its exact decision context. The human-readable .tft
+                # timeline remains deduplicated to avoid repetitive text.
+                self._append_entry(
+                    player_id, timestamp=timestamp, timestamp_iso=timestamp_iso, step=step,
+                    round_number=round_number, stage=stage, round_in_stage=round_in_stage,
+                    event_type="action", text="", tag=None, data=primary_data,
                 )
             elif action_type != 6 or not self._pass_logged[player_id]:
                 tag = "pos_rew" if reward > 0 else "neg_rew" if reward < 0 else None
@@ -1536,7 +1778,10 @@ class PlayerJsonLogWriter:
                           "winner_id": after.get("winner_id")},
                 )
 
-        if round_resolved or finished or step % self.flush_interval_steps == 0:
+        # Full-history JSON serialization is expensive. Batch persistence and always
+        # flush the final state; a round boundary alone no longer forces an O(history)
+        # rewrite of every dirty player document.
+        if finished or step % self.flush_interval_steps == 0:
             self.flush(force=True)
 
 
@@ -1572,47 +1817,118 @@ class PlayerJsonLogWriter:
             f"  Vitórias: {wins if wins is not None else '?'} | Derrotas: {losses if losses is not None else '?'}\n"
         )
 
-    def _render_legacy_log(self, player_id: int) -> str:
-        """Render the in-memory timeline as the legacy observer's plain-text log."""
-        document = self.documents[player_id]
+    @staticmethod
+    def _legacy_header_text(
+        player_id: int, match_id: str, seed: int, deterministic: bool,
+        checkpoint_sha256: str,
+    ) -> str:
         header = [
             "=" * 58,
-            f"TFT AI LOG · {document['player_label'].upper()}",
-            f"Partida: {self.match_id}",
-            f"Seed: {self.seed} | Política: {'determinística' if self.deterministic else 'estocástica'}",
-            f"Checkpoint SHA-256: {self.checkpoint_sha256}",
-            f"Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
+            f"TFT AI LOG · PLAYER {int(player_id) + 1}",
+            f"Partida: {match_id}",
+            f"Seed: {seed} | Política: {'determinística' if deterministic else 'estocástica'}",
+            f"Checkpoint SHA-256: {checkpoint_sha256}",
+            "Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)",
             "=" * 58,
             "",
         ]
-        chunks = ["\n".join(header)]
-        for entry in document["entries"]:
+        return "\n".join(header)
+
+    def _render_legacy_header(self, player_id: int) -> str:
+        return self._legacy_header_text(
+            player_id, self.match_id, self.seed, self.deterministic,
+            self.checkpoint_sha256,
+        )
+
+    def _render_legacy_records(self, player_id: int) -> list[tuple[int, str]]:
+        records = []
+        for entry in self.documents[player_id]["entries"]:
             line = str(entry.get("text", ""))
-            if not line:
-                continue
-            chunks.append(line)
-            if not line.endswith("\n"):
-                chunks.append("\n")
-        return "".join(chunks).rstrip() + "\n"
+            if line:
+                records.append((int(entry.get("sequence_id", len(records) + 1)), line))
+        return records
+
+    def _render_legacy_log(self, player_id: int) -> str:
+        """Render the complete historical text representation in memory."""
+        return self._render_legacy_header(player_id) + "".join(
+            line if line.endswith("\n") else line + "\n"
+            for _, line in self._render_legacy_records(player_id)
+        )
 
     def flush(self, *, force: bool = False):
         if self._closed:
             return
-        selected = range(8) if force else sorted(self._dirty)
+        selected = sorted(self._dirty)
+        pending_by_player: dict[int, list[dict]] = {}
+        all_structured: list[dict] = []
+
+        # Commit the structured evidence first. The readable .tft files are
+        # append-only projections of the same event records; committing SQLite
+        # first ensures a failed text append cannot discard structured evidence.
+        if self.sqlite_store is not None:
+            for player_id in selected:
+                entries = self.documents[player_id]["entries"]
+                structured = [
+                    entry for entry in entries
+                    if int(entry.get("sequence_id", 0)) > self._persisted_sequence[player_id]
+                ]
+                if structured:
+                    pending_by_player[player_id] = structured
+                    all_structured.extend(structured)
+            if all_structured:
+                self.sqlite_store.append_player_events(all_structured)
+                for player_id, events in pending_by_player.items():
+                    self._persisted_sequence[player_id] = max(
+                        int(entry.get("sequence_id", 0)) for entry in events
+                    )
+
+        # The human-readable timelines are append-only and never partitioned.
+        # Roll back a partial append on an I/O exception so a retry cannot
+        # duplicate partial lines.
         for player_id in selected:
-            if player_id not in self._dirty and not force:
-                continue
             path = self.paths[player_id]
-            temporary = path.with_suffix(path.suffix + ".tmp")
-            temporary.write_text(self._render_legacy_log(player_id), encoding="utf-8")
-            temporary.replace(path)
-            # Persist a machine-readable sidecar; keep .tft readable for people.
-            json_path = self.json_paths[player_id]
-            json_temporary = json_path.with_suffix(json_path.suffix + ".tmp")
-            document = self.documents[player_id]
-            document["updated_at"] = datetime.now(timezone.utc).isoformat()
-            json_temporary.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-            json_temporary.replace(json_path)
+            if not path.exists():
+                path.parent.mkdir(parents=True, exist_ok=True)
+                header = self._render_legacy_header(player_id)
+                try:
+                    with path.open("w", encoding="utf-8", newline="") as stream:
+                        stream.write(header)
+                        if not header.endswith("\n"):
+                            stream.write("\n")
+                        stream.flush()
+                except Exception:
+                    try:
+                        path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
+                    raise
+
+            entries = self.documents[player_id]["entries"]
+            pending_text = [
+                entry for entry in entries
+                if int(entry.get("sequence_id", 0)) > self._flushed_sequence[player_id]
+            ]
+            if pending_text:
+                committed_size = path.stat().st_size
+                try:
+                    with path.open("a", encoding="utf-8", newline="") as stream:
+                        for entry in pending_text:
+                            line = str(entry.get("text", ""))
+                            stream.write(line if line.endswith("\n") else line + "\n")
+                        stream.flush()
+                except Exception:
+                    try:
+                        with path.open("r+b") as stream:
+                            stream.truncate(committed_size)
+                    except OSError:
+                        pass
+                    raise
+                self._flushed_sequence[player_id] = max(
+                    int(entry.get("sequence_id", 0)) for entry in pending_text
+                )
+
+            if not self._retain_memory:
+                entries.clear()
             self._dirty.discard(player_id)
 
     def close(self):
@@ -1620,3 +1936,55 @@ class PlayerJsonLogWriter:
             return
         self.flush(force=True)
         self._closed = True
+
+
+
+def recover_tft_logs_from_sqlite(session_dir: str | Path) -> list[Path]:
+    """Rebuild the eight readable .tft projections from a consistent session DB."""
+    directory = Path(session_dir).expanduser().resolve()
+    database = directory / "viewer_session.sqlite3"
+    if not database.is_file():
+        raise FileNotFoundError(f"SQLite da sessão não encontrado: {database}")
+    match_id = ViewerSQLiteStore.get_metadata_from_path(database, "match_id")
+    if not isinstance(match_id, str) or not match_id:
+        raise ValueError("SQLite sem match_id válido em session_metadata.")
+    seed = ViewerSQLiteStore.get_metadata_from_path(database, "seed", 0)
+    deterministic = bool(ViewerSQLiteStore.get_metadata_from_path(
+        database, "deterministic", False
+    ))
+    checkpoint_sha256 = str(ViewerSQLiteStore.get_metadata_from_path(
+        database, "checkpoint_sha256", ""
+    ))
+
+    import sqlite3
+
+    connection = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+        if integrity != "ok":
+            raise ValueError(f"SQLite da sessão não passou no integrity_check: {integrity}")
+    finally:
+        connection.close()
+
+    directory.mkdir(parents=True, exist_ok=True)
+    recovered = []
+    for player_id in range(8):
+        events = ViewerSQLiteStore.read_player_events_from_path(
+            database, match_id, player_id, limit=2**63 - 1
+        )
+        content = PlayerJsonLogWriter._legacy_header_text(
+            player_id, match_id, int(seed or 0), deterministic, checkpoint_sha256
+        )
+        for event in events:
+            line = str(event.get("text") or "")
+            if line:
+                content += line if line.endswith("\n") else line + "\n"
+        target = directory / f"player_{player_id + 1}_log.tft"
+        temporary = target.with_name(target.name + ".tmp")
+        try:
+            temporary.write_text(content, encoding="utf-8", newline="")
+            os.replace(temporary, target)
+        finally:
+            temporary.unlink(missing_ok=True)
+        recovered.append(target)
+    return recovered

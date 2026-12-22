@@ -194,11 +194,15 @@ public:
             }
         }
 
-        if (active && !priorities.stale && !lineup.stale &&
-            priorities.composition_id == active->candidate.composition_id &&
-            priorities.composition_version == active->version &&
+        if (active && !lineup.stale &&
             lineup.composition_id == active->candidate.composition_id &&
             lineup.composition_version == active->version) {
+            // Unit-priority evidence gates buy/sell/reroll alternatives only.
+            // Positioning is independently grounded in the active composition,
+            // lineup identity, native board snapshot, and current legality masks.
+            if (!priorities.stale &&
+                priorities.composition_id == active->candidate.composition_id &&
+                priorities.composition_version == active->version) {
             std::unordered_set<std::int32_t> target_ids(
                 lineup.endgame_target_ids.begin(), lineup.endgame_target_ids.end());
             std::unordered_map<std::int32_t, const UnitPriority*> by_id;
@@ -295,6 +299,8 @@ public:
                 append(std::move(candidate));
             }
 
+            }
+            
             // Generate concrete, legal destinations for each owned lineup member.
             for (const auto& slot : lineup.selected_board) {
                 if (slot.champion_id < 0) continue;
@@ -318,15 +324,26 @@ public:
                 snapshot.masks = native.masks;
                 snapshot.board_unit_uuids = native.board_unit_uuids;
                 snapshot.bench_unit_uuids = native.bench_unit_uuids;
-                StrategicPositionRole role = StrategicPositionRole::Flex;
-                switch (unit->role) {
-                    case UnitRole::MainCarry: role = StrategicPositionRole::MainCarry; break;
-                    case UnitRole::SecondaryCarry: role = StrategicPositionRole::SecondaryCarry; break;
-                    case UnitRole::Frontline: role = StrategicPositionRole::Frontline; break;
-                    case UnitRole::Support: role = StrategicPositionRole::Support; break;
-                    case UnitRole::Flex: role = StrategicPositionRole::Flex; break;
+                const auto positioning_role = [](UnitRole value) {
+                    switch (value) {
+                        case UnitRole::MainCarry: return StrategicPositionRole::MainCarry;
+                        case UnitRole::SecondaryCarry: return StrategicPositionRole::SecondaryCarry;
+                        case UnitRole::Frontline: return StrategicPositionRole::Frontline;
+                        case UnitRole::Support: return StrategicPositionRole::Support;
+                        case UnitRole::Flex: return StrategicPositionRole::Flex;
+                    }
+                    return StrategicPositionRole::Unknown;
+                };
+                // The requested champion constrains which unit may move, but
+                // scoring needs every active composition role to evaluate
+                // adjacent frontline support and the existing board formation.
+                for (const auto& composition_unit : active->candidate.units) {
+                    snapshot.composition_units.push_back({
+                        composition_unit.champion_id,
+                        positioning_role(composition_unit.role),
+                        composition_unit.priority,
+                    });
                 }
-                snapshot.composition_units.push_back({unit->champion_id, role, unit->priority});
                 auto proposal = StrategicPositionPlanner{}.plan(snapshot);
                 if (!proposal.available()) continue;
                 native.requested_move_targets.push_back({

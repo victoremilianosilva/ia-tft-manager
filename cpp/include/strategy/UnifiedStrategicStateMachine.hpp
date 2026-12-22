@@ -79,6 +79,34 @@ struct StrategicCycleResult {
 // - legacy policy/planner outputs are read-only comparison signals.
 class UnifiedStrategicStateMachine {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        StrategicCyclePhase phase{StrategicCyclePhase::Exploration};
+        std::string previous_discovery_direction;
+        StrategicPivotTransitionCoordinator::Snapshot pivot;
+        StrategicCommitment commitment{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, phase_, previous_discovery_direction_,
+            pivot_coordinator_.capture_snapshot(), commitment_};
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+        return snapshot.version == Snapshot::kVersion &&
+            pivot_coordinator_.validate_snapshot(snapshot.pivot);
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        if (!pivot_coordinator_.restore_snapshot(snapshot.pivot)) return false;
+        phase_ = snapshot.phase;
+        previous_discovery_direction_ = snapshot.previous_discovery_direction;
+        commitment_ = snapshot.commitment;
+        return true;
+    }
+
     explicit UnifiedStrategicStateMachine(
         composition_intelligence::ActiveCompositionManager& active_composition,
         StrategicCommitment& commitment,

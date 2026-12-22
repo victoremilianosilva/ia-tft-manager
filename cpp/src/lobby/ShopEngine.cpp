@@ -4,6 +4,7 @@
 #include <limits>
 #include <stdexcept>
 #include <utility>
+#include <unordered_set>
 #include "lobby/ChampionCatalog.hpp"
 namespace tft {
 ShopEngine::ShopEngine(UnitPool& pool, UnitInstanceFactory& factory, std::uint64_t seed)
@@ -137,6 +138,59 @@ bool ShopEngine::set_next_roll_for_testing(
                     [](std::int32_t id) { return id < 0; }))
         return false;
     next_roll_for_testing_ = champion_internal_ids;
+    return true;
+}
+
+ShopEngine::Snapshot ShopEngine::capture_snapshot() const {
+    Snapshot snapshot;
+    snapshot.rng_state = counterfactual::capture_random_engine_state(rng_);
+    snapshot.offers = offers_;
+    snapshot.offer_revisions = offer_revisions_;
+    snapshot.locked = locked_;
+    snapshot.next_roll_for_testing = next_roll_for_testing_;
+    return snapshot;
+}
+
+bool ShopEngine::validate_snapshot(const Snapshot& snapshot) const {
+    if (snapshot.version != Snapshot::kVersion) return false;
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
+    if (snapshot.next_roll_for_testing) {
+        if (snapshot.next_roll_for_testing->size() != kShopSlots) return false;
+        for (const auto id : *snapshot.next_roll_for_testing) {
+            if (id < 0) return false;
+        }
+    }
+
+    // A shop cannot contain the same physical unit identity twice. Champion
+    // IDs may repeat because the shared pool can own multiple copies.
+    for (std::size_t i = 0; i < snapshot.offers.size(); ++i) {
+        const auto& offer = snapshot.offers[i];
+        if (!offer) continue;
+        if (!offer->is_valid() || !offer->has_valid_star()) return false;
+        for (std::size_t j = i + 1; j < snapshot.offers.size(); ++j) {
+            if (snapshot.offers[j] && offer->uuid == snapshot.offers[j]->uuid) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+bool ShopEngine::restore_snapshot(const Snapshot& snapshot) {
+    if (!validate_snapshot(snapshot)) return false;
+
+    // Allocate/copy all potentially throwing values before mutating this shop.
+    std::mt19937_64 candidate_rng;
+    if (!counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state)) return false;
+    auto candidate_offers = snapshot.offers;
+    auto candidate_fixture = snapshot.next_roll_for_testing;
+
+    rng_ = std::move(candidate_rng);
+    offers_.swap(candidate_offers);
+    offer_revisions_ = snapshot.offer_revisions;
+    locked_ = snapshot.locked;
+    next_roll_for_testing_.swap(candidate_fixture);
     return true;
 }
 
