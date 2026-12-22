@@ -849,6 +849,7 @@ def build_integrated_audit_index(
                 native_fields.get("player_decision_sequence"),
                 native_fields.get("engine_match_id"),
                 native_fields.get("decision_sequence"),
+                native_fields.get("engine_instance_id"),
             )
             decision_id = (
                 "decision-v1:" + json.dumps(
@@ -1545,7 +1546,7 @@ def reconcile_integrated_evaluator_comparisons(index: dict, evaluator_audit: dic
         return _action_decision_identity_key(
             record.get("match_id"), record.get("player_id"), record.get("round"),
             record.get("player_decision_sequence"), engine_match_id,
-            record.get("decision_sequence"),
+            record.get("decision_sequence"), record.get("engine_instance_id"),
         )
     for record in records:
         if not isinstance(record, dict):
@@ -1778,13 +1779,13 @@ def _event_ppo_strategy_phase(event: dict) -> dict:
 def _action_decision_identity_key(
     match_id: Any, player_id: Any, round_number: Any,
     player_sequence: Any, engine_match_id: Any, decision_sequence: Any,
+    engine_instance_id: Any = None,
 ) -> tuple | None:
     """Return a versioned exact key; never mix native and legacy identities.
 
-    New Viewer records include the Engine episode and global snapshot sequence.
-    Older records may use the historical session/player/round/player-sequence
-    tuple, but that namespace is explicitly isolated from native-v2 records.
-    A partially populated native identity is rejected rather than downgraded.
+    Native identity includes the Engine episode, global snapshot sequence and,
+    when supplied, the Engine instance. A record carrying only an instance ID
+    is still a partial native identity and must not be downgraded to legacy.
     """
     if (
         match_id is None or type(player_id) is not int or type(round_number) is not int
@@ -1793,20 +1794,31 @@ def _action_decision_identity_key(
         return None
     has_engine = engine_match_id is not None
     has_snapshot = decision_sequence is not None
+    has_instance = engine_instance_id is not None
+    if not has_engine and not has_snapshot:
+        if has_instance:
+            return None
+        return ("legacy-v1", str(match_id), player_id, round_number, player_sequence)
     if has_engine != has_snapshot:
         return None
-    if not has_engine:
-        return ("legacy-v1", str(match_id), player_id, round_number, player_sequence)
     if (
         isinstance(engine_match_id, bool)
         or not isinstance(engine_match_id, (int, str))
         or (isinstance(engine_match_id, str) and not engine_match_id.strip())
         or type(decision_sequence) is not int or decision_sequence < 0
+        or (
+            has_instance and (
+                isinstance(engine_instance_id, bool)
+                or not isinstance(engine_instance_id, (int, str))
+                or (isinstance(engine_instance_id, str) and not engine_instance_id.strip())
+            )
+        )
     ):
         return None
     return (
         "native-v2", str(match_id), str(engine_match_id),
         player_id, round_number, player_sequence, decision_sequence,
+        engine_instance_id,
     )
 
 
@@ -1928,7 +1940,7 @@ def build_action_evaluator_decision_audit(
             )
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
-            event_engine_match_id, event_decision_sequence,
+            event_engine_match_id, event_decision_sequence, event_engine_instance_id,
         )
         if key is None:
             unindexed_action_count += 1
@@ -2019,6 +2031,7 @@ def build_action_evaluator_decision_audit(
         key = _action_decision_identity_key(
             context_match, pid, rnd, player_sequence,
             context_engine_match, context.get("decision_sequence"),
+            context.get("engine_instance_id"),
         )
         if key is not None:
             encoded_key = encode_identity_key(key)
@@ -2147,6 +2160,7 @@ def build_action_evaluator_decision_audit(
         key = _action_decision_identity_key(
             context_match, pid, rnd, player_sequence,
             context_engine_match_id, context.get("decision_sequence"),
+            context.get("engine_instance_id"),
         )
         if key is None:
             reconciliation["context_identity_unavailable"] += 1
@@ -2480,7 +2494,7 @@ def build_action_evaluator_decision_audit(
             _round(event.get("round")),
             event.get("player_decision_sequence"),
             (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
-            event.get("decision_sequence"),
+            event.get("decision_sequence"), event.get("engine_instance_id"),
         )
         if key is None:
             continue
