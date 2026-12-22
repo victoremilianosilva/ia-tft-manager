@@ -4133,11 +4133,11 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
     manifest_rows = []
     for filename in sorted(documents):
         path = markdown_dir / filename
-        canonical = path.read_text(encoding="utf-8").replace("\\r\\n", "\\n").replace("\\r", "\\n").encode("utf-8")
+        canonical = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
         manifest_rows.append(
             f"| {filename} | {len(canonical)} | {hashlib.sha256(canonical).hexdigest()} |"
         )
-    manifest = "\\n".join([
+    manifest = "\n".join([
         "# Viewer audit bundle manifest",
         "",
         "Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.",
@@ -4149,7 +4149,7 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
     ])
     manifest_path = markdown_dir / "audit_bundle_manifest.md"
     temporary_manifest = markdown_dir / "audit_bundle_manifest.md.tmp"
-    temporary_manifest.write_text(manifest, encoding="utf-8", newline="\\n")
+    temporary_manifest.write_text(manifest, encoding="utf-8", newline="\n")
     temporary_manifest.replace(manifest_path)
     return sorted([*documents, "audit_bundle_manifest.md"])
 
