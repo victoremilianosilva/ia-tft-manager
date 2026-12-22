@@ -98,3 +98,15 @@ def test_gradient_probe_measures_semantic_encoder_and_gru_without_optimizer_step
     assert report["semantic_encoder_input_gradient_groups"]["global_economy_and_progression"]["present"]
     for name, parameter in policy.named_parameters():
         torch.testing.assert_close(parameter, before[name])
+
+
+def test_global_contract_preserves_above_one_and_negative_scores_without_clipping():
+    numeric = _semantic_batch()["numeric"]
+    numeric[:, 5] = 1.25
+    numeric[:, 56] = -0.25
+    report = analyze_semantic_features(numeric)
+    global_stats = report["groups"]["global"]["summary"]
+    assert global_stats["max"] == pytest.approx(1.25)
+    assert global_stats["min"] == pytest.approx(-0.25)
+    assert global_stats["unit_interval_violation_count"] is None
+    assert report["global_features"][56]["min"] == pytest.approx(-0.25)
