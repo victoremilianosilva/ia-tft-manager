@@ -32,7 +32,6 @@ def test_inference_does_not_build_autograd_or_mutate_policy_or_optimizer(determi
             return_recurrent_state=True,
         )
 
-    assert all(not parameter.requires_grad for parameter in [])  # no frozen-weight requirement
     assert all(parameter.grad is None for parameter in policy.parameters())
     assert optimizer.state == {}
     for name, parameter in policy.named_parameters():
