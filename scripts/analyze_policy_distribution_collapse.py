@@ -79,10 +79,14 @@ def analyze_records(records, concentration_threshold=0.99):
         if not actionable:
             continue
         dominant = Counter(row["top_action"] for row in actionable).most_common(1)[0]
+        selected_counts = Counter(
+            row["selected"] for row in actionable if row["selected_legal"]
+        )
         heads[head].append({
             "stage": context[0],
             "round": context[1],
             "samples": len(actionable),
+            "selected_action_frequencies": dict(selected_counts),
             "legal_alternatives_min": min(row["legal_count"] for row in actionable),
             "mean_entropy_nats": sum(row["entropy_nats"] for row in actionable) / len(actionable),
             "mean_top_probability": sum(row["top_probability"] for row in actionable) / len(actionable),
@@ -100,6 +104,9 @@ def analyze_records(records, concentration_threshold=0.99):
 
     result = {}
     for head, contexts in heads.items():
+        selected_action_counts = Counter()
+        for context in contexts:
+            selected_action_counts.update(context["selected_action_frequencies"])
         dominant_by_context = Counter(
             context["dominant_action"] for context in contexts
             if context["dominant_action_fraction"] >= concentration_threshold
@@ -115,6 +122,7 @@ def analyze_records(records, concentration_threshold=0.99):
                 and dominant_by_context.most_common(1)[0][1] >= 2
             ),
             "dominant_action_context_frequency": dict(dominant_by_context),
+            "selected_action_frequencies": dict(selected_action_counts),
             "contexts": contexts,
         }
     return {
