@@ -59,6 +59,19 @@ def test_diagnostics_do_not_change_deterministic_actions_or_values():
         assert torch.equal(expected, actual)
     assert len(diagnostic[4]) == 2
     assert all(torch.equal(weights_before[name], value) for name, value in policy.state_dict().items())
+    type_diagnostic = next(item for item in diagnostic[4][0] if item["head"] == "type")
+    assert type_diagnostic["pre_mask_logits"] is not None
+    assert len(type_diagnostic["pre_mask_logits"]) == len(type_diagnostic["logits"])
+    for index, (before_mask, after_mask, allowed) in enumerate(zip(
+        type_diagnostic["pre_mask_logits"],
+        type_diagnostic["logits"],
+        type_diagnostic["mask"],
+    )):
+        if allowed:
+            assert before_mask == after_mask
+        else:
+            assert after_mask == torch.finfo(torch.float32).min
+
     assert {item["head"] for item in diagnostic[4][0]} == {"type", "shop_slot"}
     assert {item["head"] for item in diagnostic[4][1]} == {
         "type", "board_source", "board_move_target"
