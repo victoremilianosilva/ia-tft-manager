@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 from action_contract import ACTION_DIMS
@@ -478,9 +479,6 @@ def test_batched_gru_input_projection_matches_cell_outputs_and_gradients(monkeyp
         )
 
 
-
-
-import pytest
 
 
 @pytest.mark.parametrize("deterministic", [True, False])
