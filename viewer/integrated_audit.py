@@ -1719,11 +1719,16 @@ def _event_ppo_strategy_phase(event: dict) -> dict:
     """Project PPO-owned strategy and native phase from structured decision data."""
     diagnostics = _event_policy_diagnostics(event)
     payload = _event_source_payload(event)
-    context = event.get("decision_context")
-    if not isinstance(context, dict):
-        context = payload.get("decision_context")
-    if not isinstance(context, dict):
-        context = {}
+    event_context = event.get("decision_context")
+    if not isinstance(event_context, dict):
+        event_context = {}
+    payload_context = payload.get("decision_context")
+    if not isinstance(payload_context, dict):
+        payload_context = {}
+    # The top-level context may be a compact/legacy projection. Merge it over
+    # the structured payload so fields present only in the native context
+    # (notably stage/round) are not discarded.
+    context = {**payload_context, **event_context}
     strategy_decision = (
         event.get("ppo_strategy_decision")
         or diagnostics.get("strategy_decision")
