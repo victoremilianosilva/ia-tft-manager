@@ -814,7 +814,8 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         reroll_shop_uuids = [offer["uuid"] for offer in reroll_player["shop"]]
         assert reroll_shop_uuids != initial_shop_uuids
         assert reroll_player["shop_offer_revisions"] != initial_shop_revisions
-        expected_shop_ids = [catalog_map[name] for name in champion_names]
+        # Semantic champion IDs reserve zero for empty/unknown; catalog IDs are shifted by one.
+        expected_shop_ids = [catalog_map[name] + 1 for name in champion_names]
         np.testing.assert_array_equal(
             reroll_projection["champion_ids"][0, 0, 37:42],
             np.asarray(expected_shop_ids, dtype=np.int64),
@@ -834,7 +835,7 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         buy_projection, buy_player = assert_projection_matches_snapshot(
             buy_info, buy_payload, initial_action_count + 2
         )
-        assert purchase_id in buy_projection["champion_ids"][0, 0, 28:37]
+        assert purchase_id + 1 in buy_projection["champion_ids"][0, 0, 28:37]
         assert any(unit["occupied"] and unit["champion_internal_id"] == purchase_id
                    for unit in buy_player["bench"])
         assert buy_player["gold"] == buy_event["gold_after"]
@@ -849,7 +850,7 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         )
         assert not any(unit["occupied"] and unit["champion_internal_id"] == purchase_id
                        for unit in sell_player["bench"])
-        assert purchase_id not in sell_projection["champion_ids"][0, 0, 28:37]
+        assert purchase_id + 1 not in sell_projection["champion_ids"][0, 0, 28:37]
         assert sell_player["gold"] == sell_event["gold_after"]
 
         # BUY_XP: both XP and gold in the following PPO projection must match
