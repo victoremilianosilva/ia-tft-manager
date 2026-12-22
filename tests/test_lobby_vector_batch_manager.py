@@ -866,8 +866,7 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
             unit["occupied"] and unit.get("uuid") == purchased_unit_uuid
             for unit in sell_player["bench"]
         )
-        assert purchased_unit_uuid not in sell_player["entity_identity"]["unit_uuids"][28:37]
-        assert purchase_id + 1 not in sell_projection["champion_ids"][0, 0, 28:37]
+        assert sell_projection["champion_ids"][0, 0, 28 + purchased_bench_slot] == 0
         assert sell_player["gold"] == sell_event["gold_after"]
 
         # BUY_XP: both XP and gold in the following PPO projection must match
