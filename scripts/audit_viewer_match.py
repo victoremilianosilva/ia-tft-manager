@@ -1866,7 +1866,8 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
         if not isinstance(entry, dict):
             continue
         p = entry.get("payload") or {}
-        if entry.get("event_type") == "round_finished":
+        event_type = entry.get("event_type")
+        if event_type == "round_finished":
             report.setdefault("round_outcome_timeline", []).append({
                 "player": player,
                 "round": get_round(entry),
@@ -1883,8 +1884,11 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
                 "reward": p.get("reward"),
                 "placement": (p.get("state_after") or {}).get("placement"),
             })
-            continue
-        if entry.get("event_type") != "action":
+            # The round boundary also carries the action that closed the round.
+            # Keep the outcome record above and reconcile that action exactly once.
+            if not p.get("action"):
+                continue
+        elif event_type != "action":
             continue
         before, after = p.get("state_before") or {}, p.get("state_after") or {}
         ctx, mask, rewards = p.get("decision_context") or {}, p.get("legal_action_audit") or {}, p.get("reward_components") or {}
