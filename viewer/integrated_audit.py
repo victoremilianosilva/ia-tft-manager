@@ -2541,7 +2541,7 @@ def build_action_evaluator_decision_audit(
         key = _action_decision_identity_key(
             event_match, pid, rnd, player_sequence,
             (event.get("engine_match_id") if event.get("engine_match_id") is not None else event.get("episode_id")),
-            event.get("decision_sequence"),
+            event.get("decision_sequence"), event.get("engine_instance_id"),
         )
         legal = event.get("legal_action_audit") or {}
         source = legal.get("action_source") if isinstance(legal, dict) else None
