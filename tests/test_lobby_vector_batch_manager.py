@@ -770,7 +770,7 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
 
         def execute(action):
             actions = np.asarray(_actions(1), dtype=np.int64)
-            actions[0, 0] = action
+            actions[0] = np.asarray(action, dtype=np.int64)
             _, _, _, infos = batch.step(actions)
             payload = batch.native_ppo_input(native_catalog)
             assert payload["kind"] == "step"
@@ -798,19 +798,22 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         # reflect the handler result, not the pre-action PPO snapshot.
         assert engine.set_player_economy_for_testing(0, 30, 5, 0)
         assert engine.set_next_shop_roll_for_testing(0, champion_names)
-        initial_action_count = engine.get_audit_snapshot()["players"][0][
-            "actions_taken_this_round"
-        ]
+        initial_snapshot_player = engine.get_audit_snapshot()["players"][0]
+        initial_action_count = initial_snapshot_player["actions_taken_this_round"]
+        initial_shop_uuids = [offer["uuid"] for offer in initial_snapshot_player["shop"]]
+        initial_shop_revisions = initial_snapshot_player["shop_offer_revisions"]
         reroll_info, reroll_payload = execute([1, 0, 0, 0, 0, 0])
         reroll_event = reroll_info["action_outcome_events"][0]
         assert reroll_event["action_family"] == "reroll"
         assert reroll_event["handler_applied"] is True
         assert reroll_event["gold_before"] == 30
         assert reroll_event["gold_after"] == 28
-        assert reroll_event["shop_offer_uuids_before"] != reroll_event["shop_offer_uuids_after"]
         reroll_projection, reroll_player = assert_projection_matches_snapshot(
             reroll_info, reroll_payload, initial_action_count + 1
         )
+        reroll_shop_uuids = [offer["uuid"] for offer in reroll_player["shop"]]
+        assert reroll_shop_uuids != initial_shop_uuids
+        assert reroll_player["shop_offer_revisions"] != initial_shop_revisions
         expected_shop_ids = [catalog_map[name] for name in champion_names]
         np.testing.assert_array_equal(
             reroll_projection["champion_ids"][0, 0, 37:42],
