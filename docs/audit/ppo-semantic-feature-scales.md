@@ -21,7 +21,7 @@ Create a batch artifact explicitly with torch.save(mapping, path). Required keys
 - recurrent_state: optional float32 [batch, hidden_size]; defaults to zeros only for a deliberately stateless probe.
 - episode_start: optional bool [batch]; defaults to false.
 
-Rows must preserve one exact observation/action/mask/semantic/recurrent-state correlation boundary. Do not combine rows from different decisions.
+Rows must preserve one exact observation/action/mask/semantic/recurrent-state correlation boundary. Do not combine rows from different decisions. The loader rejects incorrect tensor dtypes instead of silently coercing them, so the report can expose contract violations.
 
 ## Run
 
