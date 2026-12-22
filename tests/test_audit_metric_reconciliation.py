@@ -1,5 +1,6 @@
 from scripts.audit_viewer_match import (
     _validate_action_from_mask,
+    audit_decision_context,
     audit_board_quality,
     audit_composition_direction_changes,
     audit_item_state,
@@ -326,3 +327,66 @@ def test_metric_reconciliation_separates_policy_actions_from_forced_events():
     assert "| origem da ação: policy | 534 |" in markdown
     assert "| origem da ação: forced_or_fallback | 74 |" in markdown
     assert "| total_action_event_count | 608 |" in markdown
+
+
+def test_round_finished_action_is_reconciled_once_and_round_outcome_is_preserved():
+    report = {"issues": [], "decision_timeline": []}
+    entry = {
+        "event_type": "round_finished",
+        "sequence_id": 7,
+        "step": 12,
+        "stage": 2,
+        "round_in_stage": 4,
+        "payload": {
+            "action": [6],
+            "action_name": "PASS",
+            "reward": 0.25,
+            "engine_match_id": "match-1",
+            "episode_id": "episode-1",
+            "engine_instance_id": "engine-1",
+            "decision_sequence": 42,
+            "player_decision_sequence": 6,
+            "state_before": {
+                "strategy_name": "ACCUMULATE_RESOURCES",
+                "gold": 52,
+                "level": 5,
+                "xp": 4,
+                "hp": 61,
+                "board_power": 12.5,
+                "board": [],
+                "bench": [],
+            },
+            "state_after": {"gold": 52, "level": 5, "hp": 61, "board": [], "bench": []},
+            "decision_context": {
+                "strategy": "ACCUMULATE_RESOURCES",
+                "hp": 61,
+                "level": 5,
+                "gold": 52,
+                "xp": 4,
+                "board_power": 12.5,
+            },
+            "legal_action_audit": {"action_source": "policy", "chosen_type_enabled": True},
+            "action_mask_before": {"type_mask": [0, 0, 0, 0, 0, 0, 1]},
+            "reward_components": {
+                "action": 0.1,
+                "combat": 0.05,
+                "placement": 0.1,
+                "returned_reward": 0.25,
+            },
+            "combat_reward": 0.05,
+        },
+    }
+
+    audit_decision_context([entry], "Jogador 1", report)
+
+    assert len(report["round_outcome_timeline"]) == 1
+    assert len(report["decision_timeline"]) == 1
+    decision = report["decision_timeline"][0]
+    assert decision["action_name"] == "PASS"
+    assert decision["player_decision_sequence"] == 6
+    assert decision["engine_match_id"] == "match-1"
+    assert decision["decision_context"]["gold"] == 52
+    assert decision["legal_action_audit"]["action_source"] == "policy"
+    metrics = report["decision_audit_metrics"]["Jogador 1"]
+    assert metrics["actions"] == 1
+    assert metrics["by_action"] == {"PASS": 1}
