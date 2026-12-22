@@ -217,6 +217,27 @@ def _decision_record(record: dict) -> dict | None:
         return None
     gold_after = _number(after.get("gold"))
     diagnostics = _mapping(ppo.get("economic_diagnostics"))
+    gold_before_interest = _number(diagnostics.get("gold_before_interest"))
+    if gold_before_interest is None:
+        gold_before_interest = _number(economy.get("gold_before_interest"))
+    interest_before = _number(diagnostics.get("interest_if_resolved_before"))
+    if interest_before is None:
+        interest_before = _number(economy.get("interest_if_resolved_now"))
+    interest_after = _number(diagnostics.get("interest_if_resolved_after"))
+    reward_trace = _mapping(ppo.get("reward_trace"))
+    reward_components = _mapping(reward_trace.get("raw_components"))
+    reward_presence = _mapping(reward_trace.get("component_presence"))
+    reward_sources = _mapping(reward_trace.get("component_sources"))
+    reward_trace_link = {
+        "contract_id": reward_trace.get("contract_id"),
+        "contract_version": reward_trace.get("contract_version"),
+        "source_action_event_id": reward_trace.get("source_action_event_id"),
+        "opportunity_cost": _number(reward_components.get("opportunity_cost")),
+        "opportunity_cost_status": reward_presence.get("opportunity_cost"),
+        "opportunity_cost_source_event_id": reward_sources.get("opportunity_cost"),
+        "reconciliation_delta": _number(reward_trace.get("reconciliation_delta")),
+        "ppo_received_reward": _number(reward_trace.get("ppo_received_reward")),
+    } if reward_trace else None
     proposed_action = str(ppo.get("proposed_action") or ppo.get("action") or "UNKNOWN").upper()
     executed_action_raw = ppo.get("executed_action")
     action = str(executed_action_raw).upper() if executed_action_raw is not None else "UNKNOWN"
@@ -300,6 +321,7 @@ def _decision_record(record: dict) -> dict | None:
             "match_id": str(identity["match_id"]),
             "player_id": identity["player_id"],
             "round": identity["round"],
+            "stage": identity.get("stage"),
             "player_decision_sequence": identity["player_decision_sequence"],
             "engine_match_id": identity.get("engine_match_id"),
             "engine_instance_id": identity.get("engine_instance_id"),
@@ -312,8 +334,12 @@ def _decision_record(record: dict) -> dict | None:
         "eliminated_before_decision": eliminated_before_decision,
         "gold_before": gold,
         "gold_after": gold_after,
+        "gold_before_interest": gold_before_interest,
+        "interest_if_resolved_before": interest_before,
+        "interest_if_resolved_after": interest_after,
         "excess_before": max(0.0, gold - INTEREST_CAP_GOLD),
         "gold_spent": max(0.0, cost),
+        "reward_trace": reward_trace_link,
         "hp_before": hp,
         "board_power_before": board_power_before,
         "board_power_after": board_power_after,
@@ -759,6 +785,7 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "match_id": reader.match_id,
                             "player_id": int(player_id),
                             "round": int(context.get("round") or event.get("round") or 0),
+                            "stage": context.get("stage") or event.get("stage"),
                             "player_decision_sequence": sequence,
                             "engine_match_id": engine_match_id,
                             "engine_instance_id": engine_instance_id,
@@ -796,6 +823,9 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                                     "gold_before_interest", "interest_if_resolved_now",
                                 )
                             },
+                            "reward_trace": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("reward_trace"),
                         },
                     })
     return result
@@ -844,8 +874,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Ouro | Excesso | Feature excesso | Juros | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|",
+        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         relevant_decisions = [
@@ -875,15 +905,18 @@ def format_excess_gold_audit(audit: dict) -> str:
                 opportunity_parts.append(f"XP→nível {row.get('target_level')}")
             opportunity_summary = "; ".join(opportunity_parts) or "—"
             lines.append(
-                f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
+                f"| {identity['match_id']} | {identity['player_id']} | {identity.get('stage') or '—'}/{identity['round']} | "
                 f"{identity['player_decision_sequence']} | {row['gold_before']:.0f} | "
+                f"{row.get('gold_before_interest') if row.get('gold_before_interest') is not None else '—'} | "
+                f"{row.get('interest_if_resolved_before') if row.get('interest_if_resolved_before') is not None else '—'}→{row.get('interest_if_resolved_after') if row.get('interest_if_resolved_after') is not None else '—'} | "
                 f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
-                f"{delivery.get('interest_if_resolved_now') if delivery.get('interest_if_resolved_now') is not None else '—'} | "
                 f"{row.get('strategy') or '—'} | "
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
                 f"{row.get('target_level') or '—'} | {row.get('proposed_action') or '—'} → {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
-                f"{opportunity_summary} | {row.get('action_source') or '—'} | "
+                f"{opportunity_summary} | "
+                f"{(str(row['reward_trace'].get('opportunity_cost')) + '/' + str(row['reward_trace'].get('opportunity_cost_status'))) if row.get('reward_trace') and row['reward_trace'].get('opportunity_cost') is not None else '—'} | "
+                f"{row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
                 f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"

@@ -736,11 +736,18 @@ def build_end_to_end_decision_trace(
             "source": "composition_diagnostics",
             "passed_to_ppo": False,
         }
+        action_source_payload = action_event.get("source_payload")
+        if not isinstance(action_source_payload, dict):
+            action_source_payload = action_event.get("payload")
+        action_reward_audit = action_event.get("reward_audit")
+        if not isinstance(action_reward_audit, dict) and isinstance(action_source_payload, dict):
+            action_reward_audit = action_source_payload.get("reward_audit")
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
             "identity": {
                 "match_id": identity[0], "player_id": identity[1],
-                "round": identity[2], "player_decision_sequence": identity[3],
+                "round": identity[2], "stage": context_payload.get("stage") or action_event.get("stage"),
+                "player_decision_sequence": identity[3],
                 "engine_match_id": engine_match_id_output,
                 "decision_sequence": identity[5],
                 "engine_instance_id": (
@@ -796,6 +803,12 @@ def build_end_to_end_decision_trace(
                     )
                 },
                 "reward_components": action_event.get("reward_components"),
+                "reward_trace": (
+                    action_reward_audit.get("player_reward", {}).get("reward_trace")
+                    if isinstance(action_reward_audit, dict)
+                    and isinstance(action_reward_audit.get("player_reward"), dict)
+                    else None
+                ),
                 "opportunity_cost_evidence": {
                     "available": (
                         (native_state.get("strategic_state") or {}).get("opportunity_cost_available")
