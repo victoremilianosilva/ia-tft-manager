@@ -828,6 +828,11 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         purchase_id = catalog_map[purchase_name]
         assert engine.set_player_economy_for_testing(0, 30, 5, 0)
         assert engine.set_shop_offer_for_testing(0, 0, purchase_name)
+        pre_buy_bench = engine.get_audit_snapshot()["players"][0]["bench"]
+        pre_buy_uuids = {
+            unit["uuid"] for unit in pre_buy_bench
+            if unit["occupied"] and unit.get("uuid")
+        }
         buy_info, buy_payload = execute([0, 0, 0, 0, 0, 0])
         buy_event = buy_info["action_outcome_events"][0]
         assert buy_event["action_family"] == "purchase"
@@ -836,11 +841,20 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
             buy_info, buy_payload, initial_action_count + 2
         )
         assert purchase_id + 1 in buy_projection["champion_ids"][0, 0, 28:37]
-        assert any(unit["occupied"] and unit["champion_internal_id"] == purchase_id
-                   for unit in buy_player["bench"])
+        purchased_units = [
+            (slot, unit) for slot, unit in enumerate(buy_player["bench"])
+            if unit["occupied"] and unit.get("uuid")
+            and unit["uuid"] not in pre_buy_uuids
+            and unit["champion_internal_id"] == purchase_id
+        ]
+        assert len(purchased_units) == 1
+        purchased_bench_slot, purchased_unit = purchased_units[0]
+        purchased_unit_uuid = purchased_unit["uuid"]
         assert buy_player["gold"] == buy_event["gold_after"]
 
-        sell_info, sell_payload = execute([5, 0, 0, 0, 0, 0])
+        # The action schema places bench_slot in component 2. Sell the exact
+        # unit purchased above instead of assuming it occupies bench slot zero.
+        sell_info, sell_payload = execute([5, 0, purchased_bench_slot, 0, 0, 0])
         sell_event = sell_info["action_outcome_events"][0]
         assert sell_event["action_family"] == "sale"
         assert sell_event["handler_applied"] is True
@@ -848,8 +862,11 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
         sell_projection, sell_player = assert_projection_matches_snapshot(
             sell_info, sell_payload, initial_action_count + 3
         )
-        assert not any(unit["occupied"] and unit["champion_internal_id"] == purchase_id
-                       for unit in sell_player["bench"])
+        assert not any(
+            unit["occupied"] and unit.get("uuid") == purchased_unit_uuid
+            for unit in sell_player["bench"]
+        )
+        assert purchased_unit_uuid not in sell_player["entity_identity"]["unit_uuids"][28:37]
         assert purchase_id + 1 not in sell_projection["champion_ids"][0, 0, 28:37]
         assert sell_player["gold"] == sell_event["gold_after"]
 
