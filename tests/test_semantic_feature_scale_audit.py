@@ -95,6 +95,8 @@ def test_gradient_probe_measures_semantic_encoder_and_gru_without_optimizer_step
     assert report["weights_updated"] is False
     assert report["parameter_gradient_groups"]["semantic_encoder"]["l2"] > 0.0
     assert report["parameter_gradient_groups"]["gru"]["l2"] > 0.0
+    assert report["activation_magnitude_groups"]["fusion_latent"]["finite_count"] > 0
+    assert report["activation_magnitude_groups"]["recurrent_output"]["finite_count"] > 0
     assert report["semantic_encoder_input_gradient_groups"]["global_economy_and_progression"]["present"]
     for name, parameter in policy.named_parameters():
         torch.testing.assert_close(parameter, before[name])
