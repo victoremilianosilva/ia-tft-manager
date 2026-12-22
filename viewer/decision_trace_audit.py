@@ -23,7 +23,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 4
+TRACE_SCHEMA_VERSION = 5
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -292,6 +292,61 @@ def _recurrent_memory_record(context_payload: dict, policy_output: dict, action_
         "reset_reason": reset_reason,
     }
 
+
+def _temporal_outcome_summary(decision_round: int | None, decision_state: dict, outcomes: list[dict]) -> dict:
+    """Summarize observed follow-up state by explicit temporal horizon.
+
+    These are post-decision correlations, not causal attribution. Only compact
+    fields already present in outcome/player logs are retained.
+    """
+    fields = ("hp", "gold", "level", "xp", "board_quality", "board_quality_score",
+              "board_score", "placement", "damage_taken")
+    before = {name: decision_state.get(name) for name in fields if decision_state.get(name) is not None}
+    horizons = {"immediate": None, "next_round": None, "medium_term": None, "match_end": None}
+    for outcome in outcomes:
+        state = outcome.get("state_after") or (outcome.get("source_payload") or {}).get("state_after") or {}
+        if not isinstance(state, dict):
+            state = {}
+        compact = {name: state.get(name) for name in fields if state.get(name) is not None}
+        placement = outcome.get("placement", compact.get("placement"))
+        round_value = _round(outcome.get("round"))
+        distance = round_value - decision_round if round_value is not None and decision_round is not None else None
+        horizon = ("match_end" if placement is not None or outcome.get("match_finished") is True
+                   else "immediate" if distance == 0 else "next_round" if distance == 1
+                   else "medium_term" if distance is not None and 2 <= distance <= 4
+                   else None)
+        if horizon is None or horizons[horizon] is not None:
+            continue
+        deltas = {}
+        for name, value in compact.items():
+            old = before.get(name)
+            if isinstance(old, (int, float)) and not isinstance(old, bool) and isinstance(value, (int, float)) and not isinstance(value, bool):
+                deltas[name] = value - old
+        horizons[horizon] = {
+            "status": "observed",
+            "round": round_value,
+            "round_distance": distance,
+            "step": outcome.get("step"),
+            "state_after": compact,
+            "delta_from_decision_state": deltas,
+            "placement": placement,
+            "player_eliminated": outcome.get("player_eliminated"),
+            "match_finished": outcome.get("match_finished"),
+            "source_reference": outcome.get("source_reference"),
+            "interpretation": "temporal_correlation_only_not_causality",
+        }
+    observed = [name for name, value in horizons.items() if value is not None]
+    explicit_elimination = any(item.get("player_eliminated") is True for item in outcomes)
+    explicit_finished = any(item.get("match_finished") is True or item.get("placement") is not None for item in outcomes)
+    return {
+        "status": "observed" if observed else "unobserved",
+        "horizons": horizons,
+        "coverage": {"observed": observed, "missing": [name for name, value in horizons.items() if value is None]},
+        "terminal_status": "eliminated" if explicit_elimination else "match_finished" if explicit_finished else "window_incomplete" if not observed else "not_observed",
+        "decision_state": before,
+        "interpretation": "temporal_correlation_only_not_causality",
+    }
+
 def build_end_to_end_decision_trace(
     evaluator_audit: dict,
     decision_timeline: Iterable[dict],
@@ -383,7 +438,7 @@ def build_end_to_end_decision_trace(
         except (TypeError, ValueError):
             step = None
         db.execute("INSERT INTO outcomes(k,step,payload) VALUES (?,?,?)", (
-            encode((str(outcome_match), player, round_value, str(outcome_engine_match) if outcome_engine_match is not None else None)), step,
+            encode((str(outcome_match), player, str(outcome_engine_match) if outcome_engine_match is not None else None)), step,
             json.dumps(outcome, ensure_ascii=False, default=str)
         ))
     db.commit()
@@ -656,24 +711,22 @@ def build_end_to_end_decision_trace(
         outcome_status = "identity_unavailable"
         if key and action_event:
             action_step = action_event.get("step")
-            if isinstance(action_step, int):
-                outcome_predicate = "step > ?"
-                outcome_params = (encode(key[:3] + (key[4],)), action_step)
-            else:
-                outcome_predicate = "step IS NOT NULL"
-                outcome_params = (encode(key[:3] + (key[4],)),)
+            outcome_predicate = "step > ?" if isinstance(action_step, int) else "step IS NOT NULL"
+            outcome_params = (encode((key[0], key[1], key[4])), action_step) if isinstance(action_step, int) else (encode((key[0], key[1], key[4])),)
             rows = db.execute(
                 f"SELECT step,payload FROM outcomes WHERE k=? AND {outcome_predicate} ORDER BY step",
                 outcome_params,
             ).fetchall()
-            if rows:
-                first_step = rows[0][0]
-                nearest = [row for row in rows if row[0] == first_step]
-                if len(nearest) == 1:
-                    outcome_matches = [json.loads(nearest[0][1])]
-                    outcome_status = "temporally_linked"
-                else:
+            decoded_rows = [(row[0], json.loads(row[1])) for row in rows if isinstance(json.loads(row[1]), dict)]
+            if decoded_rows:
+                earliest_step = decoded_rows[0][0]
+                earliest_candidates = [payload for step, payload in decoded_rows if step == earliest_step]
+                if len(earliest_candidates) > 1:
                     outcome_status = "ambiguous"
+                    outcome_matches = []
+                else:
+                    outcome_matches = [payload for _, payload in decoded_rows]
+                    outcome_status = "temporally_linked"
             else:
                 outcome_status = "unmatched"
         elif key:
@@ -895,7 +948,13 @@ def build_end_to_end_decision_trace(
                 ),
             },
             "composition_evidence": composition_matches[0] if len(composition_matches) == 1 else None,
-            "outcomes": outcome_matches,
+            "outcomes": outcome_matches[:1],
+            "temporal_outcomes": _temporal_outcome_summary(
+                identity[2] if valid_identity else None,
+                (context_payload.get("native_player_state") or action_event.get("state_before") or {})
+                if isinstance(context_payload, dict) and isinstance(action_event, dict) else {},
+                outcome_matches,
+            ),
             "evidence_references": [
                 _source_ref("decision_context", context_payload, key) if context_payload else None,
                 _source_ref("player_log", action_event, key) if action_event else None,
@@ -1083,7 +1142,7 @@ def build_end_to_end_decision_trace(
         "limitations": [
             "Ação/contexto só é matched quando a auditoria de identidade nativa confirma a chave exata.",
             "Snapshots do Evaluator exigem identidade de engine, jogador, round, sequência global e composição/version exatas.",
-            "Outcome é vínculo temporal posterior no mesmo jogador/round, não causalidade.",
+            "Outcome é vínculo temporal posterior no mesmo jogador e episódio de engine, com horizontes por round/step; não causalidade.",
             "Ausência de evidência é reportada como não observável; não é inferida nem preenchida.",
             "Recomendação do Evaluator é baseline diagnóstico e nunca target/action do PPO.",
         ],
@@ -1196,10 +1255,16 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         later_state = later_outcome.get("state_after") or {}
         if not isinstance(later_state, dict):
             later_state = {}
+        temporal = record.get("temporal_outcomes") or {}
+        horizons = temporal.get("horizons") or {}
+        horizon_labels = ",".join(
+            f"{name}:{(horizons.get(name) or {}).get('status', 'missing')}"
+            for name in ("immediate", "next_round", "medium_term", "match_end")
+        )
         outcome_label = (
             f"place={later_outcome.get('placement', later_state.get('placement', '—'))}, "
-            f"HP={later_state.get('hp', '—')}"
-            if later_outcome else "indisponível"
+            f"HP={later_state.get('hp', '—')}; horizons={horizon_labels}"
+            if later_outcome or temporal else "indisponível"
         )
         status = record.get("status") or {}
         controller = record.get("controller_shadow") or {}
