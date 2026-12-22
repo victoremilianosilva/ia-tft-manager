@@ -843,6 +843,29 @@ def build_integrated_audit_index(
             action = str(event.get("action_name") or event.get("raw_action") or "UNKNOWN").upper()
             category = PPO_ACTION_CATEGORIES.get(action)
             strategy_phase = _event_ppo_strategy_phase(event)
+            native_fields = _event_native_identity_fields(event)
+            decision_identity_key = _action_decision_identity_key(
+                event_match, pid, rnd,
+                native_fields.get("player_decision_sequence"),
+                native_fields.get("engine_match_id"),
+                native_fields.get("decision_sequence"),
+            )
+            decision_id = (
+                "decision-v1:" + json.dumps(
+                    [decision_identity_key, native_fields.get("engine_instance_id")],
+                    ensure_ascii=False, separators=(",", ":"),
+                )
+                if decision_identity_key is not None else None
+            )
+            decision_identity = {
+                "schema_id": "tft.viewer.decision-identity",
+                "schema_version": 1,
+                "namespace": decision_identity_key[0] if decision_identity_key else "unavailable",
+                "status": "available" if decision_identity_key else "identity_unavailable",
+                "key": list(decision_identity_key) if decision_identity_key else None,
+                "engine_instance_id": native_fields.get("engine_instance_id"),
+                "episode_id": native_fields.get("episode_id"),
+            }
             state = _state(event)
             composition_id = state.get("active_composition_id") or state.get("composition_id")
             composition_version = state.get("active_composition_version", state.get("composition_version"))
@@ -868,10 +891,16 @@ def build_integrated_audit_index(
                 "strategy_reason": strategy_phase.get("strategy_reason"),
                 "ppo_strategy_decision": strategy_phase.get("ppo_strategy_decision"),
                 "strategy_source": strategy_phase.get("strategy_source"),
-                "stage": strategy_phase.get("stage"),
-                "phase": strategy_phase.get("phase"),
-                "round": strategy_phase.get("round"),
-                "strategy_reason": event.get("strategy_reason"),
+                "stage": strategy_phase.get("stage") if strategy_phase.get("stage") is not None else native_fields.get("stage"),
+                "phase": strategy_phase.get("phase") if strategy_phase.get("phase") is not None else native_fields.get("stage"),
+                "round": strategy_phase.get("round") if strategy_phase.get("round") is not None else rnd,
+                "decision_id": decision_id,
+                "decision_identity": decision_identity,
+                "player_decision_sequence": native_fields.get("player_decision_sequence"),
+                "decision_sequence": native_fields.get("decision_sequence"),
+                "engine_match_id": native_fields.get("engine_match_id"),
+                "episode_id": native_fields.get("episode_id"),
+                "engine_instance_id": native_fields.get("engine_instance_id"),
                 "source_payload": event.get("source_payload") or {
                     "action": event.get("action"),
                     "state_before": event.get("state_before"),
@@ -1666,6 +1695,7 @@ def _event_native_identity_fields(event: dict) -> dict:
         "round": ("round", "player_round"),
         "player_decision_sequence": ("player_decision_sequence",),
         "engine_match_id": ("engine_match_id", "episode_id"),
+        "episode_id": ("episode_id",),
         "decision_sequence": ("decision_sequence",),
         "engine_instance_id": ("engine_instance_id",),
         "stage": ("stage",),
