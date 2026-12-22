@@ -100,7 +100,8 @@ class CompleteAuditPipelineTests(unittest.TestCase):
                 continue
             columns = [column.strip() for column in line.strip("|").split("|")]
             if len(columns) == 4 and columns[2]:
-                assert hashlib.sha256((audit_dir / columns[0]).read_bytes()).hexdigest() == columns[2]
+                canonical = (audit_dir / columns[0]).read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+                assert hashlib.sha256(canonical).hexdigest() == columns[2]
         diagnostics_root = self.session / "audit_generation_diagnostics"
         self.assertTrue(all(
             path.suffix in {".md", ".log"}

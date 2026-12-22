@@ -161,12 +161,19 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     by_phase: dict[str, Counter] = defaultdict(Counter)
     legal_set_relations: Counter[str] = Counter()
     positioning_comparison_counts: Counter[str] = Counter()
+    evaluator_status_counts: Counter[str] = Counter()
+    alignment_reason_counts: Counter[str] = Counter()
+    stale_evaluator_context_count = 0
     examples = []
     for record in evaluator_audit.get("records", ()) or ():
         if not isinstance(record, dict):
             continue
         totals["decision_contexts"] += 1
+        evaluator_status = str(record.get("evaluator_status") or "not_provided").strip().lower()
+        evaluator_status_counts[evaluator_status] += 1
+        stale_evaluator_context_count += int("stale" in evaluator_status)
         aligned, alignment_reason = _state_alignment(record)
+        alignment_reason_counts[alignment_reason] += 1
         if not aligned:
             assessment = "inconclusive_state_or_identity"
             totals[assessment] += 1
@@ -306,6 +313,9 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "by_phase": {key: dict(sorted(value.items())) for key, value in sorted(by_phase.items())},
         "legal_action_set_relation_counts": dict(sorted(legal_set_relations.items())),
         "positioning_comparison_counts": dict(sorted(positioning_comparison_counts.items())),
+        "evaluator_status_counts": dict(sorted(evaluator_status_counts.items())),
+        "stale_evaluator_context_count": stale_evaluator_context_count,
+        "alignment_reason_counts": dict(sorted(alignment_reason_counts.items())),
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
@@ -332,7 +342,21 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
         lines.append(f"| {status} | {count} |")
     lines.extend([
         "",
-        "Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva.",
+        f"- Contextos stale identificados pelo status de origem: {audit.get('stale_evaluator_context_count', 0)}.",
+        "",
+        "### Status de disponibilidade do Evaluator",
+        "",
+        "| Status | Contextos |",
+        "|---|---:|",
+    ])
+    for status, count in sorted((audit.get("evaluator_status_counts") or {}).items()):
+        lines.append(f"| {status} | {count} |")
+    lines.extend(["", "### Motivos de alinhamento", ""])
+    for reason, count in sorted((audit.get("alignment_reason_counts") or {}).items()):
+        lines.append(f"- {reason}: {count}")
+    lines.extend([
+        "",
+        "Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva. Contextos stale ou sem identidade exata ficam fora da comparação ex-ante.",
         "",
         "## Por tipo de ação PPO",
         "",

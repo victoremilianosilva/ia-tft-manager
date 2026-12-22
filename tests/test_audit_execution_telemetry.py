@@ -12,6 +12,15 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     monitor.progress(stage, 1)
     assert stage["progress_records"] == 1
     monitor.finish(stage, records_processed=2)
+    player_stage = monitor.start("player_logs")
+    player_stage["file_profiles"] = [{
+        "player_key": "3",
+        "duration_seconds": 12.5,
+        "records_processed": 240,
+        "records_per_second": 19.2,
+        "input_bytes": 4096,
+    }]
+    monitor.finish(player_stage, records_processed=240)
 
     metrics = monitor.to_dict()
     measured = metrics["stages"][0]
@@ -19,15 +28,29 @@ def test_stage_telemetry_tracks_input_bytes_records_duration_and_peak_rss(tmp_pa
     assert measured["records_processed"] == 2
     assert measured["progress_records"] == 2
     assert measured["duration_seconds"] >= 0
+    assert measured["records_per_second"] is not None
+    assert measured["cpu_seconds"] is not None
+    assert measured["cpu_to_wall_ratio"] is not None
     assert measured["status"] == "completed"
     assert "process_peak_rss_bytes" in measured
     assert metrics["complete"] is True
+    from viewer.audit_runtime import format_audit_resource_metrics_markdown
+    markdown = format_audit_resource_metrics_markdown(metrics)
+    assert "| fixture | outras etapas | completed |" in markdown
+    assert "Registros/s" in markdown
+    assert "CPU/wall" in markdown
+    assert "Etapas mais custosas" in markdown
+    assert "Maiores footprints de entrada" in markdown
+    assert "Perfil de processamento por log de jogador" in markdown
+    assert "| 3 | 12.5 | 240 | 19.2 | 4096 |" in markdown
 
 
 def test_failed_stage_preserves_last_live_progress_count():
     monitor = AuditResourceMonitor()
     stage = monitor.start("interrupted")
     monitor.progress(stage, 17)
+    live_metrics = monitor.to_dict()["stages"][0]
+    assert live_metrics["records_per_second"] is not None
 
     monitor.finish(stage, error=RuntimeError("interrupted"))
 
@@ -118,3 +141,58 @@ def test_player_log_audit_records_per_file_batch_profile(tmp_path):
     profile = report["player_log_profile"][0]
     assert profile["duration_seconds"] >= 0
     assert profile["records_per_second"] is None or profile["records_per_second"] > 0
+
+
+
+def test_player_audit_consumes_sqlite_events_without_intermediate_disk_copy(tmp_path):
+    from unittest.mock import patch
+
+    from scripts.audit_viewer_match import (
+        _active_entries_before_elimination,
+        audit_session_inputs,
+    )
+    from viewer.sqlite_audit_reader import SQLitePlayerEventEntries
+    from viewer.sqlite_store import ViewerSQLiteStore
+
+    database = tmp_path / "viewer_session.sqlite3"
+    store = ViewerSQLiteStore(database, match_id="player-stream-match")
+    store.set_metadata({
+        "termination_status": "completed",
+        "finished": True,
+    })
+    store.append_player_events([{
+        "player_id": 0,
+        "sequence_id": 1,
+        "step": 1,
+        "event_type": "action",
+        "payload": {"action_name": "PASS"},
+    }])
+    store.close()
+
+    player_log = tmp_path / "player_1_log.tft"
+    player_log.write_text("legacy text timeline", encoding="utf-8")
+    report = {"entries_read": 0}
+
+    def inspect_stream(_path, document, current_report, _loop_window, _comp_window):
+        source_entries = document["entries"]
+        assert isinstance(source_entries, SQLitePlayerEventEntries)
+        assert len(source_entries) == 1
+        assert [entry["sequence_id"] for entry in source_entries.iter_sorted()] == [1]
+        active, ignored = _active_entries_before_elimination(
+            source_entries, compact_in_place=True
+        )
+        assert len(active) == 1
+        assert ignored == 0
+        active.close()
+        current_report["entries_read"] += 1
+
+    with (
+        patch("scripts.audit_viewer_match.audit_json", side_effect=inspect_stream),
+        patch("scripts.audit_viewer_match.audit_text"),
+    ):
+        audit_session_inputs(
+            [player_log], [], report, loop_window=4, comp_window=8
+        )
+
+    assert report["entries_read"] == 1
+    assert report["player_log_profile"][0]["records_processed"] == 1

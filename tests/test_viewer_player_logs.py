@@ -350,6 +350,69 @@ def _economic_entry(sequence, action, diagnostics, gold, stage=2, round_number=3
     }
 
 
+
+def test_repeated_passes_keep_structured_actions_but_deduplicate_text(tmp_path):
+    catalog = tmp_path / "units.json"
+    catalog.write_text("[]", encoding="utf-8")
+    session_dir = tmp_path / "match-pass-audit"
+    store = ViewerSQLiteStore(
+        session_dir / "viewer_session.sqlite3", match_id="match-pass-audit"
+    )
+    writer = PlayerJsonLogWriter(
+        session_dir,
+        match_id="match-pass-audit",
+        checkpoint_sha256="abc123",
+        seed=42,
+        deterministic=True,
+        catalog_path=catalog,
+        initial_snapshot=_snapshot(),
+        sqlite_store=store,
+    )
+    snapshot = _snapshot()
+    actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
+
+    try:
+        for step in (1, 2):
+            writer.record_step(
+                before=snapshot,
+                after=snapshot,
+                actions=actions,
+                diagnostics=[
+                    {
+                        "action_name": "PASS", "action": actions[player_id],
+                        "decision_sequence": step,
+                        "player_decision_sequence": step,
+                        "engine_match_id": 77, "episode_id": 77,
+                        "engine_instance_id": "engine-pass",
+                    }
+                    for player_id in range(8)
+                ],
+                rewards=[0.0] * 8,
+                info=_empty_info(),
+                step=step,
+                finished=False,
+            )
+        writer.close()
+    finally:
+        store.close()
+
+    with sqlite3.connect(session_dir / "viewer_session.sqlite3") as connection:
+        events = [
+            json.loads(row[0]) for row in connection.execute(
+                "SELECT payload_json FROM player_events "
+                "WHERE player_id = 0 AND event_type = 'action' ORDER BY sequence_id"
+            )
+        ]
+
+    assert len(events) == 2
+    assert [event["payload"]["decision_sequence"] for event in events] == [1, 2]
+    assert all(event["payload"]["engine_match_id"] == 77 for event in events)
+    assert sum(bool(event["text"]) for event in events) == 1
+    text_log = (session_dir / "player_1_log.tft").read_text(encoding="utf-8")
+    assert text_log.count("PASSOU TURNO") == 1
+
+
+
 def test_economic_action_audit_reports_cost_interest_xp_and_reroll_pass():
     entries = [
         _economic_entry(1, "BUY_XP", {
@@ -471,6 +534,54 @@ def test_player_snapshot_marks_opgg_composition_source():
     native_snapshot = writer._player_snapshot(audit, {"player_id": 0, "level": 6})
     assert native_snapshot["composition_source"] == "NATIVE"
     assert native_snapshot["composition_source_name"] == ""
+
+
+
+
+def test_action_log_identity_is_backfilled_only_from_its_exact_native_context():
+    from viewer.player_logs import _backfill_decision_identity_from_context
+
+    diagnostic = {
+        "action_name": "MOVE_BENCH",
+        "decision_sequence": None,
+        "engine_match_id": 41,
+        "player_decision_sequence": 1,
+        "round": 1,
+    }
+    context = {
+        "match_id": "match-exact",
+        "engine_match_id": 41,
+        "episode_id": 41,
+        "engine_instance_id": "engine-exact",
+        "decision_sequence": 1,
+        "player_decision_sequence": 1,
+        "player_id": 0,
+        "round": 1,
+        "stage": 1,
+    }
+
+    result = _backfill_decision_identity_from_context(diagnostic, context)
+
+    assert result["match_id"] == "match-exact"
+    assert result["decision_sequence"] == 1
+    assert result["engine_instance_id"] == "engine-exact"
+    assert result["player_decision_sequence"] == 1
+    assert result["engine_match_id"] == 41
+    assert result["player_id"] == 0
+    assert result["stage"] == 1
+
+
+def test_action_log_identity_backfill_never_overwrites_or_invents_identity():
+    from viewer.player_logs import _backfill_decision_identity_from_context
+
+    diagnostic = {"decision_sequence": 99, "engine_match_id": None}
+    context = {"decision_sequence": 1, "engine_match_id": None}
+
+    result = _backfill_decision_identity_from_context(diagnostic, context)
+
+    assert result["decision_sequence"] == 99
+    assert result["engine_match_id"] is None
+    assert "player_decision_sequence" not in result
 
 
 

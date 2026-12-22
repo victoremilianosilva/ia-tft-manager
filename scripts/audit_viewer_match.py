@@ -1866,7 +1866,8 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
         if not isinstance(entry, dict):
             continue
         p = entry.get("payload") or {}
-        if entry.get("event_type") == "round_finished":
+        event_type = entry.get("event_type")
+        if event_type == "round_finished":
             report.setdefault("round_outcome_timeline", []).append({
                 "player": player,
                 "round": get_round(entry),
@@ -1883,8 +1884,11 @@ def audit_decision_context(entries: list[dict], player: str, report: dict) -> No
                 "reward": p.get("reward"),
                 "placement": (p.get("state_after") or {}).get("placement"),
             })
-            continue
-        if entry.get("event_type") != "action":
+            # The round boundary also carries the action that closed the round.
+            # Keep the outcome record above and reconcile that action exactly once.
+            if not p.get("action"):
+                continue
+        elif event_type != "action":
             continue
         before, after = p.get("state_before") or {}, p.get("state_after") or {}
         ctx, mask, rewards = p.get("decision_context") or {}, p.get("legal_action_audit") or {}, p.get("reward_components") or {}
@@ -3300,7 +3304,7 @@ def audit_session_inputs(
     ) if tft_files else None
     sqlite_reader = None
     if sqlite_path is not None:
-        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+        from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader, SQLitePlayerEventEntries
         stat = sqlite_path.stat()
         signature = (int(stat.st_size), int(stat.st_mtime_ns), int(stat.st_ctime_ns))
         cache_key = str(sqlite_path.resolve())
@@ -3341,10 +3345,11 @@ def audit_session_inputs(
                 )
         elif sqlite_reader is not None:
             player_id = int(player_key) - 1 if str(player_key).isdigit() else None
-            entries = DiskBackedJsonEntries()
-            if player_id is not None:
-                entries.extend(sqlite_reader.iter_player_events(player_id))
-            if len(entries):
+            entries = (
+                SQLitePlayerEventEntries(sqlite_reader, player_id)
+                if player_id is not None else None
+            )
+            if entries is not None and len(entries):
                 doc = {
                     "schema_version": 2,
                     "match_id": sqlite_reader.match_id,
@@ -3360,7 +3365,6 @@ def audit_session_inputs(
                     if callable(getattr(final_entries, "close", None)):
                         final_entries.close()
             else:
-                entries.close()
                 report.setdefault("notes", []).append(
                     f"{text_path.name}: nenhum player_event no SQLite para o jogador {player_key}."
                 )
@@ -3503,7 +3507,12 @@ def split_markdown_into_three_parts(markdown: str) -> list[str]:
     if len(boundaries) < 2:
         raise ValueError("relatório não possui seções suficientes para divisão segura")
     total = len(markdown)
-    first = min(boundaries, key=lambda point: abs(point - total / 3))
+    # Keep the preamble (title/introduction) with the first complete section.
+    # Splitting at the first heading would create a metadata-only first part.
+    first_candidates = boundaries[1:]
+    if not first_candidates:
+        raise ValueError("não foi possível encontrar três partes não vazias")
+    first = min(first_candidates, key=lambda point: abs(point - total / 3))
     later = [point for point in boundaries if point > first]
     if not later:
         raise ValueError("não foi possível encontrar três partes não vazias")
@@ -3949,6 +3958,38 @@ def load_action_evaluator_context_records(session_root: Path):
 
 
 
+CANONICAL_QUALITY_REPORT_NAMES = (
+    "audit_sessao_integrado.md",
+    "audit_action_evaluator_por_decisao.md",
+    "audit_comparacao_contextual_ppo_evaluator.md",
+    "audit_reconciliacao_metricas.md",
+    "audit_proveniencia_treinamento.md",
+    "audit_performance.md",
+    "audit_strategic_planner.md",
+    "audit_economia.md",
+    "audit_direcao_pivot.md",
+    "audit_composition_intelligence.md",
+    "audit_eventos_sessao.md",
+    "audit_contexto_ia.md",
+    "audit_trilha_decisao_ppo.md",
+    "audit_ouro_excedente_ppo.md",
+    "audit_planner_controller_cobertura.md",
+    "audit_cobertura_artefatos.md",
+)
+
+
+def preserve_canonical_quality_reports(
+    quality_documents: dict[str, str], source_documents: dict[str, str]
+) -> dict[str, str]:
+    """Keep canonical reports independently available beside consolidated chapters."""
+    quality_documents.update({
+        name: source_documents[name]
+        for name in CANONICAL_QUALITY_REPORT_NAMES
+        if isinstance(source_documents.get(name), str)
+    })
+    return quality_documents
+
+
 def build_consolidated_quality_audit(
     documents: dict[str, str], *, max_chapter_chars: int = 500_000
 ) -> dict[str, str]:
@@ -3976,6 +4017,9 @@ def build_consolidated_quality_audit(
         "- [Índice integrado da sessão](audit_sessao_integrado.md): identidade, produtores e comparação observacional PPO.",
         "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
         "- [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.",
+        "- [Reconciliação de métricas](audit_reconciliacao_metricas.md): escopo de sequências, pareamento, identidades e disponibilidade do Evaluator.",
+        "- [Proveniência do treinamento](audit_proveniencia_treinamento.md): vínculo entre checkpoint, artifact manifest e run manifest da sessão.",
+        "- [Performance da auditoria](audit_performance.md): duração, throughput, entradas e pico de memória por etapa.",
         "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
         "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
         "",
@@ -4031,7 +4075,12 @@ def build_consolidated_quality_audit(
     return chapters
 
 
-def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -> list[str]:
+def finalize_markdown_documents(
+    markdown_dir: Path,
+    documents: dict[str, str],
+    *,
+    prune_stale: bool = True,
+) -> list[str]:
     """Persist split reports and all other outputs before deleting old monoliths."""
     originals = {}
     for source_name, prefix in (
@@ -4077,7 +4126,44 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
     # Delete legacy files only after every report and all six parts were persisted.
     for source_name in originals:
         (markdown_dir / source_name).unlink(missing_ok=True)
-    return sorted(documents)
+
+    # Remove stale Markdown from previous generations so the manifest describes
+    # exactly the published bundle (and never includes internal JSON/SQLite).
+    if prune_stale:
+        expected = set(documents)
+        for existing in markdown_dir.rglob("*.md"):
+            relative = existing.relative_to(markdown_dir).as_posix()
+            if relative != "audit_bundle_manifest.md" and relative not in expected:
+                existing.unlink()
+
+    # The manifest covers the complete published directory, including reports
+    # written by an earlier persistence stage (for example audit_performance).
+    manifest_rows = []
+    published_markdown = sorted(
+        path for path in markdown_dir.rglob("*.md")
+        if path != markdown_dir / "audit_bundle_manifest.md"
+    )
+    for path in published_markdown:
+        filename = path.relative_to(markdown_dir).as_posix()
+        canonical = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+        manifest_rows.append(
+            f"| {filename} | {len(canonical)} | {hashlib.sha256(canonical).hexdigest()} |"
+        )
+    manifest = "\n".join([
+        "# Viewer audit bundle manifest",
+        "",
+        "Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.",
+        "",
+        "| File | Canonical bytes | SHA-256 |",
+        "|---|---:|---|",
+        *manifest_rows,
+        "",
+    ])
+    manifest_path = markdown_dir / "audit_bundle_manifest.md"
+    temporary_manifest = markdown_dir / "audit_bundle_manifest.md.tmp"
+    temporary_manifest.write_text(manifest, encoding="utf-8", newline="\n")
+    temporary_manifest.replace(manifest_path)
+    return sorted([*documents, "audit_bundle_manifest.md"])
 
 
 
@@ -4119,7 +4205,18 @@ def _run_main() -> int:
         "--max-memory-mb", type=int, default=None,
         help="limite opcional de pico de RSS em MiB; ao exceder, a auditoria aborta sem publicar relatório completo",
     )
+    parser.add_argument(
+        "--verify-checkpoint-provenance", action="store_true",
+        help="recalcula o SHA-256 do checkpoint referenciado pela sessão (leitura integral opcional)",
+    )
     args = parser.parse_args()
+
+    # Fail before expensive parsing/aggregation if a required semantic dependency
+    # is missing. The module is cached and reused by the end-to-end trace stage.
+    from viewer.decision_trace_audit import (
+        build_end_to_end_decision_trace,
+        format_end_to_end_decision_trace,
+    )
     if args.loop_window < 4 or args.comp_window < 3:
         parser.error("--loop-window precisa ser >= 4 e --comp-window >= 3")
     if args.max_memory_mb is not None and args.max_memory_mb <= 0:
@@ -4206,9 +4303,49 @@ def _run_main() -> int:
             "Metadados de sessão ausentes: SQLite e metadata.json legado não encontrados."
         )
     try:
-        from viewer.audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
+        from viewer.audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
     except ImportError:
-        from audit_runtime import AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs
+        from audit_training_provenance import (
+            audit_training_provenance,
+            format_training_provenance,
+        )
+    repository_root = Path(__file__).resolve().parents[1]
+    training_provenance = audit_training_provenance(
+        report.get("session_metadata"),
+        repository_root=repository_root,
+        session_root=session_root,
+        verify_checkpoint_hash=args.verify_checkpoint_provenance,
+    )
+    report["training_provenance"] = training_provenance
+    if training_provenance.get("status") == "invalid":
+        add_issue(
+            report, "HIGH", "TRAINING_PROVENANCE_INVALID", "Sessão", "?",
+            None,
+            "A cadeia de proveniência do checkpoint/run manifest contém referências ou hashes inválidos.",
+            training_provenance,
+        )
+    elif training_provenance.get("status") in {
+        "checkpoint_present_manifest_not_found", "ambiguous_artifact_manifest", "partial"
+    }:
+        add_issue(
+            report, "MEDIUM", "TRAINING_PROVENANCE_INCOMPLETE", "Sessão", "?",
+            None,
+            "A proveniência do checkpoint não pôde ser confirmada integralmente; consulte o relatório específico.",
+            training_provenance,
+        )
+    try:
+        from viewer.audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
+    except ImportError:
+        from audit_runtime import (
+            AuditCheckpointStore, AuditResourceMonitor, artifact_checkpoint_inputs,
+            format_audit_resource_metrics_markdown,
+        )
     memory_budget_bytes = (
         args.max_memory_mb * 1024 * 1024 if args.max_memory_mb is not None else None
     )
@@ -4227,6 +4364,8 @@ def _run_main() -> int:
         repository_root / "viewer" / "audit_runtime.py",
         repository_root / "viewer" / "integrated_audit.py",
         repository_root / "viewer" / "contextual_ppo_evaluator_audit.py",
+        repository_root / "viewer" / "audit_metric_reconciliation.py",
+        repository_root / "viewer" / "audit_training_provenance.py",
         repository_root / "viewer" / "composition_diagnostics.py",
         repository_root / "viewer" / "planner_controller_audit.py",
         repository_root / "viewer" / "strategic_direction_pivot_audit.py",
@@ -4352,6 +4491,9 @@ def _run_main() -> int:
     markdown_inputs["_markdown_general"] = general_md
     markdown_inputs["_markdown_evidence"] = evidence_md
     markdown_documents = build_shadow_markdown_reports(markdown_inputs)
+    markdown_documents["audit_proveniencia_treinamento.md"] = (
+        format_training_provenance(training_provenance)
+    )
     # BUY_XP coverage is generated from the same in-memory session reports.
     add_buy_xp_coverage_report(markdown_documents)
     add_hold_baseline_report(markdown_documents)
@@ -4727,11 +4869,17 @@ def _run_main() -> int:
         "schema_version": evaluator_decision_audit["schema_version"],
         "decision_context_count": evaluator_decision_audit["decision_context_count"],
         "ppo_action_count": evaluator_decision_audit["ppo_action_count"],
+        "total_action_event_count": evaluator_decision_audit["total_action_event_count"],
+        "coverage": evaluator_decision_audit["coverage"],
         "matched_action_count": evaluator_decision_audit["matched_action_count"],
+        "native_v2_matched_action_count": evaluator_decision_audit["native_v2_matched_action_count"],
+        "legacy_matched_action_count": evaluator_decision_audit["legacy_matched_action_count"],
         "evaluator_status_counts": evaluator_decision_audit["evaluator_status_counts"],
         "evaluator_reason_counts": evaluator_decision_audit["evaluator_reason_counts"],
         "reconciliation": evaluator_decision_audit["reconciliation"],
         "identity_mismatch_count": evaluator_decision_audit["identity_mismatch_count"],
+        "inference_without_action_reason_counts": evaluator_decision_audit["inference_without_action_reason_counts"],
+        "action_without_context_reason_counts": evaluator_decision_audit["action_without_context_reason_counts"],
     }
     markdown_documents["audit_action_evaluator_por_decisao.md"] = (
         format_action_evaluator_decision_audit(evaluator_decision_audit)
@@ -4744,24 +4892,42 @@ def _run_main() -> int:
         "schema_version": contextual_ppo_evaluator_audit["schema_version"],
         "decision_context_count": contextual_ppo_evaluator_audit["decision_context_count"],
         "assessment_counts": contextual_ppo_evaluator_audit["assessment_counts"],
+        "evaluator_status_counts": contextual_ppo_evaluator_audit["evaluator_status_counts"],
+        "stale_evaluator_context_count": contextual_ppo_evaluator_audit["stale_evaluator_context_count"],
+        "alignment_reason_counts": contextual_ppo_evaluator_audit["alignment_reason_counts"],
     }
     markdown_documents["audit_comparacao_contextual_ppo_evaluator.md"] = (
         format_contextual_ppo_evaluator_audit(contextual_ppo_evaluator_audit)
     )
 
+    # Reconcile counts without conflating player-local, Engine-global and
+    # Viewer-persistence sequence domains. This is reporting-only and reuses
+    # already materialized metrics; it performs no new inference or Evaluator call.
+    try:
+        from viewer.audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    except ImportError:
+        from audit_metric_reconciliation import (
+            build_metric_reconciliation,
+            format_metric_reconciliation,
+        )
+    metric_reconciliation = build_metric_reconciliation(
+        decision_context=report.get("decision_context_metrics"),
+        integrated=report.get("integrated_audit_metrics"),
+        session_events=report.get("session_event_metrics"),
+        evaluator_decisions=report.get("action_evaluator_decision_metrics"),
+        contextual_evaluator=report.get("contextual_ppo_evaluator_metrics"),
+    )
+    report["metric_reconciliation"] = metric_reconciliation
+    markdown_documents["audit_reconciliacao_metricas.md"] = (
+        format_metric_reconciliation(metric_reconciliation)
+    )
+
     # Canonical end-to-end decision trace. Context records are replayed from
     # their verified partition manifest; the trace does not infer matches from
     # round proximity and keeps the Evaluator recommendation diagnostic-only.
-    try:
-        from viewer.decision_trace_audit import (
-            build_end_to_end_decision_trace,
-            format_end_to_end_decision_trace,
-        )
-    except ImportError:
-        from decision_trace_audit import (
-            build_end_to_end_decision_trace,
-            format_end_to_end_decision_trace,
-        )
     trace_checkpoint_stage = f"end_to_end_decision_trace_v4_{checkpoint_match_key}"
     trace_code_input = repository_root / "viewer" / "decision_trace_audit.py"
     trace_checkpoint_inputs = [
@@ -5181,13 +5347,29 @@ def _run_main() -> int:
         )
         if coverage_audit is None:
             if (session_root / "viewer_session.sqlite3").is_file():
+                sqlite_path = session_root / "viewer_session.sqlite3"
+                sqlite_stat = sqlite_path.stat()
+                sqlite_signature = (
+                    int(sqlite_stat.st_size), int(sqlite_stat.st_mtime_ns),
+                    int(sqlite_stat.st_ctime_ns),
+                )
+                sqlite_cache_key = str(sqlite_path.resolve())
+                sqlite_integrity_preverified = (
+                    _SQLITE_INTEGRITY_VERIFICATION_CACHE.get(sqlite_cache_key)
+                    == sqlite_signature
+                )
                 coverage_audit = build_sqlite_session_coverage_audit(
                     session_root,
                     player_log_paths=tft_files,
+                    verify_integrity=not sqlite_integrity_preverified,
                     progress_callback=lambda count: resource_monitor.progress(
                         coverage_stage, count
                     ),
                 )
+                # Reuse the verified identity only while the exact file signature
+                # remains unchanged; otherwise the coverage reader performs its
+                # own integrity check before profiling the database.
+                _SQLITE_INTEGRITY_VERIFICATION_CACHE[sqlite_cache_key] = sqlite_signature
             else:
                 coverage_audit = build_artifact_coverage_audit(
                     session_root,
@@ -5274,25 +5456,7 @@ def _run_main() -> int:
     quality_documents = build_consolidated_quality_audit(markdown_documents)
     # Canonical domain reports remain independently navigable; the consolidated
     # chapters are an additional handoff, not a replacement for these sources.
-    canonical_report_names = (
-        "audit_sessao_integrado.md",
-        "audit_action_evaluator_por_decisao.md",
-        "audit_strategic_planner.md",
-        "audit_economia.md",
-        "audit_direcao_pivot.md",
-        "audit_composition_intelligence.md",
-        "audit_eventos_sessao.md",
-        "audit_contexto_ia.md",
-        "audit_trilha_decisao_ppo.md",
-        "audit_ouro_excedente_ppo.md",
-        "audit_planner_controller_cobertura.md",
-        "audit_cobertura_artefatos.md",
-    )
-    quality_documents.update({
-        name: markdown_documents[name]
-        for name in canonical_report_names
-        if isinstance(markdown_documents.get(name), str)
-    })
+    preserve_canonical_quality_reports(quality_documents, markdown_documents)
     # Keep the coverage chapter both in the navigable consolidated report and
     # as a standalone artifact that the Viewer can persist beside the reports.
     quality_documents["audit_cobertura_artefatos.md"] = (
@@ -5317,6 +5481,13 @@ def _run_main() -> int:
         records_processed=len(written_reports),
     )
     report["resource_metrics"] = resource_monitor.to_dict()
+    performance_report = format_audit_resource_metrics_markdown(report["resource_metrics"])
+    performance_reports = finalize_markdown_documents(
+        markdown_dir, {"audit_performance.md": performance_report}, prune_stale=False
+    )
+    written_reports.extend(
+        filename for filename in performance_reports if filename not in written_reports
+    )
 
     exit_code = int(
         args.strict and any(

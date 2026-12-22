@@ -5,6 +5,8 @@ from viewer.integrated_audit import (
     reconcile_integrated_evaluator_comparisons,
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
+    _event_native_identity_fields, _event_ppo_strategy_phase,
+    _action_decision_identity_key,
 )
 
 
@@ -509,7 +511,8 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     )
 
     assert audit["decision_context_count"] == 3
-    assert audit["ppo_action_count"] == 2
+    assert audit["ppo_action_count"] == 1
+    # Both execution events remain correlated; the forced one is not a PPO action.
     assert audit["matched_action_count"] == 2
     assert audit["evaluator_status_counts"] == {
         "available": 1, "stale": 1, "unavailable": 1,
@@ -607,9 +610,8 @@ def test_action_evaluator_audit_keeps_missing_context_and_ambiguous_actions_unav
     assert audit["matched_action_count"] == 0
     assert audit["reconciliation"]["ambiguous_action_identity"] == 1
     assert audit["reconciliation"]["inference_without_action"] == 0
-    # Two duplicate actions share a context identity, so they are ambiguous,
-    # not actions with no context. Only the forced action has no context.
-    assert audit["reconciliation"]["action_without_context"] == 1
+    # Forced execution without a context is isolated from policy action gaps.
+    assert audit["reconciliation"]["action_without_context"] == 0
     assert audit["reconciliation"]["action_identity_unavailable"] == 1
     assert audit["reconciliation"]["forced_or_fallback_without_context"] == 1
 
@@ -660,7 +662,7 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_engine_sequence()
 
 
 
-def test_action_evaluator_audit_rejects_action_with_mismatched_composition_version():
+def test_action_evaluator_reports_composition_mismatch_without_breaking_decision_pair():
     context = {
         "match_id": "match-a", "player_id": 0, "round": 3,
         "player_decision_sequence": 9, "decision_sequence": 90,
@@ -685,9 +687,10 @@ def test_action_evaluator_audit_rejects_action_with_mismatched_composition_versi
 
     audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
 
-    assert audit["matched_action_count"] == 0
-    assert audit["reconciliation"]["action_context_identity_mismatch"] == 1
-    assert audit["records"][0]["action_match_status"] == "identity_mismatch"
+    assert audit["matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 0
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 1
+    assert audit["records"][0]["action_match_status"] == "matched"
 
 
 
@@ -1505,6 +1508,89 @@ def test_action_evaluator_identity_scopes_reused_player_sequences_by_engine_epis
     assert all(record["identity_scope"] == "native-v2" for record in audit["records"])
 
 
+
+def test_first_round_move_bench_matches_for_all_players_without_active_composition():
+    contexts = []
+    actions = []
+    for player_id in range(8):
+        contexts.append({
+            "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
+            "player_id": player_id, "round": 1, "player_round": 1,
+            "player_decision_sequence": 0, "decision_sequence": 0,
+            "composition_id": None, "composition_version": None,
+            "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+        })
+        action = _decision(action="MOVE_BENCH", round_number=1)
+        action.update({
+            "match_id": "viewer-session", "player_id": player_id, "round": 1,
+            "player_decision_sequence": 0, "decision_sequence": 0,
+            "engine_match_id": 41, "composition_id": None, "composition_version": None,
+            "legal_action_audit": {"action_source": "policy"},
+        })
+        actions.append(action)
+
+    audit = build_action_evaluator_decision_audit(
+        contexts, actions, match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 8
+    assert audit["native_v2_matched_action_count"] == 8
+    assert audit["reconciliation"]["action_context_identity_unavailable"] == 0
+    assert audit["reconciliation"]["composition_identity_unavailable"] == 8
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 0
+    assert audit["reconciliation"]["inference_without_action"] == 0
+
+
+def test_action_evaluator_keeps_decision_pair_exact_but_reports_composition_metadata_mismatch():
+    context = {
+        "match_id": "viewer-session", "engine_match_id": 41, "episode_id": 41,
+        "player_id": 0, "round": 1, "player_round": 1,
+        "player_decision_sequence": 1, "decision_sequence": 10,
+        "composition_id": "comp-before", "composition_version": 1,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 1,
+        "player_decision_sequence": 1, "decision_sequence": 10,
+        "engine_match_id": 41, "composition_id": "comp-after", "composition_version": 2,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_mismatch"] == 0
+    assert audit["reconciliation"]["composition_identity_mismatch"] == 1
+
+
+def test_legacy_action_identity_can_pair_without_native_engine_fields():
+    context = {
+        "match_id": "viewer-session", "player_id": 0, "round": 2,
+        "player_round": 2, "player_decision_sequence": 3,
+        "composition_id": None, "composition_version": None,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision()
+    action.update({
+        "match_id": "viewer-session", "player_id": 0, "round": 2,
+        "player_decision_sequence": 3,
+        "legal_action_audit": {"action_source": "policy"},
+    })
+
+    audit = build_action_evaluator_decision_audit(
+        [context], [action], match_id="viewer-session"
+    )
+
+    assert audit["matched_action_count"] == 1
+    assert audit["native_v2_matched_action_count"] == 0
+    assert audit["legacy_matched_action_count"] == 1
+    assert audit["reconciliation"]["action_context_identity_unavailable"] == 0
+
+
+
 def test_action_evaluator_partial_native_identity_never_falls_back_to_legacy_key():
     context = {
         "match_id": "viewer-session", "engine_match_id": 41,
@@ -1695,3 +1781,101 @@ def test_integrated_audit_counts_reward_ledger_families_and_ppo_intent_streams_f
     assert index["source_presence"]["ppo_unit_intent_comparison"] is True
     assert index["producer_counts"]["reward_component:economic_contextual"] == 1
     assert index["producer_counts"]["reward_family:strategic_coherence_reward"] == 1
+
+def test_integrated_index_rebuilds_comparison_when_resuming_finalize_checkpoint(tmp_path):
+    checkpoint_dir = tmp_path / "integrated-checkpoint"
+    decisions = [_decision()]
+    compositions = [_composition()]
+
+    initial = build_integrated_audit_index(
+        decisions, [], compositions, match_id="match-a",
+        checkpoint_dir=checkpoint_dir, checkpoint_inputs=[],
+    )
+    resumed = build_integrated_audit_index(
+        [], [], [], match_id="match-a",
+        checkpoint_dir=checkpoint_dir, checkpoint_inputs=[],
+    )
+
+    assert resumed["recommendation_vs_ppo"] == initial["recommendation_vs_ppo"]
+    assert resumed["recommendation_vs_ppo"]["baseline"]["matches"] == 1
+    assert resumed["recommendation_vs_ppo"]["contextual"]["divergences"] == 1
+
+
+def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_diagnostics():
+    event = {
+        "player_id": 3,
+        "round": 2,
+        "action_name": "MOVE_BENCH",
+        "source_payload": {
+            "policy_diagnostics": {
+                "engine_instance_id": "engine-x",
+                "episode_id": 77,
+                "engine_match_id": 77,
+                "decision_sequence": 101,
+                "player_decision_sequence": 12,
+                "strategy_decision": {
+                    "previous_strategy": "PRESERVE_WIN_STREAK",
+                    "sampled_strategy": None,
+                    "active_strategy": "ACCUMULATE_RESOURCES",
+                    "boundary_reason": "strategy_persisted_without_new_boundary",
+                    "transition": False,
+                },
+            },
+            "decision_context": {
+                "stage": 2,
+                "round": 2,
+                "strategy": "legacy-composition-label",
+                "strategy_reason": "legacy-only-reason",
+            },
+            # Evaluator and shadow outputs are diagnostic-only and must not
+            # replace the strategy selected and retained by the PPO.
+            "evaluator": {"recommended_strategy": "EMERGENCY_INVESTMENT"},
+        },
+    }
+
+    identity = _event_native_identity_fields(event)
+    assert identity == {
+        "player_id": 3,
+        "round": 2,
+        "player_decision_sequence": 12,
+        "engine_match_id": 77,
+        "decision_sequence": 101,
+        "engine_instance_id": "engine-x",
+        "stage": 2,
+    }
+    assert _action_decision_identity_key(
+        "match-a", identity["player_id"], identity["round"],
+        identity["player_decision_sequence"], identity["engine_match_id"],
+        identity["decision_sequence"],
+    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101)
+
+    projected = _event_ppo_strategy_phase(event)
+    assert projected["strategy"] == "ACCUMULATE_RESOURCES"
+    assert projected["strategy_reason"] == "strategy_persisted_without_new_boundary"
+    assert projected["strategy_source"] == "ppo_strategy_decision.active_strategy"
+    assert projected["stage"] == 2
+    assert projected["phase"] == 2
+    assert projected["round"] == 2
+    assert projected["ppo_strategy_decision"]["transition"] is False
+
+
+def test_integrated_audit_does_not_invent_missing_native_identity():
+    event = {
+        "player_id": 0,
+        "round": 1,
+        "source_payload": {
+            "policy_diagnostics": {
+                "engine_match_id": 55,
+                "player_decision_sequence": 1,
+                # Missing decision_sequence is intentionally incomplete.
+            },
+        },
+    }
+    identity = _event_native_identity_fields(event)
+    assert identity["engine_match_id"] == 55
+    assert identity["decision_sequence"] is None
+    assert _action_decision_identity_key(
+        "match-a", identity["player_id"], identity["round"],
+        identity["player_decision_sequence"], identity["engine_match_id"],
+        identity["decision_sequence"],
+    ) is None

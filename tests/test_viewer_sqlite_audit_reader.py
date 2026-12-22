@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from viewer.sqlite_store import ViewerSQLiteStore
-from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+from viewer.sqlite_audit_reader import SQLitePlayerEventEntries, ViewerSQLiteAuditReader
 
 
 def _session(path):
@@ -58,6 +58,12 @@ def test_reader_validates_completed_session_and_streams_all_evidence(tmp_path):
             "persistence_errors": 1,
         }
         assert reader.player_ids() == [0]
+        assert reader.player_event_count(0) == 2
+        assert reader.player_event_count(1) == 0
+        streamed = SQLitePlayerEventEntries(reader, 0)
+        assert len(streamed) == 2
+        assert [row["sequence_id"] for row in streamed.iter_sorted()] == [1, 2]
+        streamed.close()  # The wrapper must not close its owning reader.
         assert [row["sequence_id"] for row in reader.iter_session_events()] == [2, 1]
         assert [row["sequence_id"] for row in reader.iter_player_events(0)] == [1, 2]
         assert [row["player_decision_sequence"] for row in reader.iter_decision_context()] == [1, 2]

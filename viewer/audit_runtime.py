@@ -209,6 +209,47 @@ def _load_json_streaming(
         return _StreamingJsonReader(stream, disk_backed_arrays).read()
 
 
+def _windows_peak_working_set_bytes() -> int | None:
+    """Read the Windows process high-water working set without an optional dependency."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class ProcessMemoryCountersEx(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+                ("PrivateUsage", ctypes.c_size_t),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        process = kernel32.GetCurrentProcess()
+        counters = ProcessMemoryCountersEx()
+        counters.cb = ctypes.sizeof(counters)
+        get_info = psapi.GetProcessMemoryInfo
+        get_info.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(ProcessMemoryCountersEx),
+            wintypes.DWORD,
+        ]
+        get_info.restype = wintypes.BOOL
+        if not get_info(process, ctypes.byref(counters), counters.cb):
+            return None
+        return int(counters.PeakWorkingSetSize)
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
+
+
 def _rss_bytes() -> int | None:
     """Return process high-water RSS, never a misleading instantaneous sample."""
     if sys.platform == "win32":
@@ -216,9 +257,11 @@ def _rss_bytes() -> int | None:
             import psutil  # type: ignore[import-not-found]
 
             peak = getattr(psutil.Process().memory_info(), "peak_wset", None)
-            return int(peak) if peak is not None else None
+            if peak is not None:
+                return int(peak)
         except (ImportError, OSError, AttributeError):
-            return None
+            pass
+        return _windows_peak_working_set_bytes()
     try:
         import resource
 
@@ -266,6 +309,7 @@ class AuditResourceMonitor:
             "progress_records": 0,
             "process_peak_rss_before_bytes": _rss_bytes(),
             "_started_at": time.perf_counter(),
+            "_started_cpu": time.process_time(),
         }
         self._stages.append(stage)
         self._persist()
@@ -286,6 +330,11 @@ class AuditResourceMonitor:
         if error is not None:
             stage["error"] = f"{type(error).__name__}: {error}"
         stage["duration_seconds"] = round(time.perf_counter() - stage.pop("_started_at"), 6)
+        stage["cpu_seconds"] = round(time.process_time() - stage.pop("_started_cpu"), 6)
+        stage["cpu_to_wall_ratio"] = (
+            round(stage["cpu_seconds"] / stage["duration_seconds"], 3)
+            if stage["duration_seconds"] > 0 else None
+        )
         peak_rss = _rss_bytes()
         stage["process_peak_rss_after_bytes"] = peak_rss
         stage["process_peak_rss_bytes"] = peak_rss
@@ -334,6 +383,33 @@ class AuditResourceMonitor:
             )
 
     def to_dict(self) -> dict[str, Any]:
+        def stage_throughput(stage: dict[str, Any]) -> float | None:
+            duration = stage.get("duration_seconds")
+            if not isinstance(duration, (int, float)):
+                started = stage.get("_started_at")
+                duration = time.perf_counter() - started if isinstance(started, (int, float)) else 0.0
+            records = stage.get("records_processed")
+            if not isinstance(records, (int, float)):
+                records = stage.get("progress_records", 0)
+            return round(float(records) / float(duration), 3) if duration > 0 else None
+
+        def stage_cpu_metrics(stage: dict[str, Any]) -> dict[str, float | None]:
+            cpu = stage.get("cpu_seconds")
+            if not isinstance(cpu, (int, float)):
+                started = stage.get("_started_cpu")
+                cpu = time.process_time() - started if isinstance(started, (int, float)) else None
+            duration = stage.get("duration_seconds")
+            if not isinstance(duration, (int, float)):
+                started_wall = stage.get("_started_at")
+                duration = time.perf_counter() - started_wall if isinstance(started_wall, (int, float)) else None
+            ratio = (
+                round(float(cpu) / float(duration), 3)
+                if isinstance(cpu, (int, float)) and isinstance(duration, (int, float)) and duration > 0
+                else None
+            )
+            return {"cpu_seconds": round(float(cpu), 6) if isinstance(cpu, (int, float)) else None,
+                    "cpu_to_wall_ratio": ratio}
+
         peaks = [
             stage["process_peak_rss_bytes"]
             for stage in self._stages
@@ -345,11 +421,14 @@ class AuditResourceMonitor:
             "memory_budget_bytes": self.max_memory_bytes,
             "stages": [
                 {
-                    **{key: value for key, value in stage.items() if key != "_started_at"},
+                    **{key: value for key, value in stage.items() if key not in {"_started_at", "_started_cpu"}},
                     **(
                         {"duration_seconds": round(time.perf_counter() - stage["_started_at"], 6)}
                         if "_started_at" in stage else {}
                     ),
+                    **stage_cpu_metrics(stage),
+                    "records_per_second": stage_throughput(stage),
+
                 }
                 for stage in self._stages
             ],
@@ -594,3 +673,148 @@ class AuditCheckpointStore:
                 Path(temporary).unlink(missing_ok=True)
             except OSError:
                 pass
+
+
+STAGE_PERFORMANCE_CATEGORIES = {
+    "player_logs": "parsing/serialização",
+    "issue_deduplication": "agregação/SQLite",
+    "composition_diagnostics": "diagnóstico de composição",
+    "integrated_correlation": "agregação/SQLite",
+    "decision_context_audit": "SQLite/contexto",
+    "action_evaluator_decisions": "correlação de identidade",
+    "end_to_end_decision_trace": "agregação multi-stream",
+    "planner_controller_coverage": "cobertura/SQLite",
+    "economic_controller_decisions": "agregação econômica",
+    "strategic_planner_decisions": "agregação estratégica",
+    "artifact_coverage": "filesystem/SQLite",
+    "markdown_consolidation": "Markdown/agregação",
+    "markdown_persistence": "Markdown/filesystem",
+    "execution_status_publication": "publicação/filesystem",
+    "temporary_store_cleanup": "filesystem/SQLite",
+}
+
+
+def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
+    """Render bounded stage telemetry for the human-readable audit bundle."""
+    stages = [
+        stage for stage in metrics.get("stages", [])
+        if isinstance(stage, dict)
+    ]
+    completed_duration = sum(
+        float(stage["duration_seconds"])
+        for stage in stages
+        if stage.get("status") == "completed"
+        and isinstance(stage.get("duration_seconds"), (int, float))
+    )
+    peak = metrics.get("observed_process_peak_rss_bytes")
+    peak_label = (
+        f"{peak / (1024 * 1024):.1f} MiB ({peak} bytes)"
+        if isinstance(peak, (int, float)) else "indisponível"
+    )
+    lines = [
+        "# Performance da geração da auditoria",
+        "",
+        f"- Etapas registradas: {len(stages)}.",
+        f"- Soma das durações das etapas concluídas: {completed_duration:.3f} s.",
+        f"- Pico de RSS observado pelo processo: {peak_label}.",
+        f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
+        "",
+        "| Etapa | Categoria | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for stage in stages:
+        duration = stage.get("duration_seconds")
+        records = stage.get("records_processed")
+        throughput = stage.get("records_per_second")
+        input_bytes = stage.get("input_bytes")
+        lines.append(
+            f"| {stage.get('name', 'unknown')} | {STAGE_PERFORMANCE_CATEGORIES.get(stage.get('name'), 'outras etapas')} | "
+            f"{stage.get('status', 'unknown')} | "
+            f"{duration if duration is not None else '—'} | "
+            f"{stage.get('cpu_seconds', '—')} | "
+            f"{stage.get('cpu_to_wall_ratio', '—')} | "
+            f"{records if records is not None else '—'} | "
+            f"{throughput if throughput is not None else '—'} | "
+            f"{stage.get('input_file_count', '—')} | "
+            f"{input_bytes if input_bytes is not None else '—'} | "
+            f"{stage.get('checkpoint_hit', '—')} |"
+        )
+    slowest = sorted(
+        (
+            stage for stage in stages
+            if isinstance(stage.get("duration_seconds"), (int, float))
+        ),
+        key=lambda stage: float(stage["duration_seconds"]),
+        reverse=True,
+    )[:5]
+    largest_inputs = sorted(
+        (
+            stage for stage in stages
+            if isinstance(stage.get("input_bytes"), (int, float))
+        ),
+        key=lambda stage: int(stage["input_bytes"]),
+        reverse=True,
+    )[:5]
+    lines.extend([
+        "",
+        "## Etapas mais custosas",
+        "",
+        "| Etapa | Duração (s) | Arquivos de entrada | Bytes de entrada |",
+        "|---|---:|---:|---:|",
+    ])
+    for stage in slowest:
+        lines.append(
+            f"| {stage.get('name', 'unknown')} ({STAGE_PERFORMANCE_CATEGORIES.get(stage.get('name'), 'outras etapas')}) | "
+            f"{stage.get('duration_seconds')} | {stage.get('input_file_count', '—')} | {stage.get('input_bytes', '—')} |"
+        )
+    lines.extend([
+        "",
+        "## Maiores footprints de entrada",
+        "",
+        "| Etapa | Arquivos de entrada | Bytes de entrada | Duração (s) |",
+        "|---|---:|---:|---:|",
+    ])
+    for stage in largest_inputs:
+        lines.append(
+            f"| {stage.get('name', 'unknown')} | {stage.get('input_file_count', '—')} | "
+            f"{stage.get('input_bytes')} | {stage.get('duration_seconds', '—')} |"
+        )
+    player_profiles = [
+        profile
+        for stage in stages if stage.get("name") == "player_logs"
+        for profile in stage.get("file_profiles", [])
+        if isinstance(profile, dict)
+    ]
+    if player_profiles:
+        lines.extend([
+            "",
+            "## Perfil de processamento por log de jogador",
+            "",
+            "| Jogador | Duração (s) | Registros | Registros/s | Bytes de entrada |",
+            "|---|---:|---:|---:|---:|",
+        ])
+        for profile in sorted(
+            player_profiles,
+            key=lambda item: float(item.get("duration_seconds", 0) or 0),
+            reverse=True,
+        ):
+            lines.append(
+                f"| {profile.get('player_key', '—')} | "
+                f"{profile.get('duration_seconds', '—')} | "
+                f"{profile.get('records_processed', '—')} | "
+                f"{profile.get('records_per_second', '—')} | "
+                f"{profile.get('input_bytes', '—')} |"
+            )
+    lines.extend([
+        "",
+        "## Interpretação",
+        "",
+        "- As categorias são agrupamentos operacionais pela responsabilidade da etapa, não atribuição por call stack. Os rankings indicam hotspots por etapa e footprint; não atribuem causalidade a CPU, serialização, SQLite ou filesystem sem profiling de chamadas.",
+        "- Bytes de entrada representam a soma do tamanho dos arquivos declarados para a etapa, não bytes efetivamente lidos pelo processo.",
+        "- CPU (s) é tempo de CPU do processo durante a etapa; CPU/wall pode exceder 1 quando há trabalho paralelo em múltiplas threads.\n- O RSS é o high-water mark do processo, não uma medição isolada de memória por etapa.",
+        "- Registros/s é calculado por etapa quando há contagem e duração disponíveis; etapas com escopo diferente não devem ser somadas como registros únicos.",
+        "- A soma de duração cobre somente as etapas concluídas presentes neste snapshot; não equivale ao tempo total da geração do Viewer.",
+        "- Este snapshot é feito após a persistência dos relatórios principais. A publicação do status, a limpeza final e a escrita deste próprio relatório são posteriores e aparecem no benchmark externo/telemetria final.",
+        "- Nenhuma etapa deste relatório executa inferência adicional do PPO ou chama o Evaluator.",
+    ])
+    return "\n".join(lines) + "\n"
