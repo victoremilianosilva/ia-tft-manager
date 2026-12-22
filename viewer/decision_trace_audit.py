@@ -736,6 +736,12 @@ def build_end_to_end_decision_trace(
             "source": "composition_diagnostics",
             "passed_to_ppo": False,
         }
+        action_source_payload = action_event.get("source_payload")
+        if not isinstance(action_source_payload, dict):
+            action_source_payload = action_event.get("payload")
+        action_reward_audit = action_event.get("reward_audit")
+        if not isinstance(action_reward_audit, dict) and isinstance(action_source_payload, dict):
+            action_reward_audit = action_source_payload.get("reward_audit")
         trace = {
             "trace_schema_version": TRACE_SCHEMA_VERSION,
             "identity": {
@@ -798,9 +804,9 @@ def build_end_to_end_decision_trace(
                 },
                 "reward_components": action_event.get("reward_components"),
                 "reward_trace": (
-                    (action_event.get("reward_audit") or {}).get("player_reward", {}).get("reward_trace")
-                    if isinstance(action_event.get("reward_audit"), dict)
-                    and isinstance(action_event.get("reward_audit").get("player_reward"), dict)
+                    action_reward_audit.get("player_reward", {}).get("reward_trace")
+                    if isinstance(action_reward_audit, dict)
+                    and isinstance(action_reward_audit.get("player_reward"), dict)
                     else None
                 ),
                 "opportunity_cost_evidence": {
