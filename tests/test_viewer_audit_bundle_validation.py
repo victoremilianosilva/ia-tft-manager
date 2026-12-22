@@ -27,6 +27,20 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def test_generation_writes_a_valid_canonical_manifest(self):
+        from scripts.audit_viewer_match import finalize_markdown_documents
+
+        report = "# Report\\n\\nBody\\n"
+        written = finalize_markdown_documents(self.root, {"report.md": report})
+
+        self.assertIn("audit_bundle_manifest.md", written)
+        result = validate_bundle(self.root)
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertEqual(result["checked_files"], 1)
+        manifest = (self.root / "audit_bundle_manifest.md").read_text(encoding="utf-8")
+        self.assertIn("| report.md |", manifest)
+
+
     def test_manifest_is_portable_between_lf_and_crlf_checkouts(self):
         report = self.root / "report.md"
         report.write_bytes(b"# Header\r\n\r\nBody\r\n")
