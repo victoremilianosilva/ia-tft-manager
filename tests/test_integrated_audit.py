@@ -1839,6 +1839,7 @@ def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_d
         "round": 2,
         "player_decision_sequence": 12,
         "engine_match_id": 77,
+        "episode_id": 77,
         "decision_sequence": 101,
         "engine_instance_id": "engine-x",
         "stage": 2,
@@ -1846,7 +1847,7 @@ def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_d
     assert _action_decision_identity_key(
         "match-a", identity["player_id"], identity["round"],
         identity["player_decision_sequence"], identity["engine_match_id"],
-        identity["decision_sequence"],
+        identity["decision_sequence"], identity["engine_instance_id"],
     ) == ("native-v2", "match-a", "77", 3, 2, 12, 101)
 
     projected = _event_ppo_strategy_phase(event)
@@ -1877,5 +1878,69 @@ def test_integrated_audit_does_not_invent_missing_native_identity():
     assert _action_decision_identity_key(
         "match-a", identity["player_id"], identity["round"],
         identity["player_decision_sequence"], identity["engine_match_id"],
-        identity["decision_sequence"],
+        identity["decision_sequence"], identity["engine_instance_id"],
     ) is None
+    assert _action_decision_identity_key(
+        "match-a", 0, 1, 1, None, None, "engine-only",
+    ) is None
+
+def test_integrated_index_persists_native_decision_identity_and_ppo_phase():
+    event = _decision()
+    event["player_id"] = 3
+    event["source_payload"] = {
+        "policy_diagnostics": {
+            "engine_instance_id": "engine-x",
+            "episode_id": 77,
+            "engine_match_id": 77,
+            "decision_sequence": 101,
+            "player_decision_sequence": 12,
+            "strategy_decision": {
+                "active_strategy": "ACCUMULATE_RESOURCES",
+                "boundary_reason": "strategy_persisted_without_new_boundary",
+                "transition": False,
+            },
+        },
+        "decision_context": {"stage": 2, "round": 2},
+        "evaluator": {"recommended_strategy": "EMERGENCY_INVESTMENT"},
+    }
+
+    index = build_integrated_audit_index([event], [], [], match_id="match-a")
+    projected = index["groups"][0]["ppo_actions"][0]
+
+    assert projected["decision_identity"]["schema_id"] == "tft.viewer.decision-identity"
+    assert projected["decision_identity"]["schema_version"] == 1
+    assert projected["decision_identity"]["namespace"] == "native-v2"
+    assert projected["decision_identity"]["status"] == "available"
+    assert projected["decision_identity"]["engine_instance_id"] == "engine-x"
+    assert projected["decision_identity"]["episode_id"] == 77
+    assert projected["decision_id"] is not None
+    assert projected["player_decision_sequence"] == 12
+    assert projected["decision_sequence"] == 101
+    assert projected["engine_match_id"] == 77
+    assert projected["episode_id"] == 77
+    assert projected["engine_instance_id"] == "engine-x"
+    assert projected["stage"] == 2
+    assert projected["phase"] == 2
+    assert projected["strategy"] == "ACCUMULATE_RESOURCES"
+    assert projected["strategy_reason"] == "strategy_persisted_without_new_boundary"
+    assert projected["ppo_strategy_decision"]["transition"] is False
+
+
+def test_integrated_index_does_not_create_decision_id_for_partial_native_identity():
+    event = _decision()
+    event["player_id"] = 0
+    event["source_payload"] = {
+        "policy_diagnostics": {
+            "engine_match_id": 55,
+            "player_decision_sequence": 1,
+        },
+    }
+
+    index = build_integrated_audit_index([event], [], [], match_id="match-a")
+    projected = index["groups"][0]["ppo_actions"][0]
+
+    assert projected["decision_identity"]["status"] == "identity_unavailable"
+    assert projected["decision_identity"]["namespace"] == "unavailable"
+    assert projected["decision_identity"]["key"] is None
+    assert projected["decision_id"] is None
+

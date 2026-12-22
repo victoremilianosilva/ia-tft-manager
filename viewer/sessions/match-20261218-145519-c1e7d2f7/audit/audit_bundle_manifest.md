@@ -22,7 +22,7 @@ Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.
 | audit_economia.md | 308284 | 6a5eba895a419a8e366053de417d0f3e31c6b27fc387b70a9b6411e7710a944e |
 | audit_eventos_sessao.md | 524 | 93d396cb9e238c99eedc0dd74828b582416166fac2930460dea6bf5ef8e42535 |
 | audit_ouro_excedente_ppo.md | 300419 | a71b7fec576bee6d3d566da27ff519681f241960a594b74f4532c769f7606ba8 |
-| audit_performance.md | 4970 | cdc13598d80ae6fd9716fc3648835b8ecb1efefb87f442b84bb7d3daa141e3ef |
+| audit_performance.md | 4965 | f9570e3105a26617c0ae775407dd3e85de9f88788adff7359217941123b49539 |
 | audit_planner_controller_cobertura.md | 5976 | 7e016f583d2f23179f38e2be646d8e225f73b491910cb8a75c2d4056849ca5cc |
 | audit_proveniencia_treinamento.md | 960 | 90a3d2dcffd040558113114b3d9f3088c1b049e7c08eb7eb34b5029a2ee646b7 |
 | audit_qualidade_partida.md | 4387 | 6cfb0f12e5e10db5d33ebfbcc3149a15118b46fe5de33fe7c49e5718ce019756 |
@@ -52,9 +52,9 @@ Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.
 | audit_qualidade_partida_capitulo_024.md | 4372 | 46b16ca502547d47ee3c9e85dc156a4a93c6bf784d6f110c4ccfd6f992796fe1 |
 | audit_qualidade_partida_capitulo_025.md | 62957 | 4f38aba663eddadb600e13b5687aa90d10a404ab051b006355109d37b90e0268 |
 | audit_qualidade_partida_capitulo_026.md | 190376 | 6562a2c16e6332ee6405b9a4fb2dce4cbd531960bafe6fbf59bcbd1d835e35b3 |
-| audit_qualidade_partida_capitulo_027.md | 524813 | 86b5ccc26ced25607b486075076052419710daccb1a04d55aa38604771c32173 |
+| audit_qualidade_partida_capitulo_027.md | 524813 | e04872471e07ccfeba1f068e118e6c6669bcf9d604e7fe0d459570af6ec9821d |
 | audit_qualidade_partida_capitulo_028.md | 1457 | bf4b36a56024e0740789231d69633218b2e8be3a845b1c2be181d35695ce3b88 |
-| audit_qualidade_partida_capitulo_029.md | 165036 | 0f6a6718d18e429850c1a76200a9305518ea3ec5dbcf2842472dba5211a003e3 |
+| audit_qualidade_partida_capitulo_029.md | 165036 | 17354d39a550c40ec3e6eecdc372a51265af8ce85c3add7f72241b937d8ccb74 |
 | audit_qualidade_partida_capitulo_030.md | 252724 | ec793f59c949120bc9557bee84327cf208f614c8e472d3a0404ca31a6e6d78b9 |
 | audit_qualidade_partida_capitulo_031.md | 649973 | c517d269cab94168793e62a35ca3ea00157b16fb8e2e503a3a6ebb0c3b0625af |
 | audit_qualidade_partida_capitulo_032.md | 337407 | 600316d4f475bf5885d6203a264210142c2d6e4bd1e35c3cff213433701089f3 |

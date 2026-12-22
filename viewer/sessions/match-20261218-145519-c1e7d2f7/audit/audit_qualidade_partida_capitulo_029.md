@@ -1328,13 +1328,13 @@ Esta auditoria mede mudanças observadas depois de cada ação e o estado final 
 
 | Jogador | HP último estado vivo | Ouro | Nível | Board power | Direção | Win streak | Loss streak | Colocação final | HP terminal |
 |---|---:|---:|---:|---:|---|---:|---:|---:|---:|
-| Jogador 4 | 13.000 | 184 | 6 | 24.000 | — | 0 | 4 | 6 | 0.000 |
-| Jogador 1 | 4.000 | 311 | 6 | 32.000 | — | 8 | 0 | 5 | 0.000 |
-| Jogador 2 | 29.000 | 376 | 7 | 36.000 | — | 8 | 0 | 1 | 29.000 |
-| Jogador 7 | 12.000 | 139 | 6 | 22.000 | — | 0 | 6 | 7 | 0.000 |
-| Jogador 3 | 4.000 | 262 | 6 | 26.000 | — | 1 | 0 | 4 | 0.000 |
-| Jogador 5 | 10.000 | 148 | 6 | 32.000 | — | 0 | 2 | 8 | 0.000 |
-| Jogador 8 | 3.000 | 358 | 7 | 32.000 | — | 0 | 3 | 2 | 0.000 |
 | Jogador 6 | 15.000 | 376 | 7 | 36.000 | — | 0 | 4 | 3 | 0.000 |
+| Jogador 2 | 29.000 | 376 | 7 | 36.000 | — | 8 | 0 | 1 | 29.000 |
+| Jogador 4 | 13.000 | 184 | 6 | 24.000 | — | 0 | 4 | 6 | 0.000 |
+| Jogador 8 | 3.000 | 358 | 7 | 32.000 | — | 0 | 3 | 2 | 0.000 |
+| Jogador 7 | 12.000 | 139 | 6 | 22.000 | — | 0 | 6 | 7 | 0.000 |
+| Jogador 1 | 4.000 | 311 | 6 | 32.000 | — | 8 | 0 | 5 | 0.000 |
+| Jogador 5 | 10.000 | 148 | 6 | 32.000 | — | 0 | 2 | 8 | 0.000 |
+| Jogador 3 | 4.000 | 262 | 6 | 26.000 | — | 1 | 0 | 4 | 0.000 |
 
 Os deltas imediatos medem apenas a transição registrada após a ação. O resultado de combate aparece uma única vez por jogador/round. A tabela de evolução liga o conjunto de recomendações daquele round aos próximos um e dois rounds; é associação temporal, não causalidade. O estado vivo é preservado separadamente do estado terminal de eliminação. Dados ausentes permanecem como —.
