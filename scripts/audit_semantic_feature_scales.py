@@ -97,6 +97,8 @@ def _tensor_summary(value: torch.Tensor, unit_interval=False):
 def analyze_semantic_features(numeric: torch.Tensor) -> dict:
     if not isinstance(numeric, torch.Tensor) or numeric.ndim != 2:
         raise ValueError("semantic numeric batch must be a rank-2 tensor")
+    if numeric.dtype != torch.float32:
+        raise TypeError("semantic numeric batch must preserve the native float32 dtype")
     if numeric.shape[1] != SEMANTIC_NUMERIC_DIM or numeric.shape[0] <= 0:
         raise ValueError(f"semantic numeric batch must have shape [batch, {SEMANTIC_NUMERIC_DIM}]")
     groups = {}
@@ -270,6 +272,15 @@ def run_gradient_probe(
         policy.train(was_training)
 
 
+def _batch_tensor(batch: Mapping, name: str, dtype: torch.dtype) -> torch.Tensor:
+    value = batch.get(name)
+    if not isinstance(value, torch.Tensor):
+        raise TypeError(f"batch field {name} must be a torch.Tensor")
+    if value.dtype != dtype:
+        raise TypeError(f"batch field {name} must have dtype {dtype}, received {value.dtype}")
+    return value.detach().cpu()
+
+
 def _load_inputs(checkpoint_path: Path, batch_path: Path):
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     batch = torch.load(batch_path, map_location="cpu", weights_only=False)
@@ -287,14 +298,25 @@ def _load_inputs(checkpoint_path: Path, batch_path: Path):
     }
     if not required_batch.issubset(batch):
         raise ValueError(f"batch is missing {sorted(required_batch - set(batch))}")
-    numeric = batch["numeric"].to(dtype=torch.float32, device="cpu")
+    numeric = _batch_tensor(batch, "numeric", torch.float32)
+    champion_ids = _batch_tensor(batch, "champion_ids", torch.long)
     trait_ids = batch.get("trait_ids")
     if trait_ids is not None:
-        trait_ids = trait_ids.to(dtype=torch.long, device="cpu")
+        if not isinstance(trait_ids, torch.Tensor) or trait_ids.dtype != torch.long:
+            raise TypeError("batch field trait_ids must preserve int64 dtype")
+        trait_ids = trait_ids.detach().cpu()
+    masks = batch["masks"]
+    if not isinstance(masks, Mapping):
+        raise TypeError("batch field masks must be a mapping")
+    batch = dict(batch)
+    batch["masks"] = {
+        name: _batch_tensor({"value": value}, "value", torch.bool)
+        for name, value in masks.items()
+    }
     semantic_state = {
         "contract_id": SEMANTIC_STATE_CONTRACT_ID,
         "numeric": numeric,
-        "champion_ids": batch["champion_ids"].to(dtype=torch.long, device="cpu"),
+        "champion_ids": champion_ids,
         "items": semantic_item_state_tensors(numeric, trait_ids),
     }
     return checkpoint, batch, semantic_state
@@ -319,20 +341,21 @@ def run_audit(checkpoint_path: Path, batch_path: Path, output_dir: Path):
     )
     policy.load_state_dict(state_dict, strict=True)
     policy.eval()
-    observations = batch["observations"].to(dtype=torch.float32, device="cpu")
-    actions = batch["actions"].to(dtype=torch.long, device="cpu")
+    observations = _batch_tensor(batch, "observations", torch.float32)
+    actions = _batch_tensor(batch, "actions", torch.long)
+    old_logprobs = _batch_tensor(batch, "old_logprobs", torch.float32)
+    advantages = _batch_tensor(batch, "advantages", torch.float32)
+    returns = _batch_tensor(batch, "returns", torch.float32)
     recurrent_state = batch.get("recurrent_state")
     if recurrent_state is not None:
-        recurrent_state = recurrent_state.to(dtype=torch.float32, device="cpu")
+        recurrent_state = _batch_tensor(batch, "recurrent_state", torch.float32)
     episode_start = batch.get("episode_start")
     if episode_start is not None:
-        episode_start = episode_start.to(dtype=torch.bool, device="cpu")
+        episode_start = _batch_tensor(batch, "episode_start", torch.bool)
     features = analyze_semantic_features(semantic_state["numeric"])
     gradients = run_gradient_probe(
         policy, observations, batch["masks"], semantic_state, actions,
-        batch["old_logprobs"].to(dtype=torch.float32, device="cpu"),
-        batch["advantages"].to(dtype=torch.float32, device="cpu"),
-        batch["returns"].to(dtype=torch.float32, device="cpu"),
+        old_logprobs, advantages, returns,
         recurrent_state, episode_start,
     )
     frequencies = {}
