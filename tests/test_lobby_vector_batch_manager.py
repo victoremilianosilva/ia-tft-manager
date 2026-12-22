@@ -770,7 +770,7 @@ def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
 
         def execute(action):
             actions = np.asarray(_actions(1), dtype=np.int64)
-            actions[0] = np.asarray(action, dtype=np.int64)
+            actions[0, 0] = np.asarray(action, dtype=np.int64)
             _, _, _, infos = batch.step(actions)
             payload = batch.native_ppo_input(native_catalog)
             assert payload["kind"] == "step"
