@@ -85,7 +85,7 @@ def _record(
     return {
         "identity": {
             "match_id": match, "player_id": player, "round": round_number,
-            "player_decision_sequence": sequence, "engine_match_id": 77,
+            "stage": 2, "player_decision_sequence": sequence, "engine_match_id": 77,
             "engine_instance_id": "engine-a",
         },
         "status": {"action_context": "matched"},
@@ -98,7 +98,20 @@ def _record(
                 "gold_before_interest": gold,
                 "interest_if_resolved_now": min(gold // 10, 5),
             },
-            "economic_diagnostics": {"action_cost": cost},
+            "economic_diagnostics": {
+                "action_cost": cost,
+                "gold_before_interest": gold,
+                "interest_if_resolved_before": min(gold // 10, 5),
+                "interest_if_resolved_after": min((gold if gold_after is None else gold_after) // 10, 5),
+            },
+            "reward_trace": {
+                "contract_id": "tft.ppo.reward-trace", "contract_version": 1,
+                "source_action_event_id": "action-event-7",
+                "raw_components": {"opportunity_cost": -0.012},
+                "component_presence": {"opportunity_cost": "available"},
+                "component_sources": {"opportunity_cost": "action-event-7"},
+                "reconciliation_delta": 0.0, "ppo_received_reward": 0.03,
+            },
             "legal_action_audit": {
                 "action_source": "policy",
                 "chosen_action_fully_validated": True,
@@ -569,3 +582,25 @@ def test_selected_action_is_not_reported_as_executed_without_execution_evidence(
     assert row["proposed_action"] == "BUY"
     assert row["executed_action"] is None
     assert row["classification"] == "execution_evidence_unavailable"
+
+
+def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
+    record = _record(gold=120, gold_after=116, action="BUY", cost=4)
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["identity"]["stage"] == 2
+    assert row["gold_before_interest"] == 120
+    assert row["interest_if_resolved_before"] == 5
+    assert row["interest_if_resolved_after"] == 5
+    assert row["reward_trace"] == {
+        "contract_id": "tft.ppo.reward-trace",
+        "contract_version": 1,
+        "source_action_event_id": "action-event-7",
+        "opportunity_cost": -0.012,
+        "opportunity_cost_status": "available",
+        "opportunity_cost_source_event_id": "action-event-7",
+        "reconciliation_delta": 0.0,
+        "ppo_received_reward": 0.03,
+    }
+
