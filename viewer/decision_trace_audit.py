@@ -717,9 +717,16 @@ def build_end_to_end_decision_trace(
                 f"SELECT step,payload FROM outcomes WHERE k=? AND {outcome_predicate} ORDER BY step",
                 outcome_params,
             ).fetchall()
-            outcome_matches = [json.loads(row[1]) for row in rows if isinstance(json.loads(row[1]), dict)]
-            if outcome_matches:
-                outcome_status = "temporally_linked"
+            decoded_rows = [(row[0], json.loads(row[1])) for row in rows if isinstance(json.loads(row[1]), dict)]
+            if decoded_rows:
+                earliest_step = decoded_rows[0][0]
+                earliest_candidates = [payload for step, payload in decoded_rows if step == earliest_step]
+                if len(earliest_candidates) > 1:
+                    outcome_status = "ambiguous"
+                    outcome_matches = []
+                else:
+                    outcome_matches = [payload for _, payload in decoded_rows]
+                    outcome_status = "temporally_linked"
             else:
                 outcome_status = "unmatched"
         elif key:
