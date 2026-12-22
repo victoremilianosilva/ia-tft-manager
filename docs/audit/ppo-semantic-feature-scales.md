@@ -4,7 +4,7 @@
 
 This explicit offline diagnostic supports issue #799. It distinguishes malformed/non-finite values, scale and constant-feature signals, gradient connectivity for a supplied PPO batch, and the limits of what one batch can say about training coverage or learned strategy.
 
-It does not change the semantic contract, policy architecture, RewardManager, optimizer, or normal training path.
+It does not change the semantic contract, policy architecture, RewardManager, optimizer, or normal training path. The existing native semantic projection regression compares the C++ v9 carrier against the Python oracle exactly in `tests/test_semantic_native_projection.py` (`test_native_semantic_v9_projection_matches_python_oracle_exactly`).
 
 ## Batch artifact format
 
