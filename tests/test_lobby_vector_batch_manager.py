@@ -752,3 +752,137 @@ def test_native_rollout_event_carrier_owns_storage_after_batch_release():
     assert len(re_inspected["action_traces"]) == expected_counts[0]
     assert len(re_inspected["action_outcome_events"]) == expected_counts[1]
     assert len(re_inspected["temporal_events"]) == expected_counts[2]
+
+
+
+def test_post_action_semantic_projection_tracks_reroll_buy_sell_and_buy_xp():
+    """The next PPO decision must use the exact state produced by each action."""
+    item_catalog = Path(__file__).resolve().parents[1] / "data" / "itens.json"
+    batch = _make_batch_vector(1, 6800, item_catalog)
+    try:
+        batch.reset(seed=16800)
+        engine = batch._batch_manager.engine(0)
+        catalog_map = batch.envs[0].get_champion_id_map()
+        contract = build_semantic_state_checkpoint_contract(catalog_map)
+        native_catalog = _native_catalog(catalog_map, contract)
+        champion_names = list(catalog_map)[:5]
+        assert len(champion_names) == 5
+
+        def execute(action):
+            actions = np.asarray(_actions(1), dtype=np.int64)
+            actions[0, 0] = np.asarray(action, dtype=np.int64)
+            _, _, _, infos = batch.step(actions)
+            payload = batch.native_ppo_input(native_catalog)
+            assert payload["kind"] == "step"
+            return infos[0], payload
+
+        def assert_projection_matches_snapshot(info, payload, expected_action_count):
+            projection = payload["semantic_projection"]
+            numeric = projection["numeric"]
+            champion_ids = projection["champion_ids"]
+            snapshot_player = info["next_snapshot"]["native_state_snapshot"]["players"][0]
+            assert numeric.shape[0:2] == (1, 8)
+            assert champion_ids.shape == (1, 8, 42)
+            assert numeric[0, 0, 5] == pytest.approx(snapshot_player["gold"] / 200.0)
+            assert numeric[0, 0, 7] == pytest.approx(snapshot_player["xp"] / 10.0)
+            assert numeric[0, 0, 23] == pytest.approx(
+                min(expected_action_count, 10) / 10.0
+            )
+            assert snapshot_player["actions_taken_this_round"] == expected_action_count
+            assert payload["decision_identities"][0].snapshot_sequence == (
+                info["next_snapshot"]["decision_sequence"]
+            )
+            return projection, snapshot_player
+
+        # REROLL: gold, offer identities/revisions and action count must all
+        # reflect the handler result, not the pre-action PPO snapshot.
+        assert engine.set_player_economy_for_testing(0, 30, 5, 0)
+        assert engine.set_next_shop_roll_for_testing(0, champion_names)
+        initial_snapshot_player = engine.get_audit_snapshot()["players"][0]
+        initial_action_count = initial_snapshot_player["actions_taken_this_round"]
+        initial_shop_uuids = [offer["uuid"] for offer in initial_snapshot_player["shop"]]
+        initial_shop_revisions = initial_snapshot_player["shop_offer_revisions"]
+        reroll_info, reroll_payload = execute([1, 0, 0, 0, 0, 0])
+        reroll_event = reroll_info["action_outcome_events"][0]
+        assert reroll_event["action_family"] == "reroll"
+        assert reroll_event["handler_applied"] is True
+        assert reroll_event["gold_before"] == 30
+        assert reroll_event["gold_after"] == 28
+        reroll_projection, reroll_player = assert_projection_matches_snapshot(
+            reroll_info, reroll_payload, initial_action_count + 1
+        )
+        reroll_shop_uuids = [offer["uuid"] for offer in reroll_player["shop"]]
+        assert reroll_shop_uuids != initial_shop_uuids
+        assert reroll_player["shop_offer_revisions"] != initial_shop_revisions
+        # Semantic champion IDs reserve zero for empty/unknown; catalog IDs are shifted by one.
+        expected_shop_ids = [catalog_map[name] + 1 for name in champion_names]
+        np.testing.assert_array_equal(
+            reroll_projection["champion_ids"][0, 0, 37:42],
+            np.asarray(expected_shop_ids, dtype=np.int64),
+        )
+        assert reroll_player["gold"] == reroll_event["gold_after"]
+
+        # BUY then SELL: the next semantic row must add the purchased unit to
+        # the bench and remove it again after the sale, while gold follows suit.
+        purchase_name = champion_names[0]
+        purchase_id = catalog_map[purchase_name]
+        assert engine.set_player_economy_for_testing(0, 30, 5, 0)
+        assert engine.set_shop_offer_for_testing(0, 0, purchase_name)
+        pre_buy_bench = engine.get_audit_snapshot()["players"][0]["bench"]
+        pre_buy_uuids = {
+            unit["uuid"] for unit in pre_buy_bench
+            if unit["occupied"] and unit.get("uuid")
+        }
+        buy_info, buy_payload = execute([0, 0, 0, 0, 0, 0])
+        buy_event = buy_info["action_outcome_events"][0]
+        assert buy_event["action_family"] == "purchase"
+        assert buy_event["handler_applied"] is True
+        buy_projection, buy_player = assert_projection_matches_snapshot(
+            buy_info, buy_payload, initial_action_count + 2
+        )
+        assert purchase_id + 1 in buy_projection["champion_ids"][0, 0, 28:37]
+        purchased_units = [
+            (slot, unit) for slot, unit in enumerate(buy_player["bench"])
+            if unit["occupied"] and unit.get("uuid")
+            and unit["uuid"] not in pre_buy_uuids
+            and unit["champion_internal_id"] == purchase_id
+        ]
+        assert len(purchased_units) == 1
+        purchased_bench_slot, purchased_unit = purchased_units[0]
+        purchased_unit_uuid = purchased_unit["uuid"]
+        assert buy_player["gold"] == buy_event["gold_after"]
+
+        # The action schema places bench_slot in component 2. Sell the exact
+        # unit purchased above instead of assuming it occupies bench slot zero.
+        sell_info, sell_payload = execute([5, 0, purchased_bench_slot, 0, 0, 0])
+        sell_event = sell_info["action_outcome_events"][0]
+        assert sell_event["action_family"] == "sale"
+        assert sell_event["handler_applied"] is True
+        assert sell_event["sale_proceeds"] > 0
+        sell_projection, sell_player = assert_projection_matches_snapshot(
+            sell_info, sell_payload, initial_action_count + 3
+        )
+        assert not any(
+            unit["occupied"] and unit.get("uuid") == purchased_unit_uuid
+            for unit in sell_player["bench"]
+        )
+        assert sell_projection["champion_ids"][0, 0, 28 + purchased_bench_slot] == 0
+        assert sell_player["gold"] == sell_event["gold_after"]
+
+        # BUY_XP: both XP and gold in the following PPO projection must match
+        # the factual native action outcome.
+        assert engine.set_player_economy_for_testing(0, 30, 5, 0)
+        xp_info, xp_payload = execute([2, 0, 0, 0, 0, 0])
+        xp_event = xp_info["action_outcome_events"][0]
+        assert xp_event["action_family"] == "xp_purchase"
+        assert xp_event["handler_applied"] is True
+        assert xp_event["xp_after"] > xp_event["xp_before"]
+        xp_projection, xp_player = assert_projection_matches_snapshot(
+            xp_info, xp_payload, initial_action_count + 4
+        )
+        assert xp_projection["numeric"][0, 0, 7] == pytest.approx(
+            xp_event["xp_after"] / 10.0
+        )
+        assert xp_player["gold"] == xp_event["gold_after"]
+    finally:
+        batch.close()
