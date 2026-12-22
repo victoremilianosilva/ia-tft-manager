@@ -1,9 +1,88 @@
 import pytest
 
 import json
+import sqlite3
 
-from viewer.session import ViewerSession, _validate_semantic_checkpoint_payload
+from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.session import (
+    ViewerSession, _validate_semantic_checkpoint_payload,
+    _shadow_evaluator_context_for_decision,
+)
 from semantic_observation import build_semantic_state_checkpoint_contract
+
+def _attach_store(session, directory, match_id="viewer-session"):
+    session._session_dir = directory
+    session.match_id = match_id
+    session._sqlite_store = ViewerSQLiteStore(
+        directory / "viewer_session.sqlite3", match_id=match_id
+    )
+
+
+def _read_composition_records(directory):
+    with sqlite3.connect(directory / "viewer_session.sqlite3") as connection:
+        return [
+            json.loads(row[0]) for row in connection.execute(
+                "SELECT payload_json FROM composition_diagnostics ORDER BY id"
+            )
+        ]
+
+
+
+
+
+def test_baseline_staleness_does_not_invalidate_contextual_evaluator():
+    player_context = {
+        "shadow_composition": {
+            "engine_match_id": 42,
+            "player_id": 0,
+            "round": 3,
+            "sequence": 1000,
+            "player_sequence": 20,
+            "player_decision_sequence": 999,
+            "composition_id": "comp-a",
+            "composition_version": 4,
+            "stale": True,
+            "stale_reason": "baseline_has_no_active_composition",
+            "action_evaluator_comparison": {
+                "baseline": {
+                    "stale": True,
+                    "stale_reason": "no_active_composition",
+                },
+                "contextual": {
+                    "stale": False,
+                    "identity": {
+                        "match_id": 42,
+                        "player_id": 0,
+                        "round": 3,
+                        "sequence": 20,
+                        "composition_id": "comp-a",
+                        "composition_version": 4,
+                    },
+                    "recommended_action": 1,
+                    "candidates": [],
+                },
+                "comparison": {"comparison_available": False},
+                "native_action_resolution": {"accepted": False},
+            },
+        }
+    }
+
+    result = _shadow_evaluator_context_for_decision(player_context)
+
+    assert result["status"] == "available"
+    assert result["stale"] is False
+    assert result["baseline_status"] == "stale"
+    assert result["diagnostic_identity"]["sequence"] == 20
+    assert result["diagnostic_identity"]["global_sequence"] == 1000
+
+    missing_player_sequence = {
+        "shadow_composition": {
+            **player_context["shadow_composition"],
+            "player_sequence": None,
+        }
+    }
+    missing_result = _shadow_evaluator_context_for_decision(missing_player_sequence)
+    assert missing_result["diagnostic_identity"]["sequence"] is None
 
 
 def test_viewer_refresh_uses_shadow_diagnostics_without_strategyinfo_enrichment():
@@ -46,8 +125,7 @@ def test_viewer_diagnostic_sidecar_resets_cursor_for_new_engine_episode(tmp_path
     lobby = NativeLobby()
     session = ViewerSession()
     session.lobby = lobby
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
 
     lobby.lines = [
         json.dumps({
@@ -69,10 +147,7 @@ def test_viewer_diagnostic_sidecar_resets_cursor_for_new_engine_episode(tmp_path
     ]
     session._persist_composition_diagnostics()
 
-    records = [
-        json.loads(line)
-        for line in (tmp_path / "composition_diagnostics.jsonl").read_text().splitlines()
-    ]
+    records = _read_composition_records(tmp_path)
     assert [record["engine_match_id"] for record in records] == [1, 2]
     assert [record["sequence"] for record in records] == [1, 1]
 
@@ -100,8 +175,7 @@ def test_viewer_close_resets_diagnostic_cursor_for_new_engine_with_same_episode_
     old_dir = tmp_path / "old"
     old_dir.mkdir()
     session.lobby = NativeLobby("old-engine")
-    session._session_dir = old_dir
-    session.match_id = "old-session"
+    _attach_store(session, old_dir, "old-session")
     session._persist_composition_diagnostics()
     assert session._composition_diagnostics_written == 1
 
@@ -112,14 +186,10 @@ def test_viewer_close_resets_diagnostic_cursor_for_new_engine_with_same_episode_
     new_dir = tmp_path / "new"
     new_dir.mkdir()
     session.lobby = NativeLobby("new-engine")
-    session._session_dir = new_dir
-    session.match_id = "new-session"
+    _attach_store(session, new_dir, "new-session")
     session._persist_composition_diagnostics()
 
-    records = [
-        json.loads(line)
-        for line in (new_dir / "composition_diagnostics.jsonl").read_text().splitlines()
-    ]
+    records = _read_composition_records(new_dir)
     assert len(records) == 1
     assert records[0]["composition_id"] == "new-engine"
 
@@ -307,11 +377,10 @@ def test_persisted_diagnostic_identity_requires_engine_episode_id(tmp_path):
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is False
 
 
@@ -363,7 +432,7 @@ def test_viewer_requires_trait_embedding_in_semantic_v6_checkpoint():
 
     incomplete = dict(state)
     incomplete.pop("semantic_trait_embedding.weight")
-    with pytest.raises(ValueError, match="encoder semântico parcial"):
+    with pytest.raises(ValueError, match="encoder semântico completo"):
         _validate_semantic_checkpoint_payload(
             {"semantic_state_contract": contract}, incomplete, catalog_map
         )
@@ -405,11 +474,10 @@ def test_persisted_diagnostic_identity_requires_complete_non_boolean_positive_id
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = "viewer-session"
+    _attach_store(session, tmp_path)
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is expected
     assert record["correlation"]["timestamp_available"] is False
 
@@ -431,9 +499,8 @@ def test_persisted_diagnostic_identity_is_incomplete_without_viewer_session_iden
 
     session = ViewerSession()
     session.lobby = NativeLobby()
-    session._session_dir = tmp_path
-    session.match_id = ""
+    _attach_store(session, tmp_path, "")
     session._persist_composition_diagnostics()
 
-    record = json.loads((tmp_path / "composition_diagnostics.jsonl").read_text().strip())
+    record = _read_composition_records(tmp_path)[0]
     assert record["correlation"]["identity_complete"] is False

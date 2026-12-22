@@ -93,6 +93,63 @@ class _FakePolicy:
         return actions, None, None
 
 
+def test_policy_actions_carries_memory_and_resets_on_native_episode_change():
+    class _RecurrentFakePolicy:
+        recurrent_hidden_size = 4
+
+        def __init__(self):
+            self.starts = []
+            self.states = []
+
+        def get_action(
+            self, observations, masks, deterministic, semantic_state,
+            recurrent_state, episode_start, return_recurrent_state,
+        ):
+            assert deterministic is True
+            assert return_recurrent_state is True
+            self.starts.append(episode_start.clone())
+            self.states.append(recurrent_state.clone())
+            next_state = recurrent_state + 1.0
+            actions = torch.zeros((observations.shape[0], 6), dtype=torch.int64)
+            actions[:, 0] = 6
+            return actions, None, None, None, next_state
+
+    observations = np.zeros((4, 12), dtype=np.float32)
+    masks = [{"type_mask": np.ones(9, dtype=np.bool_)} for _ in range(4)]
+    semantic_state = {
+        "numeric": torch.zeros((2, SEMANTIC_NUMERIC_DIM), dtype=torch.float32),
+        "champion_ids": torch.zeros((2, SEMANTIC_ENTITY_SLOTS), dtype=torch.long),
+        "identities": [
+            {"engine_instance_id": "engine-a", "episode_id": "episode-1", "player_id": 1},
+            {"engine_instance_id": "engine-a", "episode_id": "episode-1", "player_id": 3},
+        ],
+        "hashes": ["a" * 64, "b" * 64],
+        "contract_id": "tft.ppo.semantic-native-state.v9",
+        "contract_hash": "c" * 64,
+    }
+    policy = _RecurrentFakePolicy()
+    memory = {
+        "states": torch.zeros((8, 4), dtype=torch.float32),
+        "identities": [None] * 8,
+    }
+    policy_actions(
+        policy, observations, masks, [1, 3], torch.device("cpu"), semantic_state,
+        recurrent_memory=memory,
+    )
+    assert policy.starts[0].tolist() == [True, True]
+    assert memory["states"][1].tolist() == [1.0] * 4
+    assert memory["states"][3].tolist() == [1.0] * 4
+
+    semantic_state["identities"][0]["episode_id"] = "episode-2"
+    policy_actions(
+        policy, observations, masks, [1, 3], torch.device("cpu"), semantic_state,
+        recurrent_memory=memory,
+    )
+    assert policy.starts[1].tolist() == [True, False]
+    assert policy.states[1][0].tolist() == [0.0] * 4
+    assert policy.states[1][1].tolist() == [1.0] * 4
+
+
 def test_policy_actions_returns_one_six_component_action_per_requested_index():
     observations = np.zeros((4, 12), dtype=np.float32)
     masks = [{"type_mask": np.ones(9, dtype=np.bool_)} for _ in range(4)]
@@ -166,14 +223,35 @@ def _native_player(player_id, sequence=1):
         "bench": [_empty_unit() for _ in range(9)],
         "shop": [_empty_unit() for _ in range(5)],
         "strategic_state": {
-            "contract_id": "tft.strategic-owner-observation", "contract_version": 3,
+            "contract_id": "tft.strategic-owner-observation", "contract_version": 4,
             "source_namespace": "tft.engine.strategic-owners",
             "producer": "TFTEngine::get_audit_snapshot",
             "episode_id": 1, "player_decision_sequence": sequence,
             "strategic_context_sequence": sequence, "player_id": player_id, "round": 1,
-            "active_composition_valid": False, "active_unit_ids": [],
-            "active_core_unit_ids": [], "direction_valid": False,
+            "active_composition_valid": False, "active_composition_id": "",
+            "active_composition_version": 0,
+            "composition_target_level_valid": False,
+            "composition_target_level_evidence_current": False,
+            "composition_target_level_composition_id": "",
+            "composition_target_level": 0, "composition_target_level_previous": 0,
+            "composition_target_level_revision_reason": "",
+            "composition_target_level_plan_version": 0,
+            "composition_target_level_composition_version": 0,
+            "composition_target_level_selected_round": 0,
+            "composition_target_level_reason": "target_level_not_selected",
+            "composition_target_level_provenance": "native.composition-target-level.v1",
+            "composition_target_level_evidence": {
+                "available_mask": 0, "round": 0, "stage": 0,
+                "current_level": 0, "gold": 0, "hp": 0.0,
+                "board_strength": 0.0, "main_carry_cost": 0,
+                "main_carry_available": False, "available_target_units": 0,
+                "target_unit_count": 0, "target_unit_cost_total": 0,
+            },
+            "active_unit_ids": [], "active_core_unit_ids": [],
+            "direction_valid": False, "direction_identity": "",
             "direction_reference_unit_ids": [], "pivot_candidate_valid": False,
+            "pivot_candidate_identity": "", "pivot_target_composition_identity": "",
+            "pivot_source_composition_version": 0,
             "pivot_reference_unit_ids": [], "opportunity_cost_available": False,
             "unit_copy_progress": [], "opportunity_costs": [],
             "planner_outputs_valid": False, "planner_output_sequence": 0,
@@ -200,7 +278,7 @@ class _FakeLobby:
             "decision_sequence": self.sequence, "stage": 1, "round": 1,
             "player_decision_sequences": [self.sequence] * 8,
             "native_state_snapshot": {
-                "contract_id": "tft.native-state-snapshot", "contract_version": 6,
+                "contract_id": "tft.native-state-snapshot", "contract_version": 8,
                 "producer": "TFTEngine::get_audit_snapshot",
                 "source_namespace": "tft.engine.observation-snapshot",
                 "players": [_native_player(i, self.sequence) for i in range(8)],
@@ -594,7 +672,7 @@ def test_evaluation_artifact_writer_rejects_missing_or_mismatched_manifest(tmp_p
         write_paired_evaluation_artifacts(result, manifest, tmp_path / "mismatch")
 
 
-def test_paired_evaluator_requires_trait_embedding_for_semantic_v6_checkpoint():
+def test_paired_evaluator_requires_complete_native_semantic_encoder():
     from action_contract import (
         CRITIC_MASK_FEATURE_DIM,
         CRITIC_MASK_EMBED_DIM,
@@ -632,5 +710,5 @@ def test_paired_evaluator_requires_trait_embedding_for_semantic_v6_checkpoint():
         key: value for key, value in state.items()
         if key != "semantic_trait_embedding.weight"
     }
-    with pytest.raises(ValueError, match="encoder semântico parcial"):
+    with pytest.raises(ValueError, match="encoder semântico completo"):
         validate_evaluation_checkpoint_contracts(incomplete, catalog_map)

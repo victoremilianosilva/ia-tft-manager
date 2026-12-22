@@ -33,6 +33,16 @@
     {
       "id": "glove",
       "name": "Glove"
+    },
+    {
+      "id": "spatula",
+      "name": "Spatula",
+      "pve_loot_eligible": false
+    },
+    {
+      "id": "pan",
+      "name": "Frying Pan",
+      "pve_loot_eligible": false
     }
   ],
   "items": [

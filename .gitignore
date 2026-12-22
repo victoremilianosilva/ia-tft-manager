@@ -96,23 +96,28 @@ Desktop.ini
 *.swp
 *.swo
 
+
 # ============================================================
 # Logs estruturados de partidas / auditoria (gerados localmente)
 # ============================================================
 
-# Relatório JSON gerado pela auditoria offline
 audit_report.json
-
-# Sidecars JSON individuais dos jogadores gerados pelo Viewer
 player_*_log.json
 
-# ============================================================
-# Fine-tuning econômico independente (artefatos locais)
-# ============================================================
-
-# JSONL de treinamento, cenários, traces e auditorias: potencialmente enormes
+# JSONL de treinamento, cenários, traces e auditorias: potencialmente enormes.
+# As exceções abaixo mantêm somente os artefatos de sessão do Viewer versionáveis.
 *.jsonl
 **/*.jsonl
+!viewer/sessions/
+!viewer/sessions/**/
+!viewer/sessions/**/player_*_log.json
+!viewer/sessions/**/*.jsonl
+
+# Explicitly preserve local training/fine-tuning logs.
+!/artifacts/*.jsonl
+!/economy_finetuning/*.jsonl
+!/logs/*.json
+!/logs/*.jsonl
 
 # Execuções locais do fine-tuning e TensorBoard
 economy_finetuning/checkpoints/
@@ -120,3 +125,29 @@ economy_finetuning/tensorboard/
 
 # Local approval/lineage state for sequential fine-tuning
 economy_finetuning/chain_state.json
+
+# SQLite session stores and transient WAL/SHM files (Viewer/audit).
+*.sqlite
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+
+# ============================================================
+# Artefatos gerados pelo Viewer (sessões locais)
+# ============================================================
+# Sessões, logs estruturados, manifests e dados de auditoria são locais.
+# Os relatórios Markdown continuam versionáveis quando adicionados explicitamente.
+viewer/sessions/**/*.json
+viewer/sessions/**/*.jsonl
+viewer/sessions/**/.audit_internal/
+
+# ============================================================
+# Detailed local performance profiling (PyTorch traces / reports)
+# ============================================================
+# Relatórios resumidos em artifacts/profiles são versionáveis para análise.
+# Traces brutos e tabelas de operadores permanecem locais por serem volumosos.
+profiler_traces/
+*.trace.json
+torch-profiler-operators.json
+torch-profiler-operators.txt

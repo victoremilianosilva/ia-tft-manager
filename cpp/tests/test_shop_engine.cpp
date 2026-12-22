@@ -13,6 +13,38 @@ int main(int argc,char** argv){
   tft::UnitInstanceFactory factory(catalog,1234); tft::ShopEngine shop(pool,factory,9876);
   const auto initial=pool.total_available(); shop.roll(2);
   const auto first_revisions=shop.offer_revisions();
+
+  // Snapshot all three state owners together: the shop RNG, shared bag and
+  // UUID factory must return to the same branch point.
+  const auto shop_snapshot = shop.capture_snapshot();
+  const auto pool_snapshot = pool.capture_snapshot();
+  const auto factory_snapshot = factory.capture_snapshot();
+  shop.reroll(7);
+  std::array<std::string, tft::kShopSlots> branch_uuids{};
+  for (std::size_t i=0;i<tft::kShopSlots;++i) {
+   const auto* offer=shop.get_unit(static_cast<std::int32_t>(i));
+   branch_uuids[i]=offer?offer->uuid:std::string{};
+  }
+  require(pool.restore_snapshot(pool_snapshot), "Falha ao restaurar pool da branch.");
+  require(factory.restore_snapshot(factory_snapshot), "Falha ao restaurar factory da branch.");
+  require(shop.restore_snapshot(shop_snapshot), "Falha ao restaurar shop da branch.");
+  shop.reroll(7);
+  for (std::size_t i=0;i<tft::kShopSlots;++i) {
+   const auto* offer=shop.get_unit(static_cast<std::int32_t>(i));
+   require((offer?offer->uuid:std::string{})==branch_uuids[i],
+           "Mesmo snapshot de shop/pool/factory não reproduziu as ofertas.");
+  }
+  require(pool.validate(), "Pool inválido após restore conjunto de shop.");
+  // Restore the original decision boundary before continuing legacy tests.
+  require(pool.restore_snapshot(pool_snapshot), "Falha ao restaurar pool base.");
+  require(factory.restore_snapshot(factory_snapshot), "Falha ao restaurar factory base.");
+  require(shop.restore_snapshot(shop_snapshot), "Falha ao restaurar shop base.");
+
+  auto invalid_shop_snapshot = shop_snapshot;
+  invalid_shop_snapshot.version = 999;
+  require(!shop.restore_snapshot(invalid_shop_snapshot),
+          "Shop aceitou versão de snapshot desconhecida.");
+
   for(std::size_t i=0;i<tft::kShopSlots;++i) if(shop.get_unit(static_cast<std::int32_t>(i))) require(first_revisions[i]>0,"Oferta ocupada sem revisão.");
   require(pool.validate(),"Pool inválido após roll.");
   std::size_t occupied=0;

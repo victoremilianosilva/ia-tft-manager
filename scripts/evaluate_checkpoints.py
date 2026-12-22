@@ -164,7 +164,9 @@ def native_semantic_state_for_players(lobby, player_ids, catalog_map, device):
         "item_catalog_sha256": batch["item_catalog_sha256"],
     }
 
-def policy_actions(policy, observations, masks, indices, device, semantic_state):
+def policy_actions(
+    policy, observations, masks, indices, device, semantic_state, recurrent_memory=None
+):
     if not indices:
         return {}
     obs = torch.as_tensor(np.asarray(observations)[indices], dtype=torch.float32, device=device)
@@ -173,17 +175,61 @@ def policy_actions(policy, observations, masks, indices, device, semantic_state)
         raise ValueError("PPO checkpoint evaluation requires native semantic_state for every sampled player.")
     if semantic_state["numeric"].shape[0] != len(indices) or semantic_state["champion_ids"].shape[0] != len(indices):
         raise ValueError("native semantic_state rows do not match sampled player indices")
+    identities = semantic_state.get("identities", [])
     if (
-        len(semantic_state.get("identities", [])) != len(indices)
+        len(identities) != len(indices)
         or len(semantic_state.get("hashes", [])) != len(indices)
         or not semantic_state.get("contract_id")
         or not semantic_state.get("contract_hash")
     ):
         raise ValueError("checkpoint inference requires semantic identity, projection hashes and contract lineage")
+
+    if not hasattr(policy, "recurrent_hidden_size"):
+        # Lightweight test doubles and legacy evaluation adapters retain the
+        # original stateless interface; real TFTPolicy checkpoints are recurrent.
+        with torch.no_grad():
+            actions = policy.get_action(
+                obs, masks=batch_masks, deterministic=True, semantic_state=semantic_state
+            )[0]
+        actions = actions.detach().cpu().numpy()
+        return {player_id: [int(v) for v in actions[row]]
+                for row, player_id in enumerate(indices)}
+
+    if recurrent_memory is None:
+        recurrent_state = torch.zeros(
+            (len(indices), policy.recurrent_hidden_size), dtype=torch.float32, device=device
+        )
+        episode_start = torch.ones(len(indices), dtype=torch.bool, device=device)
+    else:
+        recurrent_state = torch.stack([
+            recurrent_memory["states"][player_id] for player_id in indices
+        ]).to(device=device, dtype=torch.float32)
+        episode_start = torch.zeros(len(indices), dtype=torch.bool, device=device)
+        for row, player_id in enumerate(indices):
+            identity = identities[row]
+            identity_key = (
+                identity.get("engine_instance_id"),
+                identity.get("episode_id"),
+                identity.get("player_id"),
+            )
+            if recurrent_memory["identities"][player_id] != identity_key:
+                recurrent_state[row].zero_()
+                episode_start[row] = True
+                recurrent_memory["identities"][player_id] = identity_key
+
     with torch.no_grad():
-        actions = policy.get_action(
-            obs, masks=batch_masks, deterministic=True, semantic_state=semantic_state
-        )[0]
+        actions, _, _, _, next_recurrent_state = policy.get_action(
+            obs, masks=batch_masks, deterministic=True, semantic_state=semantic_state,
+            recurrent_state=recurrent_state, episode_start=episode_start,
+            return_recurrent_state=True,
+        )
+    if recurrent_memory is not None:
+        for row, player_id in enumerate(indices):
+            recurrent_memory["states"][player_id].copy_(
+                next_recurrent_state[row].detach().to(
+                    device=recurrent_memory["states"].device
+                )
+            )
     actions = actions.detach().cpu().numpy()
     return {player_id: [int(v) for v in actions[row]]
             for row, player_id in enumerate(indices)}
@@ -243,13 +289,26 @@ def run_match(factory, baseline, candidate, candidate_slots, seed, device, catal
         action_counts = {player_id: {"actions": 0, "item_actions": 0,
                                      "equip_actions": 0, "craft_and_equip_actions": 0}
                          for player_id in range(8)}
+        memories = {}
+        for label, model in (("baseline", baseline), ("candidate", candidate)):
+            memories[label] = (
+                {
+                    "states": torch.zeros(
+                        (8, model.recurrent_hidden_size), dtype=torch.float32, device=device
+                    ),
+                    "identities": [None] * 8,
+                }
+                if hasattr(model, "recurrent_hidden_size") else None
+            )
         for _ in range(max_steps):
             masks = lobby.get_action_masks()
             alive = [i for i, player in enumerate(lobby.players)
                      if getattr(player, "alive", True) and not getattr(player, "eliminated", False)]
             actions = [[6, 0, 0, 0, 0, 0] for _ in range(8)]
-            for slots, policy in ((set(range(8)) - set(candidate_slots), baseline),
-                                  (set(candidate_slots), candidate)):
+            for label, slots, policy in (
+                ("baseline", set(range(8)) - set(candidate_slots), baseline),
+                ("candidate", set(candidate_slots), candidate),
+            ):
                 selected = sorted(set(alive).intersection(slots))
                 if not selected:
                     continue
@@ -257,7 +316,8 @@ def run_match(factory, baseline, candidate, candidate_slots, seed, device, catal
                     lobby, selected, catalog_map, device
                 )
                 chosen = policy_actions(
-                    policy, observations, masks, selected, device, semantic_state
+                    policy, observations, masks, selected, device, semantic_state,
+                    recurrent_memory=memories[label],
                 )
                 for player_id, action in chosen.items():
                     actions[player_id] = action

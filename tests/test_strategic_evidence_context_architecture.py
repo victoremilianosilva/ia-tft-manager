@@ -93,7 +93,7 @@ for inherited in ("match_id", "player_id", "round", "timestamp_unix_ms", "sequen
 for inherited in ("match_id", "timestamp_unix_ms", "sequence"):
     assert inherited not in bridge_input, f"unused context bridge input field: {inherited}"
 assert "static PlannerEvidenceSnapshot combine(" not in evidence_header
-assert "std::uint32_t schema_version{2}" in diagnostics_header
+assert "std::uint32_t schema_version{3}" in diagnostics_header
 assert "std::uint64_t match_id{0}" in diagnostics_header
 assert "std::int32_t player_id{-1}" in diagnostics_header
 assert 'canonical.erase("timestamp_unix_ms")' in runtime_header
@@ -115,8 +115,15 @@ for field in (
     "opportunity_cost_available",
 ):
     assert field in semantic
-assert "build_semantic_batch(" in trainer
+assert "build_semantic_batch(" not in trainer
+assert "def project_semantic_batch(" not in trainer
+assert "NativePPOInputBatch.from_native_payload" in trainer
+assert "current_ppo_input = next_ppo_input" in trainer
+assert "native_metadata=native_transition_metadata" in trainer
 assert "semantic_state=semantic_state" in trainer
-assert "semantic_state=next_semantic_state" in trainer
+assert "next_ppo_input = NativePPOInputBatch.from_" in trainer
+assert "self.policy.get_value(" in trainer
+assert "native_input=next_ppo_input" in trainer
+assert "recurrent_state=recurrent_state" in trainer
 
 print("native strategic evidence architecture checks passed")

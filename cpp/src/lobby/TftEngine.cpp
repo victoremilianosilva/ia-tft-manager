@@ -1,14 +1,18 @@
 
 #include "lobby/TraitMilestones.hpp"
+#include "counterfactual/RandomEngineState.hpp"
 #include "lobby/TftEngine.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <chrono>
 #include <cstdint>
+#include <deque>
+#include <exception>
 #include <fstream>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <limits>
 #include <unordered_map>
@@ -24,6 +28,7 @@
 #include <vector>
 
 #include "lobby/ChampionCatalog.hpp"
+#include "lobby/SemanticSha256.hpp"
 #include "composition_intelligence/CompositionSourceAdapters.hpp"
 #include "composition_intelligence/StrategicContextBridge.hpp"
 #include "lobby/UnitInstanceFactory.hpp"
@@ -40,11 +45,11 @@
 #include "strategy/UnitCombatClassifier.hpp"
 #include "strategy/UnitCopyProgress.hpp"
 #include "reward/RewardModel.hpp"
+#include "reward/RewardManager.hpp"
 #include "strategy/NativeStrategicCompositionGenerator.hpp"
 #include "strategy/StrategicEvidenceContext.hpp"
 #include "strategy/StrategicPlanner.hpp"
 #include "strategy/EconomicController.hpp"
-#include "strategy/ActionEvaluator.hpp"
 #include "strategy/UnifiedStrategicRuntime.hpp"
 
 #include "decision/ActionMaskEngine.hpp"
@@ -224,62 +229,6 @@ double unit_composition_score(
     return std::clamp(score, -1.2, 18.0);
 }
 
-// Reward shaping consumes the same native unit-priority owner as strategic evaluation.
-// Board combat quality remains a small observed champion-stat contribution.
-double unit_board_impact_score(
-    const composition_intelligence::UnitPrioritySnapshot& priorities,
-    const ChampionDefinition& def, std::int32_t star,
-    int board_count, int level
-) {
-    const auto& profile = def.combat_profile;
-    const double hp = profile.max_hp > 0.0 ? profile.max_hp : def.stats.max_hp;
-    const double attack_speed = std::max(0.5, profile.attack_speed > 0.0
-        ? profile.attack_speed : def.stats.attack_speed);
-    const double attack_damage = profile.attack_damage > 0.0
-        ? profile.attack_damage : def.stats.attack_damage;
-    const double armor = std::max(0.0, profile.armor > 0.0 ? profile.armor : def.stats.armor);
-    const double effective_dps = attack_damage * attack_speed * (100.0 / (100.0 + armor));
-    const double star_multiplier = star >= 3 ? 9.0 : (star == 2 ? 3.0 : 1.0);
-    const double combat_power = (hp / 1000.0) * (effective_dps / 50.0) *
-        attack_speed * star_multiplier * std::pow(std::max(1, def.cost), 0.7);
-    const double priority_score = unit_composition_score(priorities, def.internal_id, star);
-    double score = combat_power * 0.5 + priority_score * 0.25;
-    if (board_count < level) score += 1.5;
-    if (priority_score < 0.0 && combat_power < 1.5) score -= 3.0;
-    return std::tanh(score / 5.0) * 4.0;
-}
-
-bool should_buy_unit(
-    double impact, double upgrade_value, bool in_top_trait,
-    int bench_count, int stage, int cost
-) {
-    // Early composition direction is still provisional. Avoid letting a
-    // conservative comp-fit estimate suppress cheap pieces and pair progress.
-    if (impact < (stage <= 2 ? -1.8 : -0.8) && upgrade_value == 0.0 &&
-        !(stage <= 2 && bench_count <= 5 && cost <= 2)) return false;
-    if (stage <= 2) {
-        if (bench_count <= 5)
-            return impact >= -1.0 || upgrade_value > 0.0 || in_top_trait || cost <= 2;
-        if (bench_count <= 7)
-            return upgrade_value > 0.0 || impact > -0.1 ||
-                (cost <= 2 && impact > -1.0);
-        return upgrade_value >= 0.6 || (upgrade_value >= 0.2 && in_top_trait);
-    }
-    if (bench_count <= 4) {
-        return upgrade_value > 0.0 || impact > 0.3 || in_top_trait;
-    }
-    if (bench_count <= 6) {
-        if (upgrade_value > 0.0 || impact > 0.6) return true;
-        return cost >= 3 && in_top_trait && impact > 0.2;
-    }
-    // A nearly full bench should still allow a composition-relevant pair: the
-    // marginal value is a future 2-star, not just the candidate's board impact.
-    // At a completely full bench, require a stronger upgrade (third copy) or
-    // exceptional immediate impact so the policy cannot fill itself into a corner.
-    if (bench_count <= 8 && upgrade_value >= 0.2 && in_top_trait) return true;
-    return upgrade_value >= 0.6 || impact > 1.2;
-}
-
 std::string generate_engine_instance_id() {
     // Random per native Engine object; never derived from seed or episode.
     std::random_device source;
@@ -310,6 +259,8 @@ using CompositionIntelligencePlayerState =
     tft::composition_intelligence::CompositionIntelligencePlayerRuntime;
 
 struct TFTEngine::Impl {
+    StrategicProfileCaptureMetrics strategic_profile_capture_metrics{};
+    bool strategic_profile_metrics_enabled{false};
     struct PlayerTransition {
         float action_reward{0.0f};
         bool acted{false};
@@ -325,6 +276,76 @@ struct TFTEngine::Impl {
         std::int32_t level_after_action{0};
         std::int32_t xp_before_action{0};
         std::int32_t xp_after_action{0};
+        bool auto_merge{false};
+        bool board_quality_evidence_available{false};
+        double board_quality_score_before{0.0};
+        double board_quality_score_after{0.0};
+        double board_quality_shadow_reward{0.0};
+        std::int32_t board_quality_action_cost{0};
+        std::uint32_t board_quality_stage{0};
+        bool economic_reward_evidence_available{false};
+        double economic_reward{0.0};
+        double economic_interest_reward{0.0};
+        double economic_xp_reward{0.0};
+        double economic_shop_opportunity_reward{0.0};
+        std::int32_t economic_interest_before{0};
+        std::int32_t economic_interest_after{0};
+        double economic_xp_progress_before{0.0};
+        double economic_xp_progress_after{0.0};
+        std::int32_t economic_xp_to_next_before{0};
+        std::int32_t economic_xp_to_next_after{0};
+        double economic_shop_opportunity_before{0.0};
+        double economic_shop_opportunity_after{0.0};
+        double economic_capacity_pressure{0.0};
+        std::int32_t economic_board_count_before{0};
+        std::int32_t economic_level_before{2};
+        bool economic_bench_reserve_available{false};
+        double economic_hp_before{100.0};
+        std::int32_t economic_win_streak_before{0};
+        std::int32_t economic_loss_streak_before{0};
+        double economic_health_pressure{1.0};
+        std::uint32_t economic_stage{0};
+        std::vector<std::string> affected_unit_uuids;
+        std::string status_reason;
+        bool opportunity_cost_evidence_available{false};
+        std::int32_t opportunity_selected_champion_id{-1};
+        std::int32_t opportunity_selected_shop_slot{-1};
+        std::int32_t opportunity_forgone_champion_id{-1};
+        std::int32_t opportunity_forgone_shop_slot{-1};
+        std::int32_t opportunity_alternatives_considered{0};
+        double opportunity_selected_value{0.0};
+        double opportunity_forgone_value{0.0};
+        double opportunity_margin{0.0};
+        double opportunity_cost_reward{0.0};
+        bool acquisition_reward_evidence_available{false};
+        std::int32_t acquisition_champion_id{-1};
+        std::int32_t acquisition_shop_slot{-1};
+        double acquisition_selected_copy_value{0.0};
+        double acquisition_composition_fit{0.0};
+        double acquisition_intent_fit{0.0};
+        double acquisition_board_contribution{0.0};
+        double acquisition_synergy_contribution{0.0};
+        double acquisition_effective_value{0.0};
+        double acquisition_reward{0.0};
+        bool unit_progression_evidence_available{false};
+        std::int32_t unit_progression_champion_id{-1};
+        std::array<std::int32_t, 4> unit_progression_copies_before{};
+        std::array<std::int32_t, 4> unit_progression_copies_after{};
+        double unit_progression_progress_before{0.0};
+        double unit_progression_progress_after{0.0};
+        double unit_progression_progress_delta{0.0};
+        bool unit_progression_pair_formed{false};
+        bool unit_progression_pair_broken{false};
+        bool unit_progression_upgrade_completed{false};
+        bool unit_progression_upgraded_unit_removed{false};
+        bool unit_progression_sale_restricted{false};
+        bool unit_progression_bench_capacity_relieved{false};
+        double unit_progression_sale_context_multiplier{1.0};
+        double unit_progression_reward{0.0};
+        std::int32_t acquisition_unit_relation{-1};
+        bool purchase_rolled_back{false};
+        std::int32_t purchase_attempted_cost{0};
+        std::int32_t purchase_refund{0};
     };
 
     struct PlayerEnv {
@@ -341,12 +362,24 @@ struct TFTEngine::Impl {
         decision::AntiLoopEngine anti_loop;
         PlayerInfo info{};
         PlayerActionMasks action_masks{};
+        std::uint64_t mask_generation{0};
+        struct MovePreflight {
+            std::array<std::int32_t, 6> action{};
+            std::uint64_t mask_generation{0};
+            bool allowed{false};
+            bool capacity_violation{false};
+            std::string block_reason;
+            bool valid{false};
+        } move_preflight{};
         AntiLoopMetrics anti_loop_metrics{};
         PlayerEconomy economy{};
 
         double previous_board_power{0.0};
         double previous_synergy_score{0.0};
         double previous_positioning_score{0.0};
+        std::vector<std::string> strategic_coherence_pending_traits;
+        std::uint32_t strategic_coherence_pending_failures{0};
+        std::uint64_t strategic_coherence_episode_id{0};
         std::int32_t previous_reward_level{1};
         double last_combat_reward{0.0};
         double round_reward_total{0.0};
@@ -357,22 +390,13 @@ struct TFTEngine::Impl {
         std::uint32_t movement_sequence_length{0};
         std::uint32_t movement_sequence_round{0};
         bool movement_sequence_round_initialized{false};
-        struct RecentPurchase {
-            std::string uuid;
-            std::int32_t champion_id{-1};
-            std::int32_t star{1};
-            std::uint64_t action_serial{0};
-            int cost{0};
-            bool built_pair{false};
-            bool completed_upgrade{false};
-            bool was_deployed{false};
-            double fit_score{0.0};
-            double reward{0.0};
-            std::string composition_identity;
-            std::string main_carry_identity;
+        struct ActionEfficiencyHistoryEntry {
+            std::string signature;
+            bool no_effect{false};
+            std::string reason;
         };
-        std::uint64_t action_serial{0};
-        std::vector<RecentPurchase> recent_purchases;
+        std::deque<ActionEfficiencyHistoryEntry> action_efficiency_history;
+
         struct ItemActionAudit {
             std::string kind;
             std::string item_id;
@@ -383,10 +407,143 @@ struct TFTEngine::Impl {
             bool target_on_board{false};
             double fit{0.0};
             double immediate_strength{0.0};
+            double composition_fit{0.0};
             double role_alignment{0.0};
             double assignment_reward{0.0};
+            bool assignment_evidence_available{false};
         };
         ItemActionAudit last_item_action{};
+
+        // Full per-player mutable state at a decision boundary. Catalogs and
+        // shared lobby owners are deliberately captured by the lobby envelope.
+        struct Snapshot {
+            static constexpr std::uint32_t kVersion = 1;
+            std::uint32_t version{kVersion};
+            std::optional<ShopEngine::Snapshot> shop;
+            std::optional<items::ItemEngine::Snapshot> item_engine;
+            items::Set18ComponentPool::Snapshot pve_component_pool;
+            std::array<std::optional<UnitInstance>, kBenchSlots> bench{};
+            std::array<std::optional<UnitInstance>, kBoardSlots> board{};
+            std::array<std::uint32_t, kBoardSlots> board_move_age{};
+            std::uint32_t actions_taken_this_round{0};
+            decision::AntiLoopEngine::Snapshot anti_loop;
+            PlayerInfo info{};
+            PlayerActionMasks action_masks{};
+            std::uint64_t mask_generation{0};
+            MovePreflight move_preflight{};
+            AntiLoopMetrics anti_loop_metrics{};
+            PlayerEconomy economy{};
+            double previous_board_power{0.0};
+            double previous_synergy_score{0.0};
+            double previous_positioning_score{0.0};
+            std::vector<std::string> strategic_coherence_pending_traits;
+            std::uint32_t strategic_coherence_pending_failures{0};
+            std::uint64_t strategic_coherence_episode_id{0};
+            std::int32_t previous_reward_level{1};
+            double last_combat_reward{0.0};
+            double round_reward_total{0.0};
+            double total_reward{0.0};
+            bool placement_reward_given{false};
+            std::uint32_t movement_sequence_length{0};
+            std::uint32_t movement_sequence_round{0};
+            bool movement_sequence_round_initialized{false};
+            std::deque<ActionEfficiencyHistoryEntry> action_efficiency_history;
+            ItemActionAudit last_item_action{};
+        };
+
+        [[nodiscard]] Snapshot capture_snapshot() const {
+            Snapshot snapshot;
+            if (shop) snapshot.shop = shop->capture_snapshot();
+            if (item_engine) snapshot.item_engine = item_engine->capture_snapshot();
+            snapshot.pve_component_pool = pve_component_pool.capture_snapshot();
+            snapshot.bench = bench;
+            snapshot.board = board;
+            snapshot.board_move_age = board_move_age;
+            snapshot.actions_taken_this_round = actions_taken_this_round;
+            snapshot.anti_loop = anti_loop.capture_snapshot();
+            snapshot.info = info;
+            snapshot.action_masks = action_masks;
+            snapshot.mask_generation = mask_generation;
+            snapshot.move_preflight = move_preflight;
+            snapshot.anti_loop_metrics = anti_loop_metrics;
+            snapshot.economy = economy;
+            snapshot.previous_board_power = previous_board_power;
+            snapshot.previous_synergy_score = previous_synergy_score;
+            snapshot.previous_positioning_score = previous_positioning_score;
+            snapshot.strategic_coherence_pending_traits = strategic_coherence_pending_traits;
+            snapshot.strategic_coherence_pending_failures = strategic_coherence_pending_failures;
+            snapshot.strategic_coherence_episode_id = strategic_coherence_episode_id;
+            snapshot.previous_reward_level = previous_reward_level;
+            snapshot.last_combat_reward = last_combat_reward;
+            snapshot.round_reward_total = round_reward_total;
+            snapshot.total_reward = total_reward;
+            snapshot.placement_reward_given = placement_reward_given;
+            snapshot.movement_sequence_length = movement_sequence_length;
+            snapshot.movement_sequence_round = movement_sequence_round;
+            snapshot.movement_sequence_round_initialized = movement_sequence_round_initialized;
+            snapshot.action_efficiency_history = action_efficiency_history;
+            snapshot.last_item_action = last_item_action;
+            return snapshot;
+        }
+
+        [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+            if (snapshot.version != Snapshot::kVersion ||
+                snapshot.shop.has_value() != static_cast<bool>(shop) ||
+                snapshot.item_engine.has_value() != static_cast<bool>(item_engine) ||
+                !items::Set18ComponentPool::validate_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.validate_snapshot(snapshot.anti_loop)) return false;
+            if (snapshot.shop && !shop->validate_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->validate_snapshot(*snapshot.item_engine)) return false;
+            for (const auto& unit : snapshot.board)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            for (const auto& unit : snapshot.bench)
+                if (unit && (!unit->is_valid() || !unit->has_valid_star())) return false;
+            return true;
+        }
+
+        bool restore_snapshot(const Snapshot& snapshot) {
+            if (!validate_snapshot(snapshot)) return false;
+
+            // Prepare all ordinary owning values before mutating the live player.
+            auto candidate_bench = snapshot.bench;
+            auto candidate_board = snapshot.board;
+            auto candidate_pending_traits = snapshot.strategic_coherence_pending_traits;
+            auto candidate_item_action = snapshot.last_item_action;
+            if (snapshot.shop && !shop->restore_snapshot(*snapshot.shop)) return false;
+            if (snapshot.item_engine &&
+                !item_engine->restore_snapshot(*snapshot.item_engine)) return false;
+            if (!pve_component_pool.restore_snapshot(snapshot.pve_component_pool) ||
+                !anti_loop.restore_snapshot(snapshot.anti_loop)) return false;
+
+            bench.swap(candidate_bench);
+            board.swap(candidate_board);
+            board_move_age = snapshot.board_move_age;
+            actions_taken_this_round = snapshot.actions_taken_this_round;
+            info = snapshot.info;
+            action_masks = snapshot.action_masks;
+            mask_generation = snapshot.mask_generation;
+            move_preflight = snapshot.move_preflight;
+            anti_loop_metrics = snapshot.anti_loop_metrics;
+            economy = snapshot.economy;
+            previous_board_power = snapshot.previous_board_power;
+            previous_synergy_score = snapshot.previous_synergy_score;
+            previous_positioning_score = snapshot.previous_positioning_score;
+            strategic_coherence_pending_traits.swap(candidate_pending_traits);
+            strategic_coherence_pending_failures = snapshot.strategic_coherence_pending_failures;
+            strategic_coherence_episode_id = snapshot.strategic_coherence_episode_id;
+            previous_reward_level = snapshot.previous_reward_level;
+            last_combat_reward = snapshot.last_combat_reward;
+            round_reward_total = snapshot.round_reward_total;
+            total_reward = snapshot.total_reward;
+            placement_reward_given = snapshot.placement_reward_given;
+            movement_sequence_length = snapshot.movement_sequence_length;
+            movement_sequence_round = snapshot.movement_sequence_round;
+            movement_sequence_round_initialized = snapshot.movement_sequence_round_initialized;
+            action_efficiency_history = snapshot.action_efficiency_history;
+            last_item_action = std::move(candidate_item_action);
+            return true;
+        }
 
         PlayerTransition step(
             TFTEngine::Impl& lobby,
@@ -398,8 +555,50 @@ struct TFTEngine::Impl {
     std::uint64_t seed{0};
     std::uint64_t episode_id{0};
     std::uint64_t decision_sequence{0};
+    mutable std::uint64_t audit_snapshot_generation{0};
     // Independent monotonic namespace for each player's published decision row.
     std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
+    static constexpr std::size_t kTemporalHistoryCapacity = 256;
+    std::uint64_t temporal_event_sequence{0};
+    bool temporal_history_truncated{false};
+    std::vector<TemporalEvent> temporal_history;
+    std::array<std::string, kPlayersPerLobby> latest_board_action_event_ids{};
+    std::array<std::string, kPlayersPerLobby> latest_economic_action_event_ids{};
+    std::array<std::uint64_t, kPlayersPerLobby> latest_board_action_sequences{};
+    std::array<std::uint64_t, kPlayersPerLobby> latest_economic_action_sequences{};
+    std::array<std::uint32_t, kPlayersPerLobby> latest_board_action_rounds{};
+    std::array<std::uint32_t, kPlayersPerLobby> latest_economic_action_rounds{};
+
+    void append_temporal_event(TemporalEvent event) {
+        event.engine_instance_id = engine_instance_id;
+        event.episode_id = episode_id;
+        if (temporal_event_sequence == std::numeric_limits<std::uint64_t>::max())
+            throw std::overflow_error("Sequencia do historico temporal esgotada.");
+        event.global_sequence = ++temporal_event_sequence;
+        if (event.event_id.empty()) {
+            event.event_id = engine_instance_id + "/episode/" +
+                std::to_string(episode_id) + "/temporal/" +
+                std::to_string(event.global_sequence);
+        }
+        if (event.player_id >= 0 &&
+            static_cast<std::size_t>(event.player_id) < kPlayersPerLobby) {
+            event.player_sequence = player_decision_sequences[static_cast<std::size_t>(event.player_id)];
+        }
+        temporal_history.push_back(std::move(event));
+        const auto current_round = round + 1;
+        const auto old_size = temporal_history.size();
+        temporal_history.erase(std::remove_if(temporal_history.begin(), temporal_history.end(),
+            [current_round](const TemporalEvent& retained) {
+                return retained.round > 0 && current_round >= retained.round && current_round - retained.round >= 8;
+            }), temporal_history.end());
+        if (temporal_history.size() != old_size) temporal_history_truncated = true;
+        if (temporal_history.size() > kTemporalHistoryCapacity) {
+            temporal_history_truncated = true;
+            temporal_history.erase(temporal_history.begin(),
+                temporal_history.begin() + static_cast<std::ptrdiff_t>(
+                    temporal_history.size() - kTemporalHistoryCapacity));
+        }
+    }
     std::mt19937_64 matchmaking_rng{0};
     std::set<std::uint64_t> previous_matchups;
 
@@ -410,6 +609,7 @@ struct TFTEngine::Impl {
     std::vector<std::int32_t> ranking;
 
     std::unique_ptr<ChampionCatalog> catalog;
+    std::string champion_catalog_fingerprint;
     std::optional<items::ItemCatalog> item_catalog;
     std::optional<combat::TraitCombatCatalog> trait_combat_catalog;
     // Catalog-derived recipe observations are immutable for this engine
@@ -525,9 +725,507 @@ struct TFTEngine::Impl {
     std::array<std::uint32_t, kPlayersPerLobby> round_actions{};
     std::array<bool, kPlayersPerLobby> round_finished{};
 
+    struct MatchmakingSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::string rng_state;
+        std::set<std::uint64_t> previous_matchups;
+    };
+
+    [[nodiscard]] MatchmakingSnapshot capture_matchmaking_snapshot() const {
+        return MatchmakingSnapshot{MatchmakingSnapshot::kVersion,
+            counterfactual::capture_random_engine_state(matchmaking_rng), previous_matchups};
+    }
+
+    [[nodiscard]] static bool validate_matchmaking_snapshot(
+        const MatchmakingSnapshot& snapshot) {
+        if (snapshot.version != MatchmakingSnapshot::kVersion) return false;
+        std::mt19937_64 candidate_rng;
+        return counterfactual::restore_random_engine_state(candidate_rng, snapshot.rng_state);
+    }
+
+    bool restore_matchmaking_snapshot(const MatchmakingSnapshot& snapshot) {
+        if (!validate_matchmaking_snapshot(snapshot)) return false;
+        auto candidate_matchups = snapshot.previous_matchups;
+        if (!counterfactual::restore_random_engine_state(matchmaking_rng, snapshot.rng_state)) return false;
+        previous_matchups.swap(candidate_matchups);
+        return true;
+    }
+
+    struct TemporalHistorySnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t event_sequence{0};
+        bool truncated{false};
+        std::vector<TemporalEvent> events;
+        std::array<std::string, kPlayersPerLobby> latest_board_event_ids{};
+        std::array<std::string, kPlayersPerLobby> latest_economic_event_ids{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_board_sequences{};
+        std::array<std::uint64_t, kPlayersPerLobby> latest_economic_sequences{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_board_rounds{};
+        std::array<std::uint32_t, kPlayersPerLobby> latest_economic_rounds{};
+    };
+
+    [[nodiscard]] TemporalHistorySnapshot capture_temporal_history_snapshot() const {
+        return TemporalHistorySnapshot{TemporalHistorySnapshot::kVersion,
+            temporal_event_sequence, temporal_history_truncated, temporal_history,
+            latest_board_action_event_ids, latest_economic_action_event_ids,
+            latest_board_action_sequences, latest_economic_action_sequences,
+            latest_board_action_rounds, latest_economic_action_rounds};
+    }
+
+    [[nodiscard]] bool validate_temporal_history_snapshot(
+        const TemporalHistorySnapshot& snapshot,
+        const std::string& expected_engine_id,
+        std::uint64_t expected_episode_id,
+        const std::array<std::uint64_t, kPlayersPerLobby>& expected_player_sequences) const {
+        if (snapshot.version != TemporalHistorySnapshot::kVersion ||
+            snapshot.events.size() > kTemporalHistoryCapacity) return false;
+        std::uint64_t previous_sequence = 0;
+        std::unordered_set<std::string> event_ids;
+        for (const auto& event : snapshot.events) {
+            if (event.engine_instance_id != expected_engine_id ||
+                event.episode_id != expected_episode_id || event.global_sequence == 0 ||
+                event.global_sequence <= previous_sequence ||
+                event.global_sequence > snapshot.event_sequence ||
+                event.event_id.empty() || !event_ids.insert(event.event_id).second)
+                return false;
+            if (event.player_id >= 0 &&
+                static_cast<std::size_t>(event.player_id) < kPlayersPerLobby &&
+                event.player_sequence > expected_player_sequences[
+                    static_cast<std::size_t>(event.player_id)]) return false;
+            previous_sequence = event.global_sequence;
+        }
+        return true;
+    }
+
+    bool restore_temporal_history_snapshot(const TemporalHistorySnapshot& snapshot) {
+        if (!validate_temporal_history_snapshot(snapshot, engine_instance_id, episode_id, player_decision_sequences)) return false;
+        auto candidate_events = snapshot.events;
+        temporal_history.swap(candidate_events);
+        temporal_event_sequence = snapshot.event_sequence;
+        temporal_history_truncated = snapshot.truncated;
+        latest_board_action_event_ids = snapshot.latest_board_event_ids;
+        latest_economic_action_event_ids = snapshot.latest_economic_event_ids;
+        latest_board_action_sequences = snapshot.latest_board_sequences;
+        latest_economic_action_sequences = snapshot.latest_economic_sequences;
+        latest_board_action_rounds = snapshot.latest_board_rounds;
+        latest_economic_action_rounds = snapshot.latest_economic_rounds;
+        return true;
+    }
+
+    struct CombatEvidenceSnapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::uint64_t combat_sequence{0};
+        std::vector<AuditCombatDamageEvent> damage;
+        bool damage_truncated{false};
+        std::vector<AuditCombatAttackEvent> attacks;
+        bool attacks_truncated{false};
+        std::vector<AuditCombatDeathEvent> deaths;
+        bool deaths_truncated{false};
+        std::vector<AuditEconomyResolutionEvent> economy_resolutions;
+        std::vector<AuditPvpResultCreditEvent> pvp_credits;
+    };
+
+    [[nodiscard]] CombatEvidenceSnapshot capture_combat_evidence_snapshot() const {
+        return CombatEvidenceSnapshot{CombatEvidenceSnapshot::kVersion, combat_sequence,
+            last_combat_damage_events, combat_damage_events_truncated,
+            last_combat_attack_events, combat_attack_events_truncated,
+            last_combat_death_events, combat_death_events_truncated,
+            last_economy_resolution_events, last_pvp_result_credit_events};
+    }
+
+    [[nodiscard]] static bool validate_combat_evidence_snapshot(
+        const CombatEvidenceSnapshot& snapshot) noexcept {
+        if (snapshot.version != CombatEvidenceSnapshot::kVersion) return false;
+        for (const auto& event : snapshot.damage)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.attacks)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.deaths)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        for (const auto& event : snapshot.pvp_credits)
+            if (event.combat_sequence > snapshot.combat_sequence) return false;
+        return true;
+    }
+
+    bool restore_combat_evidence_snapshot(const CombatEvidenceSnapshot& snapshot) {
+        if (!validate_combat_evidence_snapshot(snapshot)) return false;
+        auto damage = snapshot.damage;
+        auto attacks = snapshot.attacks;
+        auto deaths = snapshot.deaths;
+        auto economy = snapshot.economy_resolutions;
+        auto credits = snapshot.pvp_credits;
+        last_combat_damage_events.swap(damage);
+        last_combat_attack_events.swap(attacks);
+        last_combat_death_events.swap(deaths);
+        last_economy_resolution_events.swap(economy);
+        last_pvp_result_credit_events.swap(credits);
+        combat_sequence = snapshot.combat_sequence;
+        combat_damage_events_truncated = snapshot.damage_truncated;
+        combat_attack_events_truncated = snapshot.attacks_truncated;
+        combat_death_events_truncated = snapshot.deaths_truncated;
+        return true;
+    }
+
     std::unordered_map<std::string, std::vector<int>> trait_milestones;
     // Same insertion order as UnitManager.get_all_champions() -> traits.
     std::vector<std::string> observation_trait_names;
+
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::string engine_instance_id;
+        std::string champion_catalog_fingerprint;
+        std::string item_catalog_set_id;
+        std::string strategic_audit_path;
+        std::uint64_t seed{0};
+        std::uint64_t episode_id{0};
+        std::uint64_t decision_sequence{0};
+        std::uint64_t audit_snapshot_generation{0};
+        std::array<std::uint64_t, kPlayersPerLobby> player_decision_sequences{};
+        MatchmakingSnapshot matchmaking;
+        TemporalHistorySnapshot temporal;
+        CombatEvidenceSnapshot combat;
+        std::uint32_t round{0};
+        std::uint32_t stage{1};
+        std::optional<std::int32_t> winner_id;
+        std::vector<std::int32_t> ranking;
+        std::optional<UnitPool::Snapshot> pool;
+        std::optional<UnitInstanceFactory::Snapshot> unit_factory;
+        std::array<PlayerEnv::Snapshot, kPlayersPerLobby> players{};
+        std::array<CompositionIntelligencePlayerState::Snapshot, kPlayersPerLobby>
+            composition_players{};
+        std::array<CompositionOutcomeBaseline, kPlayersPerLobby> composition_outcome_baselines{};
+        std::vector<composition_intelligence::CompositionCandidate> composition_candidates;
+        std::array<std::vector<composition_intelligence::CompositionCandidate>, kPlayersPerLobby>
+            native_composition_candidates{};
+        std::array<std::vector<std::string>, kPlayersPerLobby> native_composition_diagnostics{};
+        std::vector<std::string> composition_catalog_diagnostics;
+        std::uint64_t composition_sequence{0};
+        bool composition_enabled{false};
+        bool composition_diagnostics_enabled{false};
+        bool composition_diagnostics_debug{false};
+        std::string composition_diagnostics_mode;
+        std::array<std::optional<strategy::UnifiedStrategicRuntime::Snapshot>, kPlayersPerLobby>
+            strategic_runtimes{};
+        std::array<composition_intelligence::StrategicActionExecutor::Snapshot, kPlayersPerLobby>
+            strategic_action_executors{};
+        std::array<strategy::StrategicCommitment, kPlayersPerLobby> strategic_commitments{};
+        std::array<std::uint64_t, kPlayersPerLobby> strategic_context_sequences{};
+        std::array<std::optional<combat_evidence::SurvivalRiskEvidence>, kPlayersPerLobby>
+            pending_combat_prediction_evidence{};
+        std::vector<std::string> pending_combat_prediction_events;
+        std::array<std::string, kPlayersPerLobby> strategic_external_active_identity{};
+        std::array<std::uint64_t, kPlayersPerLobby> strategic_external_active_version{};
+        std::array<std::string, kPlayersPerLobby> strategic_refresh_failure_reasons{};
+        std::array<std::string, kPlayersPerLobby> strategic_pivot_generation_diagnostics{};
+        std::array<std::vector<AuditUnitOpportunityCostSnapshot>, kPlayersPerLobby>
+            strategic_opportunity_costs{};
+        std::array<std::unordered_map<std::int32_t, UnitBoardContributionEvidence>,
+            kPlayersPerLobby> strategic_board_contribution_evidence{};
+        std::int32_t alive_players{static_cast<std::int32_t>(kPlayersPerLobby)};
+        bool done{false};
+        bool closed{false};
+        std::array<std::uint32_t, kPlayersPerLobby> round_actions{};
+        std::array<bool, kPlayersPerLobby> round_finished{};
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        Snapshot snapshot;
+        snapshot.engine_instance_id = engine_instance_id;
+        snapshot.champion_catalog_fingerprint = champion_catalog_fingerprint;
+        snapshot.item_catalog_set_id = item_catalog ? item_catalog->set_id : std::string{};
+        snapshot.strategic_audit_path = strategic_audit_path;
+        snapshot.seed = seed;
+        snapshot.episode_id = episode_id;
+        snapshot.decision_sequence = decision_sequence;
+        snapshot.audit_snapshot_generation = audit_snapshot_generation;
+        snapshot.player_decision_sequences = player_decision_sequences;
+        snapshot.matchmaking = capture_matchmaking_snapshot();
+        snapshot.temporal = capture_temporal_history_snapshot();
+        snapshot.combat = capture_combat_evidence_snapshot();
+        snapshot.round = round;
+        snapshot.stage = stage;
+        snapshot.winner_id = winner_id;
+        snapshot.ranking = ranking;
+        if (pool) snapshot.pool = pool->capture_snapshot();
+        if (unit_factory) snapshot.unit_factory = unit_factory->capture_snapshot();
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            snapshot.players[i] = player_envs[i].capture_snapshot();
+            snapshot.composition_players[i] = composition_intelligence_players[i].capture_snapshot();
+            if (strategic_runtimes[i])
+                snapshot.strategic_runtimes[i] = strategic_runtimes[i]->capture_snapshot();
+            snapshot.strategic_action_executors[i] =
+                strategic_action_executors[i].capture_snapshot();
+        }
+        snapshot.composition_outcome_baselines = composition_outcome_baselines;
+        snapshot.composition_candidates = composition_intelligence_candidates;
+        snapshot.native_composition_candidates = composition_intelligence_native_candidates;
+        snapshot.native_composition_diagnostics = composition_intelligence_native_diagnostics;
+        snapshot.composition_catalog_diagnostics = composition_intelligence_catalog_diagnostics;
+        snapshot.composition_sequence = composition_intelligence_sequence;
+        snapshot.composition_enabled = composition_intelligence_enabled;
+        snapshot.composition_diagnostics_enabled = composition_diagnostics_enabled;
+        snapshot.composition_diagnostics_debug = composition_diagnostics_debug;
+        snapshot.composition_diagnostics_mode = composition_diagnostics_mode;
+        snapshot.strategic_commitments = strategic_planner_commitments;
+        snapshot.strategic_context_sequences = strategic_context_sequences;
+        snapshot.pending_combat_prediction_evidence = pending_combat_prediction_evidence;
+        snapshot.pending_combat_prediction_events = pending_combat_prediction_events;
+        snapshot.strategic_external_active_identity = strategic_external_active_identity;
+        snapshot.strategic_external_active_version = strategic_external_active_version;
+        snapshot.strategic_refresh_failure_reasons = strategic_refresh_failure_reasons;
+        snapshot.strategic_pivot_generation_diagnostics = strategic_pivot_generation_diagnostics;
+        snapshot.strategic_opportunity_costs = strategic_opportunity_costs;
+        snapshot.strategic_board_contribution_evidence = strategic_board_contribution_evidence;
+        snapshot.alive_players = alive_players;
+        snapshot.done = done;
+        snapshot.closed = closed;
+        snapshot.round_actions = round_actions;
+        snapshot.round_finished = round_finished;
+        return snapshot;
+    }
+
+    [[nodiscard]] bool validate_snapshot(const Snapshot& snapshot) const {
+        if (snapshot.version != Snapshot::kVersion ||
+            snapshot.engine_instance_id != engine_instance_id ||
+            snapshot.champion_catalog_fingerprint != champion_catalog_fingerprint ||
+            snapshot.item_catalog_set_id != (item_catalog ? item_catalog->set_id : std::string{}) ||
+            snapshot.strategic_audit_path != strategic_audit_path ||
+            snapshot.pool.has_value() != static_cast<bool>(pool) ||
+            snapshot.unit_factory.has_value() != static_cast<bool>(unit_factory) ||
+            !validate_matchmaking_snapshot(snapshot.matchmaking) ||
+            !validate_temporal_history_snapshot(snapshot.temporal, snapshot.engine_instance_id,
+                snapshot.episode_id, snapshot.player_decision_sequences) ||
+            !validate_combat_evidence_snapshot(snapshot.combat) ||
+            (snapshot.pool && !pool->validate_snapshot(*snapshot.pool)) ||
+            (snapshot.unit_factory && !unit_factory->validate_snapshot(*snapshot.unit_factory)) ||
+            snapshot.alive_players < 0 ||
+            snapshot.alive_players > static_cast<std::int32_t>(kPlayersPerLobby))
+            return false;
+
+        if (!snapshot.pool || !snapshot.unit_factory) return false;
+
+        std::unordered_set<std::string> active_uuids;
+        std::unordered_map<std::int32_t, std::int32_t> owned_by_champion;
+        const auto register_unit = [&](const std::optional<UnitInstance>& unit) {
+            if (!unit) return true;
+            if (!unit->is_valid() || !unit->has_valid_star() ||
+                pool->initial_count(unit->champion_internal_id) <= 0 ||
+                !snapshot.unit_factory->issued_uuids.contains(unit->uuid) ||
+                !active_uuids.insert(unit->uuid).second) return false;
+            // UnitPool tracks physical copies, while the board/bench stores
+            // one UnitInstance per merged star tier (3 copies at 2-star,
+            // 9 at 3-star). Count the underlying copies, not UUID objects,
+            // or any legitimate upgraded roster invalidates its checkpoint.
+            owned_by_champion[unit->champion_internal_id] += star_copies(unit->star);
+            return true;
+        };
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            if (!player_envs[i].validate_snapshot(snapshot.players[i]) ||
+                !composition_intelligence_players[i].validate_snapshot(snapshot.composition_players[i]) ||
+                !composition_intelligence::StrategicActionExecutor::validate_snapshot(snapshot.strategic_action_executors[i]) ||
+                snapshot.strategic_runtimes[i].has_value() != static_cast<bool>(strategic_runtimes[i]))
+                return false;
+            if (snapshot.strategic_runtimes[i] &&
+                !strategic_runtimes[i]->validate_snapshot(*snapshot.strategic_runtimes[i]))
+                return false;
+            if (!snapshot.players[i].pve_component_pool.components.empty()) {
+                if (!item_catalog) return false;
+                for (const auto& component_id :
+                     snapshot.players[i].pve_component_pool.components) {
+                    const auto known = std::find_if(item_catalog->pve_loot_components.begin(),
+                        item_catalog->pve_loot_components.end(),
+                        [&](const auto& id) { return id == component_id; });
+                    if (known == item_catalog->pve_loot_components.end()) return false;
+                }
+            }
+            if (snapshot.strategic_runtimes[i]) {
+                const auto& composition_active = snapshot.composition_players[i].active.active;
+                const auto& pivot_active =
+                    snapshot.strategic_runtimes[i]->machine.pivot.composition.active;
+                if (composition_active.has_value() != pivot_active.has_value()) return false;
+                if (composition_active &&
+                    (composition_active->version != pivot_active->version ||
+                     composition_active->candidate.composition_id !=
+                        pivot_active->candidate.composition_id)) return false;
+            }
+            for (const auto& unit : snapshot.players[i].board)
+                if (!register_unit(unit)) return false;
+            for (const auto& unit : snapshot.players[i].bench)
+                if (!register_unit(unit)) return false;
+            if (snapshot.players[i].shop) {
+                for (const auto& offer : snapshot.players[i].shop->offers)
+                    if (!register_unit(offer)) return false;
+            }
+        }
+        for (const auto& player : snapshot.players) {
+            if (!player.item_engine) continue;
+            for (const auto& [unit_uuid, _] : player.item_engine->equipped)
+                if (!active_uuids.contains(unit_uuid)) return false;
+        }
+        if (!snapshot.pool || !snapshot.unit_factory) return false;
+        for (const auto& [champion_id, available] : snapshot.pool->available_by_champion) {
+            if (pool->initial_count(champion_id) != available + owned_by_champion[champion_id])
+                return false;
+        }
+        return true;
+    }
+
+    bool apply_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+
+        // All owner contracts are validated against the same immutable
+        // identity/fingerprint envelope before the first mutation.
+        if (!pool->restore_snapshot(*snapshot.pool) ||
+            !unit_factory->restore_snapshot(*snapshot.unit_factory)) return false;
+        seed = snapshot.seed;
+        episode_id = snapshot.episode_id;
+        decision_sequence = snapshot.decision_sequence;
+        audit_snapshot_generation = snapshot.audit_snapshot_generation;
+        player_decision_sequences = snapshot.player_decision_sequences;
+        round = snapshot.round;
+        stage = snapshot.stage;
+        winner_id = snapshot.winner_id;
+        ranking = snapshot.ranking;
+        if (!restore_matchmaking_snapshot(snapshot.matchmaking)) return false;
+        temporal_history = snapshot.temporal.events;
+        temporal_event_sequence = snapshot.temporal.event_sequence;
+        temporal_history_truncated = snapshot.temporal.truncated;
+        latest_board_action_event_ids = snapshot.temporal.latest_board_event_ids;
+        latest_economic_action_event_ids = snapshot.temporal.latest_economic_event_ids;
+        latest_board_action_sequences = snapshot.temporal.latest_board_sequences;
+        latest_economic_action_sequences = snapshot.temporal.latest_economic_sequences;
+        latest_board_action_rounds = snapshot.temporal.latest_board_rounds;
+        latest_economic_action_rounds = snapshot.temporal.latest_economic_rounds;
+        combat_sequence = snapshot.combat.combat_sequence;
+        last_combat_damage_events = snapshot.combat.damage;
+        combat_damage_events_truncated = snapshot.combat.damage_truncated;
+        last_combat_attack_events = snapshot.combat.attacks;
+        combat_attack_events_truncated = snapshot.combat.attacks_truncated;
+        last_combat_death_events = snapshot.combat.deaths;
+        combat_death_events_truncated = snapshot.combat.deaths_truncated;
+        last_economy_resolution_events = snapshot.combat.economy_resolutions;
+        last_pvp_result_credit_events = snapshot.combat.pvp_credits;
+
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            if (!player_envs[i].restore_snapshot(snapshot.players[i]) ||
+                !composition_intelligence_players[i].restore_snapshot(snapshot.composition_players[i]))
+                return false;
+            if (snapshot.strategic_runtimes[i] &&
+                !strategic_runtimes[i]->restore_snapshot(*snapshot.strategic_runtimes[i]))
+                return false;
+            if (!strategic_action_executors[i].restore_snapshot(snapshot.strategic_action_executors[i]))
+                return false;
+        }
+        composition_outcome_baselines = snapshot.composition_outcome_baselines;
+        composition_intelligence_candidates = snapshot.composition_candidates;
+        composition_intelligence_native_candidates = snapshot.native_composition_candidates;
+        composition_intelligence_native_diagnostics = snapshot.native_composition_diagnostics;
+        composition_intelligence_catalog_diagnostics = snapshot.composition_catalog_diagnostics;
+        composition_intelligence_sequence = snapshot.composition_sequence;
+        composition_intelligence_enabled = snapshot.composition_enabled;
+        composition_diagnostics_enabled = snapshot.composition_diagnostics_enabled;
+        composition_diagnostics_debug = snapshot.composition_diagnostics_debug;
+        composition_diagnostics_mode = snapshot.composition_diagnostics_mode;
+        strategic_planner_commitments = snapshot.strategic_commitments;
+        strategic_context_sequences = snapshot.strategic_context_sequences;
+        pending_combat_prediction_evidence = snapshot.pending_combat_prediction_evidence;
+        pending_combat_prediction_events = snapshot.pending_combat_prediction_events;
+        strategic_external_active_identity = snapshot.strategic_external_active_identity;
+        strategic_external_active_version = snapshot.strategic_external_active_version;
+        strategic_refresh_failure_reasons = snapshot.strategic_refresh_failure_reasons;
+        strategic_pivot_generation_diagnostics = snapshot.strategic_pivot_generation_diagnostics;
+        strategic_opportunity_costs = snapshot.strategic_opportunity_costs;
+        strategic_board_contribution_evidence = snapshot.strategic_board_contribution_evidence;
+        alive_players = snapshot.alive_players;
+        done = snapshot.done;
+        closed = snapshot.closed;
+        round_actions = snapshot.round_actions;
+        round_finished = snapshot.round_finished;
+
+        for (auto& cache : board_evaluation_cache) cache.invalidate();
+        for (auto& cache : strategic_item_fit_caches) if (cache) cache->clear();
+        return true;
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+
+        // Capture the current complete state before the first mutation. If any
+        // owner restore rejects or throws during allocation, restore the prior
+        // checkpoint before returning; if rollback itself cannot complete,
+        // terminate rather than leave a live Engine in a mixed state.
+        auto rollback = capture_snapshot();
+        try {
+            if (apply_snapshot(snapshot)) return true;
+        } catch (...) {
+        }
+        try {
+            if (apply_snapshot(rollback)) return false;
+        } catch (...) {
+        }
+        std::terminate();
+    }
+
+    static std::string build_catalog_fingerprint(const ChampionCatalog& source) {
+        nlohmann::json identity = nlohmann::json::array();
+        for (const auto& champion : source.all()) {
+            nlohmann::json row;
+            row["internal_id"] = champion.internal_id;
+            row["api_name"] = champion.api_name;
+            row["character_name"] = champion.character_name;
+            row["name"] = champion.name;
+            row["cost"] = champion.cost;
+            row["role"] = champion.role;
+            row["role_name"] = champion.role_name;
+            row["traits"] = champion.traits;
+            row["stats"] = {
+                {"max_hp", champion.stats.max_hp},
+                {"attack_damage", champion.stats.attack_damage},
+                {"attack_speed", champion.stats.attack_speed},
+                {"armor", champion.stats.armor},
+                {"magic_resist", champion.stats.magic_resist},
+                {"attack_range", champion.stats.attack_range}
+            };
+            row["combat_profile"] = {
+                {"role", champion.combat_profile.role},
+                {"role_name", champion.combat_profile.role_name},
+                {"frontline", champion.combat_profile.frontline},
+                {"backline", champion.combat_profile.backline},
+                {"is_tank", champion.combat_profile.is_tank},
+                {"is_carry", champion.combat_profile.is_carry},
+                {"is_support", champion.combat_profile.is_support},
+                {"is_fighter", champion.combat_profile.is_fighter},
+                {"is_assassin", champion.combat_profile.is_assassin},
+                {"attack_range", champion.combat_profile.attack_range},
+                {"attack_speed", champion.combat_profile.attack_speed},
+                {"attack_damage", champion.combat_profile.attack_damage},
+                {"armor", champion.combat_profile.armor},
+                {"magic_resist", champion.combat_profile.magic_resist},
+                {"max_hp", champion.combat_profile.max_hp},
+                {"max_mana", champion.combat_profile.max_mana}
+            };
+            row["ability"] = {
+                {"name", champion.ability.name},
+                {"description", champion.ability.description},
+                {"icon", champion.ability.icon}
+            };
+            row["ability"]["variables"] = nlohmann::json::array();
+            for (const auto& variable : champion.ability.variables) {
+                row["ability"]["variables"].push_back({
+                    {"name", variable.name}, {"values", variable.values}
+                });
+            }
+            row["icon"] = champion.icon;
+            row["square_icon"] = champion.square_icon;
+            row["tile_icon"] = champion.tile_icon;
+            identity.push_back(std::move(row));
+        }
+        return semantic::sha256_hex(identity.dump(-1, ' ', false));
+    }
 
     explicit Impl(
         std::uint64_t initial_seed,
@@ -543,6 +1241,7 @@ struct TFTEngine::Impl {
         catalog = std::make_unique<ChampionCatalog>(
             resolved_path
         );
+        champion_catalog_fingerprint = build_catalog_fingerprint(*catalog);
 
         const char* feature_enabled = std::getenv("TFT_COMPOSITION_INTELLIGENCE_ENABLED");
         composition_intelligence_enabled = feature_enabled &&
@@ -550,7 +1249,16 @@ struct TFTEngine::Impl {
              std::string(feature_enabled) == "true" ||
              std::string(feature_enabled) == "yes");
 
-        const char* diagnostics_mode = std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE");
+        // Full composition diagnostics are an opt-in Viewer facility. Training
+        // must remain free of audit serialization even if a shell/user profile
+        // happens to export TFT_COMPOSITION_DIAGNOSTICS_MODE.
+        const char* viewer_diagnostics = std::getenv("TFT_VIEWER_DIAGNOSTICS");
+        const bool viewer_diagnostics_enabled = viewer_diagnostics &&
+            (std::string(viewer_diagnostics) == "1" ||
+             std::string(viewer_diagnostics) == "true" ||
+             std::string(viewer_diagnostics) == "yes");
+        const char* diagnostics_mode = viewer_diagnostics_enabled
+            ? std::getenv("TFT_COMPOSITION_DIAGNOSTICS_MODE") : nullptr;
         composition_diagnostics_mode = diagnostics_mode && *diagnostics_mode
             ? std::string(diagnostics_mode) : std::string("off");
         if (composition_diagnostics_mode == "audit" || composition_diagnostics_mode == "debug") {
@@ -1044,7 +1752,6 @@ struct TFTEngine::Impl {
                         ", pool_remaining=" + std::to_string(pool.remaining()) +
                         ", source=set18_pve_component_pool");
                 }
-                refresh_masks(player_index);
             }
             return;
         }
@@ -1069,7 +1776,6 @@ struct TFTEngine::Impl {
                     ", item=" + item_id +
                     ", source=set18_pve_boss_reward");
             }
-            refresh_masks(player_index);
         }
     }
     void sync_unit_items_from_engine(std::size_t player_index, const std::string& uuid) {
@@ -1116,8 +1822,20 @@ struct TFTEngine::Impl {
             batch.board_target_mask;
         current.board_source_mask =
             batch.board_source_mask;
+        for (std::size_t source = 0; source < kBoardSlots; ++source) {
+            for (std::size_t target = 0; target < kBoardSlots; ++target) {
+                current.board_move_target_masks[source * kBoardSlots + target] =
+                    batch.board_move_target_masks[source][target];
+            }
+        }
         current.bench_move_source_mask =
             batch.bench_move_source_mask;
+        for (std::size_t source = 0; source < kBenchSlots; ++source) {
+            for (std::size_t target = 0; target < kBoardSlots; ++target) {
+                current.bench_to_board_target_masks[source * kBoardSlots + target] =
+                    batch.bench_to_board_target_masks[source][target];
+            }
+        }
 
         // Item masks are generated from the exact per-player ItemEngine state.
         auto& player = player_envs[player_index];
@@ -1182,29 +1900,21 @@ struct TFTEngine::Impl {
 
         }
 
-        for (std::size_t source = 0;
-             source < kBoardSlots;
-             ++source) {
-            for (std::size_t target = 0;
-                 target < kBoardSlots;
-                 ++target) {
-                current.board_move_target_masks[
-                    source * kBoardSlots + target
-                ] = batch.board_move_target_masks[source][target];
-            }
+        // Eliminated players receive the exact transport-safe PASS mask from
+        // the Engine. The Trainer must not infer liveness and synthesize masks.
+        if (!player.info.alive) {
+            current = PlayerActionMasks{};
+            current.type_mask[6] = 1;
+            current.shop_mask[0] = 1;
+            current.bench_source_mask[0] = 1;
+            current.board_target_mask[0] = 1;
+            current.board_source_mask[0] = 1;
+            current.bench_move_source_mask[0] = 1;
+            current.board_move_target_masks[0] = 1;
+            current.bench_to_board_target_masks[0] = 1;
         }
-
-        for (std::size_t source = 0;
-             source < kBenchSlots;
-             ++source) {
-            for (std::size_t target = 0;
-                 target < kBoardSlots;
-                 ++target) {
-                current.bench_to_board_target_masks[
-                    source * kBoardSlots + target
-                ] = batch.bench_to_board_target_masks[source][target];
-            }
-        }
+        ++player.mask_generation;
+        player.move_preflight.valid = false;
     }
 
     // ========================================================
@@ -1278,8 +1988,6 @@ struct TFTEngine::Impl {
             }
             player_envs[i].board_move_age.fill(kActionMemoryHorizon);
             player_envs[i].actions_taken_this_round = 0;
-            player_envs[i].action_serial = 0;
-            player_envs[i].recent_purchases.clear();
 
             // Impede que o histórico de uma partida anterior
             // interfira no novo episódio.
@@ -1372,19 +2080,73 @@ struct TFTEngine::Impl {
 
     // Preflight sem efeitos colaterais: valida a ação selecionada contra
     // o estado atual antes que qualquer jogador seja processado.
+    bool action_mask_permitted(std::size_t player_id, const PlayerAction& action) const {
+        if (player_id >= kPlayersPerLobby) return false;
+        const auto& values = action.values;
+        const auto type = values[0];
+        if (type < 0 || static_cast<std::size_t>(type) >= player_envs[player_id].action_masks.type_mask.size())
+            return false;
+        const auto& masks = player_envs[player_id].action_masks;
+        if (!masks.type_mask[static_cast<std::size_t>(type)]) return false;
+        const auto in_range = [](std::int32_t value, std::size_t size) {
+            return value >= 0 && static_cast<std::size_t>(value) < size;
+        };
+        switch (type) {
+            case 0:
+                return in_range(values[1], kShopSlots) && masks.shop_mask[values[1]];
+            case 1:
+            case 2:
+            case 6:
+                return true;
+            case 3:
+                return in_range(values[2], kBenchSlots) && in_range(values[3], kBoardSlots) &&
+                    masks.bench_to_board_target_masks[static_cast<std::size_t>(values[2]) * kBoardSlots +
+                        static_cast<std::size_t>(values[3])];
+            case 4:
+                return in_range(values[4], kBoardSlots) && in_range(values[5], kBoardSlots) &&
+                    masks.board_move_target_masks[static_cast<std::size_t>(values[4]) * kBoardSlots +
+                        static_cast<std::size_t>(values[5])];
+            case 5:
+                return in_range(values[2], kBenchSlots) && masks.bench_source_mask[values[2]];
+            case 7: {
+                if (!in_range(values[1], masks.item_inventory_mask.size())) return false;
+                const auto* pending_anvil = player_envs[player_id].item_engine
+                    ? player_envs[player_id].item_engine->pending_anvil() : nullptr;
+                const auto target = pending_anvil ? 0 : values[2];
+                return masks.item_inventory_mask[values[1]] && in_range(target, masks.item_target_mask.size()) &&
+                    masks.item_target_mask[target];
+            }
+            case 8:
+                return in_range(values[1], masks.item_component_first_mask.size()) &&
+                    in_range(values[2], masks.item_component_first_mask.size()) &&
+                    in_range(values[3], masks.item_target_mask.size()) &&
+                    masks.item_component_pair_masks[static_cast<std::size_t>(values[1]) * masks.item_component_first_mask.size() +
+                        static_cast<std::size_t>(values[2])] && masks.item_target_mask[values[3]];
+            default:
+                return false;
+        }
+    }
+
     void validate_action_against_masks(
         std::size_t player_index,
         const PlayerAction& action
-    ) const {
+    ) {
+        auto& player = player_envs[player_index];
+        player.move_preflight.valid = false;
         const auto& values = action.values;
         const auto type = static_cast<std::size_t>(values[0]);
-        const auto& player_masks = player_envs[player_index].action_masks;
+        const auto& player_masks = player.action_masks;
+        std::optional<decltype(build_decision_state(player_index))> movement_state;
+        const auto& get_movement_state = [&]() -> const auto& {
+            if (!movement_state) movement_state.emplace(build_decision_state(player_index));
+            return *movement_state;
+        };
 
         // A tentativa de implantar além do nível deve ser rejeitada com
         // penalidade mesmo quando MOVE_BENCH segue habilitado por existir
         // outra substituição válida no mesmo estado.
         if (type == 3) {
-            const auto state = build_decision_state(player_index);
+            const auto& state = get_movement_state();
             const auto source = static_cast<std::size_t>(values[2]);
             const auto target = static_cast<std::size_t>(values[3]);
             const auto occupied = static_cast<std::size_t>(
@@ -1401,82 +2163,50 @@ struct TFTEngine::Impl {
                 && !state.board[target].has_value()
                 && occupied >= static_cast<std::size_t>(state.economy.level)
             ) {
+                player.move_preflight.action = values;
+                player.move_preflight.mask_generation = player.mask_generation;
+                player.move_preflight.allowed = false;
+                player.move_preflight.capacity_violation = true;
+                player.move_preflight.block_reason.clear();
+                player.move_preflight.valid = true;
                 return;
             }
         }
 
-        // Se o movimento e estruturalmente valido, mas foi bloqueado
-        // pelo AntiLoop, deixe-o chegar ao fluxo de execucao mesmo quando
-        // nao restam movimentos validos desse tipo. A execucao registra a
-        // tentativa e o motivo do bloqueio sem alterar o tabuleiro.
-        // Sem este desvio, o type_mask desabilitado faz o preflight lancar
-        // antes de record_execution_attempt()/record_execution_block().
+        // A ActionMaskEngine executa a validação estrutural e o AntiLoop
+        // completo (incluindo estados já visitados). O resultado é reutilizado
+        // pelo handler somente enquanto a geração das máscaras for a mesma.
         if (type == 3 || type == 4) {
-            const auto state = build_decision_state(player_index);
-            std::optional<std::string> block_reason;
+            const auto& state = get_movement_state();
+            std::string block_reason;
+            const bool move_allowed = type == 3
+                ? action_mask_engine.is_bench_to_board_move_allowed(
+                    state, player.anti_loop, values[2], values[3], &block_reason)
+                : action_mask_engine.is_board_move_allowed(
+                    state, player.anti_loop, values[4], values[5], &block_reason);
 
-            if (type == 3) {
-                const auto source = values[2];
-                const auto target = values[3];
-                const auto validation =
-                    decision::MoveValidator::validate_bench_to_board_move(
-                        state.board,
-                        state.bench,
-                        source,
-                        target
+            if (!move_allowed) {
+                if (block_reason == "invalid") {
+                    throw std::invalid_argument(
+                        "Movimento invalido: origem vazia, destino ocupado "
+                        "ou posicoes incompatíveis."
                     );
-
-                if (validation.is_valid()) {
-                    const auto source_index =
-                        static_cast<std::size_t>(source);
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.bench[source_index]->identity
-                        };
-                    block_reason =
-                        player_envs[player_index].anti_loop.get_block_reason(
-                            "bench_to_board",
-                            source,
-                            target,
-                            unit_identity
-                        );
                 }
-            } else {
-                const auto source = values[4];
-                const auto target = values[5];
-                const auto validation =
-                    decision::MoveValidator::validate_board_move(
-                        state.board,
-                        source,
-                        target
-                    );
-
-                if (validation.is_valid() &&
-                    validation.move_type.has_value()) {
-                    const auto source_index =
-                        static_cast<std::size_t>(source);
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.board[source_index]->identity
-                        };
-                    const std::string move_type =
-                        *validation.move_type ==
-                            decision::MoveType::BOARD_SWAP
-                            ? "board_swap"
-                            : "board_move";
-                    block_reason =
-                        player_envs[player_index].anti_loop.get_block_reason(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity
-                        );
-                }
-            }
-
-            if (block_reason.has_value()) {
+                player.move_preflight.action = values;
+                player.move_preflight.mask_generation = player.mask_generation;
+                player.move_preflight.allowed = false;
+                player.move_preflight.capacity_violation = false;
+                player.move_preflight.block_reason = block_reason;
+                player.move_preflight.valid = true;
                 return;
             }
+
+            player.move_preflight.action = values;
+            player.move_preflight.mask_generation = player.mask_generation;
+            player.move_preflight.allowed = true;
+            player.move_preflight.capacity_violation = false;
+            player.move_preflight.block_reason.clear();
+            player.move_preflight.valid = true;
         }
 
         if (type >= player_masks.type_mask.size() || player_masks.type_mask[type] != 1) {
@@ -1523,37 +2253,6 @@ struct TFTEngine::Impl {
                 );
             }
             return;
-        }
-
-        // Movimentos estruturalmente válidos que o AntiLoop bloqueia
-        // ainda devem chegar à engine para contabilizar a tentativa.
-        if (type == 3 || type == 4) {
-            const auto state = build_decision_state(player_index);
-            bool valid_move = false;
-
-            if (type == 3) {
-                valid_move =
-                    decision::MoveValidator::validate_bench_to_board_move(
-                        state.board,
-                        state.bench,
-                        values[2],
-                        values[3]
-                    ).is_valid();
-            } else {
-                valid_move =
-                    decision::MoveValidator::validate_board_move(
-                        state.board,
-                        values[4],
-                        values[5]
-                    ).is_valid();
-            }
-
-            if (!valid_move) {
-                throw std::invalid_argument(
-                    "Movimento invalido: origem vazia, destino ocupado "
-                    "ou posicoes incompatíveis."
-                );
-            }
         }
     }
 
@@ -1678,7 +2377,23 @@ struct TFTEngine::Impl {
         const auto signature = board_evaluation_signature(player_index);
         if (cached.matches(signature))
             return cached.value();
-        // Board evaluation consumes the same native composition version as
+        const auto result = board_evaluation_impl(player_index, nullptr);
+        cached.store(signature, result);
+        return result;
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_without_unit(
+        std::size_t player_index, const std::string& unit_uuid) const {
+        if (unit_uuid.empty()) return {};
+        return board_evaluation_impl(player_index, &unit_uuid);
+    }
+
+    strategy::BoardEvaluationResult board_evaluation_impl(
+        std::size_t player_index, const std::string* excluded_uuid,
+        bool include_strategy_context = true) const {
+        // Viewer diagnostics may include the native planner's strategic context.
+        // Board-quality reward deliberately disables it so this component cannot
+        // become a proxy for Evaluator/planner agreement or duplicate issue #663.
         const auto active_composition =
             composition_intelligence_players[player_index].active.current();
         const auto classify_unit = [&](const UnitInstance& unit, const ChampionDefinition& def) {
@@ -1701,7 +2416,7 @@ struct TFTEngine::Impl {
         std::vector<strategy::BoardUnitProfile> board_profiles(kBoardSlots);
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             const auto& unit = player_envs[player_index].board[slot];
-            if (!unit) continue;
+            if (!unit || (excluded_uuid && unit->uuid == *excluded_uuid)) continue;
             const auto* def = catalog->find_by_id(unit->champion_internal_id);
             if (def) {
                 board_roles[slot] = classify_unit(*unit, *def).positioning_role;
@@ -1723,11 +2438,17 @@ struct TFTEngine::Impl {
         }
 
         strategy::StrategicBoardContext strategic_context;
-        strategic_context.level = player_envs[player_index].economy.level;
-        strategic_context.trait_milestones = trait_milestones;
+        // Keep level out of the board-quality potential: XP/level decisions
+        // belong to the economic component (#662), not board quality (#661).
+        // A fixed mature reference prevents a level-up alone from changing the
+        // board score while stage weighting is handled by the reward contract.
+        strategic_context.level = include_strategy_context
+            ? player_envs[player_index].economy.level : 10;
+        if (include_strategy_context)
+            strategic_context.trait_milestones = trait_milestones;
         std::vector<int> main_carry_positions;
         std::int32_t native_main_carry_id = -1;
-        if (active_composition) {
+        if (include_strategy_context && active_composition) {
             const auto& candidate = active_composition->candidate;
             native_main_carry_id = candidate.main_carry_id;
             for (const auto& target : candidate.units) {
@@ -1748,10 +2469,11 @@ struct TFTEngine::Impl {
         }
         // Only the explicitly owned native main-carry identity is marked as
         // main carry. Do not guess a replacement from legacy fit heuristics.
-        if (native_main_carry_id >= 0) {
+        if (include_strategy_context && native_main_carry_id >= 0) {
             for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
                 const auto& unit = player_envs[player_index].board[slot];
-                if (unit && unit->champion_internal_id == native_main_carry_id &&
+                if (unit && (!excluded_uuid || unit->uuid != *excluded_uuid) &&
+                    unit->champion_internal_id == native_main_carry_id &&
                     board_roles[slot] == PositioningEngine::carry) {
                     main_carry_positions.push_back(static_cast<int>(slot));
                     break;
@@ -1760,24 +2482,109 @@ struct TFTEngine::Impl {
         }
 
         std::vector<strategy::BenchUnitProfile> bench_profiles;
-        bench_profiles.reserve(kBenchSlots);
-        for (const auto& unit : player_envs[player_index].bench) {
-            if (!unit) continue;
-            const auto* def = catalog->find_by_id(unit->champion_internal_id);
-            if (!def) continue;
-            bench_profiles.push_back({
-                classify_unit(*unit, *def).positioning_role,
-                unit->star
-            });
+        if (include_strategy_context) {
+            bench_profiles.reserve(kBenchSlots);
+            for (const auto& unit : player_envs[player_index].bench) {
+                if (!unit) continue;
+                const auto* def = catalog->find_by_id(unit->champion_internal_id);
+                if (!def) continue;
+                bench_profiles.push_back({
+                    classify_unit(*unit, *def).positioning_role,
+                    unit->star
+                });
+            }
         }
 
         // Trait milestones contribute a bounded coherence diagnostic. The
         // separate synergy reward remains the primary active-trait signal.
-        const auto result = strategy::BoardEvaluation::evaluate(
+        return strategy::BoardEvaluation::evaluate(
             board_roles, bench_profiles, 0.0, main_carry_positions,
             board_profiles, strategic_context);
-        cached.store(signature, result);
-        return result;
+    }
+
+    // Reward potential built only from factual board composition, native
+    // unit profiles, board geometry and active trait milestones. Strategic
+    // planner fit/direction/core targets are intentionally excluded.
+    double board_quality_score(std::size_t player_index) const {
+        const auto evaluation = board_evaluation_impl(player_index, nullptr, false);
+        const double synergy = synergy_score(player_index);
+        return RewardManager::calculate_board_quality_score(
+            evaluation.positional_score,
+            evaluation.structural_score,
+            synergy);
+    }
+
+    // Monotonic level-plus-progress coordinate. It preserves progress across
+    // level-ups instead of making a successful level-up look like an XP regression.
+    double economic_xp_progress(const PlayerEconomy& economy) const noexcept {
+        const auto required = economy_engine.get_xp_to_next(economy);
+        const double fraction = required > 0
+            ? std::clamp(static_cast<double>(economy.xp) / required, 0.0, 1.0)
+            : 0.0;
+        return static_cast<double>(std::max(
+            0, economy.level - EconomyEngine::STARTING_LEVEL)) + fraction;
+    }
+
+    // Native actionable shop opportunity: only affordable offers that advance
+    // an already-owned copy toward its next star count. No strategic recommendation is consulted.
+    double economic_shop_opportunity_score(
+        std::size_t player_index, std::int32_t minimum_gold_reserve = 0
+    ) const {
+        if (player_index >= player_envs.size() || !catalog) return 0.0;
+        const auto& player = player_envs[player_index];
+        if (!player.shop) return 0.0;
+
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned;
+        std::unordered_map<std::int32_t, std::int32_t> highest_star;
+        const auto record_owned = [&](const auto& slot) {
+            if (!slot || slot->champion_internal_id < 0 ||
+                slot->star < 1 || slot->star > 3) return;
+            auto& counts = owned[slot->champion_internal_id];
+            ++counts[static_cast<std::size_t>(slot->star)];
+            highest_star[slot->champion_internal_id] = std::max(
+                highest_star[slot->champion_internal_id], slot->star);
+        };
+        for (const auto& unit : player.board) record_owned(unit);
+        for (const auto& unit : player.bench) record_owned(unit);
+
+        std::int32_t gold = player.economy.gold;
+        std::int32_t free_bench_slots = static_cast<std::int32_t>(
+            std::count_if(player.bench.begin(), player.bench.end(),
+                [](const auto& unit) { return !unit.has_value(); }));
+        double score = 0.0;
+        for (const auto& offer : player.shop->offers()) {
+            if (!offer || free_bench_slots <= 0) continue;
+            const auto* definition = catalog->find_by_id(offer->champion_internal_id);
+            if (!definition || definition->cost <= 0 ||
+                definition->cost > gold - std::max(0, minimum_gold_reserve)) continue;
+            const auto id = offer->champion_internal_id;
+            const auto high = highest_star[id];
+            if (high < 1 || high >= 3) continue;
+            auto& counts = owned[id];
+            const auto before = strategy::copies_toward_next_star(counts, high);
+            // Simulate buying this affordable copy even when it is the first
+            // or second of three needed to complete a higher-star merge.
+            ++counts[1];
+            const auto after = strategy::copies_toward_next_star(counts, high);
+            const auto marginal = std::max(0, after - before);
+            score += 0.5 * static_cast<double>(marginal);
+            gold -= definition->cost;
+            --free_bench_slots;
+        }
+        return std::clamp(score, 0.0, 1.0);
+    }
+
+    double economic_capacity_pressure(std::size_t player_index,
+                                      std::int32_t board_count) const {
+        if (player_index >= player_envs.size()) return 0.0;
+        const auto& player = player_envs[player_index];
+        if (board_count < player.economy.level) return 0.0;
+        const bool reserve_on_bench = std::any_of(
+            player.bench.begin(), player.bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        const bool actionable_shop_reserve =
+            economic_shop_opportunity_score(player_index) > 0.0;
+        return reserve_on_bench || actionable_shop_reserve ? 1.0 : 0.0;
     }
 
     double positioning_score(std::size_t player_index) const {
@@ -1788,8 +2595,8 @@ struct TFTEngine::Impl {
 
     double combat_reward(bool won, int damage_dealt, int damage_taken,
                          int enemy_alive, int own_alive) const {
-        return reward_model::combat(
-            won, damage_dealt, damage_taken, enemy_alive, own_alive);
+        return RewardManager::calculate_native_combat_reward(
+            won, damage_dealt, damage_taken, enemy_alive, own_alive, true).total;
     }
 
     template <typename Economy, typename Player, typename Shop, typename Pool, typename TraitMilestones>
@@ -2046,6 +2853,62 @@ struct TFTEngine::Impl {
                         planner_context.anchor_candidates.end());
                 }
 
+                // Publish the exact alternatives produced from this strategic
+                // evidence snapshot. They remain candidates, not planner-selected
+                // actions or evaluator labels.
+                {
+                    nlohmann::json candidate_set = nlohmann::json::object();
+                    candidate_set["schema_version"] = 1;
+                    candidate_set["match_id"] = episode_id;
+                    candidate_set["player_id"] = static_cast<std::int32_t>(i);
+                    candidate_set["round"] = static_cast<std::uint32_t>(current_round);
+                    candidate_set["source_sequence"] = strategic_context_sequences[i] + 1;
+                    candidate_set["producer"] = "NativeStrategicCompositionGenerator";
+                    candidate_set["valid"] = true;
+                    candidate_set["has_options"] = !planner_context.anchor_candidates.empty();
+                    candidate_set["options"] = nlohmann::json::array();
+                    for (const auto& candidate : planner_context.anchor_candidates) {
+                        const auto& unit = candidate.unit;
+                        nlohmann::json option = nlohmann::json::object();
+                        option["composition_identity"] = candidate.composition_identity;
+                        option["direction"] = candidate.target_composition_direction;
+                        option["candidate_unit_ids"] = candidate.candidate_unit_ids;
+                        option["main_carry_id"] = candidate.main_carry_id;
+                        option["traits"] = candidate.candidate_traits;
+                        option["evidence"] = candidate.evidence;
+                        option["anchor_value"] = candidate.anchor_value;
+                        option["transition_cost"] = candidate.transition_cost;
+                        option["contestation"] = candidate.contestation;
+                        option["reusable_owned_units"] = candidate.reusable_owned_units;
+                        option["shop_available"] = candidate.shop_available;
+                        nlohmann::json anchor_unit = nlohmann::json::object();
+                        anchor_unit["champion_id"] = unit.champion_id;
+                        anchor_unit["champion_key"] = unit.champion_key;
+                        anchor_unit["cost"] = unit.cost;
+                        anchor_unit["star"] = unit.star;
+                        anchor_unit["copies_owned"] = unit.copies_owned;
+                        anchor_unit["on_board"] = unit.on_board;
+                        anchor_unit["on_bench"] = unit.on_bench;
+                        anchor_unit["is_core"] = unit.is_core;
+                        anchor_unit["board_contribution"] = unit.board_contribution;
+                        anchor_unit["board_contribution_available"] = unit.board_contribution_available;
+                        anchor_unit["composition_fit"] = unit.composition_fit;
+                        anchor_unit["item_fit"] = unit.item_fit;
+                        anchor_unit["item_fit_available"] = unit.item_fit_available;
+                        anchor_unit["item_fit_source"] = unit.item_fit_source;
+                        anchor_unit["item_fit_uncertainty"] = unit.item_fit_uncertainty;
+                        anchor_unit["traits"] = unit.traits;
+                        anchor_unit["copies_by_star"] = nlohmann::json::array({
+                            unit.copies_by_star[0], unit.copies_by_star[1],
+                            unit.copies_by_star[2], unit.copies_by_star[3]
+                        });
+                        option["anchor_unit"] = std::move(anchor_unit);
+                        candidate_set["options"].push_back(std::move(option));
+                    }
+                    composition_intelligence_players[i].composition_candidate_set =
+                        std::move(candidate_set);
+                }
+
                 auto planner_commitment = strategic_planner_commitments[i];
                 if (planner_commitment.composition_direction.empty() && source_active &&
                     !planner_context.current_composition_direction.empty()) {
@@ -2059,9 +2922,31 @@ struct TFTEngine::Impl {
                         planner_context.current_composition_direction;
                 }
                 strategy::StrategicPlanDecision planner_decision;
-                if (planner_context.current_composition_direction.empty()) {
+                const bool pending_initial_direction = !source_active &&
+                    !strategic_planner_commitments[i].composition_direction.empty();
+                if (pending_initial_direction) {
+                    // Persist the first evidence-backed direction until the
+                    // canonical ActiveCompositionManager publishes its owner.
+                    // Re-running InitialSelection on every action discarded the
+                    // local StrategicCommitment copy and made the target appear
+                    // to change with each transient shop/board snapshot.
+                    planner_decision.composition_decision =
+                        strategy::CompositionDecision::Keep;
+                    planner_decision.reason = strategy::StrategicReason::AnchorOpportunity;
+                    planner_decision.target_composition_direction =
+                        strategic_planner_commitments[i].composition_direction;
+                    planner_decision.confidence =
+                        strategic_planner_commitments[i].confidence;
+                    planner_decision.decision_path_reason =
+                        "pending_initial_direction_preserved_until_native_composition";
+                } else if (planner_context.current_composition_direction.empty()) {
                     planner_decision =
                         strategy::StrategicPlanner{}.evaluate(planner_context, planner_commitment);
+                    // StrategicPlanner mutates its commitment by reference. Keep
+                    // that selection in the per-player Engine-owned state; the
+                    // previous local copy was discarded at the end of this refresh.
+                    if (!planner_commitment.composition_direction.empty())
+                        strategic_planner_commitments[i] = planner_commitment;
                 } else {
                     planner_decision.target_composition_direction =
                         planner_context.current_composition_direction;
@@ -2295,7 +3180,9 @@ struct TFTEngine::Impl {
                         pivot_generation_diagnostic =
                             "pivot_input_built:" + selected_direction +
                             ";preliminary_score=" +
-                            std::to_string(best_feasible_pivot_score);
+                            std::to_string(best_feasible_pivot_score) +
+                            ";source_version=" +
+                            std::to_string(native_input.pivot_candidate->source_composition_version);
                     }
                 }
 
@@ -2320,8 +3207,19 @@ struct TFTEngine::Impl {
                 if (native_result.anchors.pivot_candidate.is_valid()) {
                     pivot_generation_diagnostic += ";pivot_published";
                 } else if (native_input.pivot_candidate) {
-                    pivot_generation_diagnostic += ";runtime_rejected:" +
-                        native_result.diagnostics.transition_reason;
+                    const bool pivot_committed =
+                        native_result.diagnostics.pivot_confirmation &&
+                        native_result.diagnostics.pivot_confirmation->status ==
+                            strategy::PivotConfirmationStatus::Confirmed;
+                    if (pivot_committed) {
+                        // Confirmation atomically publishes the destination and
+                        // clears the transient candidate from the canonical snapshot.
+                        // Do not misreport that successful promotion as rejection.
+                        pivot_generation_diagnostic += ";pivot_committed_atomically";
+                    } else {
+                        pivot_generation_diagnostic += ";runtime_rejected:" +
+                            native_result.diagnostics.transition_reason;
+                    }
                 }
                 strategic_pivot_generation_diagnostics[i] =
                     std::move(pivot_generation_diagnostic);
@@ -2903,11 +3801,8 @@ struct TFTEngine::Impl {
             // Economic posture and marginal action are independent shadow
             // evaluations. Neither is allowed to alter the policy action path.
             static const strategy::EconomicController economic_controller{};
-            static const strategy::ActionEvaluator action_evaluator{};
             const auto economic_decision =
                 economic_controller.evaluate(evidence_context.planner_context);
-            auto action_decision = action_evaluator.evaluate(
-                evidence_context.planner_context, economic_decision);
 
             // Composition Intelligence remains opt-in for engine consumers; native
             // PPO training explicitly enables it in train_native.py.
@@ -2919,8 +3814,24 @@ struct TFTEngine::Impl {
                 namespace ci = composition_intelligence;
                 auto& runtime = composition_intelligence_players[i];
                 const auto round_id = static_cast<std::uint32_t>(current_round);
+                // Candidate alternatives are generated from this exact native
+                // decision context before Composition Intelligence begins its
+                // per-cycle reset. Preserve only a set whose identity matches
+                // the sequence being published; begin_cycle clears prior-cycle
+                // planner outputs and must not erase this fresh PPO sidecar.
+                auto current_candidate_set = std::move(runtime.composition_candidate_set);
+                if (!current_candidate_set.is_object() ||
+                    current_candidate_set.value("schema_version", 0) != 1 ||
+                    current_candidate_set.value("match_id", std::uint64_t{0}) != episode_id ||
+                    current_candidate_set.value("player_id", -1) != static_cast<std::int32_t>(i) ||
+                    current_candidate_set.value("round", std::uint32_t{0}) != round_id ||
+                    current_candidate_set.value("source_sequence", std::uint64_t{0}) !=
+                        strategic_context_sequences[i]) {
+                    current_candidate_set = nullptr;
+                }
                 runtime.begin_cycle(episode_id, static_cast<std::int32_t>(i), round_id,
-                    composition_diagnostics_enabled, composition_diagnostics_debug);
+                    composition_diagnostics_enabled, composition_diagnostics_debug,
+                    std::move(current_candidate_set));
                 const auto active_before = runtime.active.current();
                 ci::CompositionEvaluationContext composition_context;
                 // TransitionManager hysteresis is scoped to the real match/player
@@ -2937,6 +3848,9 @@ struct TFTEngine::Impl {
                 std::unordered_map<std::int32_t, ci::UnitPriorityEvidence> unit_evidence;
                 std::unordered_set<std::int32_t> on_board_ids;
                 std::unordered_map<std::string, std::int32_t> board_trait_counts;
+                std::unordered_map<std::int32_t, double> board_contribution_sum;
+                std::unordered_map<std::int32_t, double> synergy_contribution_sum;
+                std::unordered_map<std::int32_t, std::int32_t> contribution_samples;
                 for (const auto& board_unit : player_envs[i].board) {
                     if (!board_unit) continue;
                     const auto* definition = catalog->find_by_id(board_unit->champion_internal_id);
@@ -2969,6 +3883,21 @@ struct TFTEngine::Impl {
                         observed.board_contribution_available = false;
                         observed.synergy_contribution_available = false;
                     }
+                    // Attribute each occupied physical board slot independently.
+                    // The normalized values are deterministic same-snapshot
+                    // counterfactual signals, not calibrated future-value estimates.
+                    if (on_board && !unit.uuid.empty()) {
+                        const auto full_board = board_evaluation(i);
+                        const auto without_unit = board_evaluation_without_unit(i, unit.uuid);
+                        if (full_board.unit_count > without_unit.unit_count) {
+                            const double board_delta = full_board.total_score - without_unit.total_score;
+                            const double synergy_delta =
+                                full_board.trait_coherence_score - without_unit.trait_coherence_score;
+                            board_contribution_sum[id] += std::clamp(0.5 + board_delta, 0.0, 1.0);
+                            synergy_contribution_sum[id] += std::clamp(0.5 + 3.0 * synergy_delta, 0.0, 1.0);
+                            ++contribution_samples[id];
+                        }
+                    }
                     observed.champion_id = id;
                     const auto physical_tiers = physical_star_counts_by_unit.find(id);
                     observed.copies = physical_tiers != physical_star_counts_by_unit.end()
@@ -2997,11 +3926,14 @@ struct TFTEngine::Impl {
                             evidence.synergy_contribution = 0.0;
                         }
                         evidence.champion_id = id;
-                        // Keep per-unit contribution unavailable rather than
-                        // substituting purchase cost and star tier for marginal board value.
-                        evidence.board_contribution = 0.0;
-                        evidence.board_contribution_available = false;
-                        evidence.synergy_contribution_available = false;
+                        // Use the averaged physical-slot counterfactual evidence
+                        // collected above. Bench-only units remain explicitly unavailable.
+                        evidence.board_contribution = observed.board_contribution;
+                        evidence.board_contribution_available =
+                            observed.board_contribution_available;
+                        evidence.synergy_contribution = observed.synergy_contribution;
+                        evidence.synergy_contribution_available =
+                            observed.synergy_contribution_available;
                         for (const auto& trait : definition->traits) {
                             const auto count = board_trait_counts[trait];
                             observed.completes_active_trait = observed.completes_active_trait ||
@@ -3009,8 +3941,11 @@ struct TFTEngine::Impl {
                         }
                         evidence.trait_completion = evidence.trait_completion ||
                             observed.completes_active_trait;
-                        // No calibrated per-unit board contribution is available; confidence stays absent.
-                        evidence.confidence = 0.0;
+                        // Confidence describes deterministic source completeness, not
+                        // a calibrated probability of winning or future unit value.
+                        evidence.confidence =
+                            evidence.board_contribution_available &&
+                            evidence.synergy_contribution_available ? 0.65 : 0.0;
                         evidence.copies_toward_next_star =
                             ci::copy_progress_toward_next_star(
                                 priority.copies_by_star, priority.highest_star);
@@ -3019,6 +3954,33 @@ struct TFTEngine::Impl {
                 for (const auto& unit : player_envs[i].board) if (unit) collect_unit(*unit, true);
                 for (const auto& unit : player_envs[i].bench) if (unit) collect_unit(*unit, false);
                 for (auto& [id, observed] : owned_evidence) {
+                    const auto samples = contribution_samples.find(id);
+                    if (samples != contribution_samples.end() && samples->second > 0) {
+                        const double count = static_cast<double>(samples->second);
+                        observed.board_contribution = std::clamp(
+                            board_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.synergy_contribution = std::clamp(
+                            synergy_contribution_sum[id] / count, 0.0, 1.0);
+                        observed.board_contribution_available = true;
+                        observed.synergy_contribution_available = true;
+                    }
+                    // UnitPriorityEvidence is created while physical units are
+                    // collected; publish the completed per-champion aggregate only
+                    // after every physical board slot has contributed.
+                    const auto aggregated_evidence = unit_evidence.find(id);
+                    if (aggregated_evidence != unit_evidence.end()) {
+                        aggregated_evidence->second.board_contribution =
+                            observed.board_contribution;
+                        aggregated_evidence->second.board_contribution_available =
+                            observed.board_contribution_available;
+                        aggregated_evidence->second.synergy_contribution =
+                            observed.synergy_contribution;
+                        aggregated_evidence->second.synergy_contribution_available =
+                            observed.synergy_contribution_available;
+                        aggregated_evidence->second.confidence =
+                            observed.board_contribution_available &&
+                            observed.synergy_contribution_available ? 0.65 : 0.0;
+                    }
                     const auto priority = owned_priority.find(id);
                     const bool single_unupgraded_bench_unit = priority != owned_priority.end() &&
                         !priority->second.on_board && priority->second.copies_by_star[1] == 1 &&
@@ -3128,12 +4090,14 @@ struct TFTEngine::Impl {
                 evidence.composition_id = active ? active->candidate.composition_id : "";
                 evidence.composition_version = version;
                 evidence.round = round_id;
+                evidence.sequence = strategic_context_sequences[i];
                 if (version > 0) {
                     evidence.economy = ci::PlannerEvidenceAdapters::economic(
                         strategic_context, economic_decision, round_id,
                         static_cast<std::int32_t>(i));
                     evidence.board = ci::PlannerEvidenceAdapters::board(
-                        board_evaluation(i), round_id, round_id);
+                        board_evaluation(i), round_id, round_id,
+                        strategic_context_sequences[i]);
                     if (player_envs[i].item_engine) {
                         items::ItemPlayerState item_state;
                         item_state.components = player_envs[i].item_engine->components();
@@ -3169,7 +4133,8 @@ struct TFTEngine::Impl {
                         }
                         evidence.items = ci::PlannerEvidenceAdapters::item(
                             *player_envs[i].item_engine, item_state, item_bindings,
-                            round_id, round_id, fit_cache.get());
+                            round_id, round_id, fit_cache.get(),
+                            strategic_context_sequences[i]);
                     }
                 }
                 if (composition_diagnostics_debug) runtime.mark_stage("planner_evidence", version > 0 ? "completed" : "skipped",
@@ -3198,6 +4163,7 @@ struct TFTEngine::Impl {
                 priority_context.match_id = episode_id;
                 priority_context.player_id = static_cast<std::int32_t>(i);
                 priority_context.round = round_id;
+                priority_context.sequence = strategic_context_sequences[i];
                 priority_context.gold_available = economy.gold;
                 if (active) {
                     priority_context.composition_id = active->candidate.composition_id;
@@ -3227,12 +4193,88 @@ struct TFTEngine::Impl {
                 runtime.planner_evidence = evidence;
                 runtime.unit_priorities = priorities;
                 runtime.lineup = lineup;
+                // Candidate alternatives are published by the native strategic
+                // evidence builder, which owns the exact candidate set and sequence.
                 runtime.planner_outputs_valid = active.has_value() &&
                     !priorities.stale && !lineup.stale &&
                     priorities.composition_id == active->candidate.composition_id &&
                     priorities.composition_version == active->version &&
                     lineup.composition_id == active->candidate.composition_id &&
                     lineup.composition_version == active->version;
+
+                // The target level is a separate, versioned composition-plan
+                // decision. It consumes only native game facts and never changes
+                // the active composition or issues an XP action.
+                ci::CompositionTargetLevelEvidence target_level_evidence;
+                target_level_evidence.round = round_id;
+                target_level_evidence.stage = current_stage;
+                target_level_evidence.current_level = economy.level;
+                target_level_evidence.gold = economy.gold;
+                target_level_evidence.hp = static_cast<double>(player.hp);
+                target_level_evidence.board_strength = board_evaluation(i).total_score;
+                if (active) {
+                    const auto& candidate = active->candidate;
+                    target_level_evidence.target_unit_count =
+                        static_cast<std::uint32_t>(candidate.units.size());
+                    const auto is_offered_in_current_shop = [&](std::int32_t champion_id) {
+                        if (!strategic_shop) return false;
+                        for (const auto& offer : strategic_shop->offers()) {
+                            if (offer && offer->champion_internal_id == champion_id) return true;
+                        }
+                        return false;
+                    };
+                    std::uint32_t available_target_units = 0;
+                    std::int32_t target_unit_cost_total = 0;
+                    bool availability_complete = true;
+                    bool target_unit_costs_complete = true;
+                    for (const auto& target_unit : candidate.units) {
+                        const bool owned = owned_evidence.count(target_unit.champion_id) > 0;
+                        const bool offered = is_offered_in_current_shop(target_unit.champion_id);
+                        if (owned || offered ||
+                            (pool && pool->available(target_unit.champion_id) > 0))
+                            ++available_target_units;
+                        else if (!pool)
+                            availability_complete = false;
+
+                        const auto* target_definition =
+                            catalog->find_by_id(target_unit.champion_id);
+                        if (!target_definition || target_definition->cost < 1 ||
+                            target_definition->cost > 5) {
+                            target_unit_costs_complete = false;
+                        } else {
+                            target_unit_cost_total += target_definition->cost;
+                        }
+                    }
+                    if (availability_complete)
+                        target_level_evidence.available_target_units = available_target_units;
+                    if (target_unit_costs_complete && target_unit_cost_total > 0)
+                        target_level_evidence.target_unit_cost_total = target_unit_cost_total;
+
+                    const auto* carry_definition =
+                        catalog->find_by_id(candidate.main_carry_id);
+                    if (carry_definition) {
+                        target_level_evidence.main_carry_cost = carry_definition->cost;
+                        const bool carry_owned =
+                            owned_evidence.count(candidate.main_carry_id) > 0;
+                        if (carry_owned || is_offered_in_current_shop(candidate.main_carry_id))
+                            target_level_evidence.main_carry_available = true;
+                        else if (pool)
+                            target_level_evidence.main_carry_available =
+                                pool->available(candidate.main_carry_id) > 0;
+                    }
+                }
+                const auto target_level_update = ci::CompositionTargetLevelPlanner::update(
+                    runtime.target_level_plan, active, target_level_evidence);
+                runtime.target_level_plan = target_level_update.plan;
+                if (composition_diagnostics_debug) {
+                    runtime.mark_stage(
+                        "composition_target_level",
+                        runtime.target_level_plan.valid &&
+                            runtime.target_level_plan.evidence_current ? "completed" : "unavailable",
+                        runtime.target_level_plan.reason,
+                        active);
+                }
+
                 if (composition_diagnostics_debug) runtime.mark_stage("lineup", lineup.stale ? "unavailable" : "completed",
                     lineup.stale ? lineup.stale_reason : lineup.status, active);
 
@@ -3293,8 +4335,6 @@ struct TFTEngine::Impl {
                 if (composition_diagnostics_debug) runtime.mark_stage("action_candidate_generation",
                     candidate_build.status == "candidates_generated" ? "completed" : "unavailable",
                     candidate_build.status, active);
-                action_decision = action_evaluator.evaluate(
-                    evidence_context.planner_context, economic_decision);
 
                 // The frozen baseline evaluator exists only for diagnostics/comparison.
                 // It is not a PPO input and is skipped in the normal training mode.
@@ -3336,51 +4376,11 @@ struct TFTEngine::Impl {
                     contextual_actions.stale ? "unavailable" : "completed",
                     contextual_actions.stale ? contextual_actions.stale_reason :
                         "independent contextual evaluator completed in Shadow mode", active);
+                // The ContextualActionEvaluator remains diagnostic-only.
+                // Its opportunity estimates are intentionally not projected as
+                // native reward evidence; the PPO component is built at the
+                // action boundary from legal shop offers and physical copy state.
                 strategic_opportunity_costs[i].clear();
-                if (!contextual_actions.stale) {
-                    for (const auto& candidate : contextual_actions.candidates) {
-                        if (!candidate.opportunity_cost_available ||
-                            candidate.champion_id < 0 ||
-                            !std::isfinite(candidate.opportunity_cost) ||
-                            candidate.opportunity_cost < 0.0 ||
-                            !std::isfinite(candidate.opportunity_cost_uncertainty) ||
-                            candidate.opportunity_cost_uncertainty < 0.0 ||
-                            candidate.opportunity_cost_uncertainty >= 1.0 ||
-                            candidate.opportunity_cost_horizon_rounds == 0 ||
-                            candidate.opportunity_cost_source !=
-                                "same_snapshot_competing_alternative.v1" ||
-                            candidate.opportunity_cost_forgone_candidate_id.empty()) {
-                            continue;
-                        }
-                        const auto existing = std::find_if(
-                            strategic_opportunity_costs[i].begin(),
-                            strategic_opportunity_costs[i].end(),
-                            [&](const auto& row) {
-                                return row.champion_internal_id == candidate.champion_id;
-                            });
-                        if (existing == strategic_opportunity_costs[i].end()) {
-                            strategic_opportunity_costs[i].push_back({
-                                candidate.champion_id, candidate.opportunity_cost,
-                                candidate.opportunity_cost_uncertainty,
-                                candidate.opportunity_cost_horizon_rounds,
-                                candidate.opportunity_cost_source,
-                                candidate.opportunity_cost_forgone_candidate_id,
-                                candidate.opportunity_cost_value_basis
-                            });
-                        } else if (candidate.opportunity_cost *
-                                       (1.0 - candidate.opportunity_cost_uncertainty) >
-                                   existing->value * (1.0 - existing->uncertainty)) {
-                            *existing = {
-                                candidate.champion_id, candidate.opportunity_cost,
-                                candidate.opportunity_cost_uncertainty,
-                                candidate.opportunity_cost_horizon_rounds,
-                                candidate.opportunity_cost_source,
-                                candidate.opportunity_cost_forgone_candidate_id,
-                                candidate.opportunity_cost_value_basis
-                            };
-                        }
-                    }
-                }
 
                 if (composition_diagnostics_enabled) {
                 // Resolve the independent recommendation against the exact current
@@ -3589,6 +4589,464 @@ struct TFTEngine::Impl {
                     ci::StrategicContextBridge::adapt(bridge_input);
 
                 diagnostic_json["context_bridge"] = context_bridge.to_json();
+                const auto& planner_input = evidence_context.planner_context;
+                const auto optional_evidence_value = [](bool available, auto value) {
+                    return available ? nlohmann::json(value) : nlohmann::json(nullptr);
+                };
+                const auto economic_status = economic_decision.sufficient_evidence
+                    ? "available"
+                    : (!economic_decision.evidence_invalid.empty() ? "invalid" : "insufficient_evidence");
+                const auto economic_posture_name = [](strategy::EconomicPosture posture) {
+                    switch (posture) {
+                        case strategy::EconomicPosture::AccumulateResources: return "ACCUMULATE_RESOURCES";
+                        case strategy::EconomicPosture::PreserveWinStreak: return "PRESERVE_WIN_STREAK";
+                        case strategy::EconomicPosture::PreserveLossStreak: return "PRESERVE_LOSS_STREAK";
+                        case strategy::EconomicPosture::InvestExperience: return "INVEST_EXPERIENCE";
+                        case strategy::EconomicPosture::RollForUpgrades: return "ROLL_FOR_UPGRADES";
+                        case strategy::EconomicPosture::StabilizeBoard: return "STABILIZE_BOARD";
+                        case strategy::EconomicPosture::EmergencyInvestment: return "EMERGENCY_INVESTMENT";
+                    }
+                    return "UNKNOWN";
+                };
+                const auto progression_plan_name = [](strategy::ProgressionPlan plan) {
+                    switch (plan) {
+                        case strategy::ProgressionPlan::Flexible: return "FLEXIBLE";
+                        case strategy::ProgressionPlan::StandardLeveling: return "STANDARD_LEVELING";
+                        case strategy::ProgressionPlan::LevelToEight: return "LEVEL_TO_EIGHT";
+                        case strategy::ProgressionPlan::LevelToNine: return "LEVEL_TO_NINE";
+                        case strategy::ProgressionPlan::RerollForThreeStar: return "REROLL_FOR_THREE_STAR";
+                    }
+                    return "UNKNOWN";
+                };
+                const auto strategic_reason_name = [](strategy::StrategicReason reason) {
+                    switch (reason) {
+                        case strategy::StrategicReason::None: return "NONE";
+                        case strategy::StrategicReason::BoardAdvantage: return "BOARD_ADVANTAGE";
+                        case strategy::StrategicReason::BoardDeficit: return "BOARD_DEFICIT";
+                        case strategy::StrategicReason::SurvivalPressure: return "SURVIVAL_PRESSURE";
+                        case strategy::StrategicReason::ProgressionTiming: return "PROGRESSION_TIMING";
+                        case strategy::StrategicReason::UpgradeOpportunity: return "UPGRADE_OPPORTUNITY";
+                        case strategy::StrategicReason::AnchorOpportunity: return "ANCHOR_OPPORTUNITY";
+                        case strategy::StrategicReason::Contestation: return "CONTESTATION";
+                        case strategy::StrategicReason::ItemAlignment: return "ITEM_ALIGNMENT";
+                        case strategy::StrategicReason::TransitionCost: return "TRANSITION_COST";
+                        case strategy::StrategicReason::EconomyConstraint: return "ECONOMY_CONSTRAINT";
+                        case strategy::StrategicReason::InsufficientEvidence: return "INSUFFICIENT_EVIDENCE";
+                    }
+                    return "UNKNOWN";
+                };
+                diagnostic_json["economic_controller_decision"] = {
+                    {"schema_version", 1},
+                    {"status", economic_status},
+                    {"identity", {
+                        {"engine_match_id", evidence_context.match_id},
+                        {"player_id", evidence_context.player_id},
+                        {"round", evidence_context.round},
+                        {"sequence", evidence_context.sequence},
+                        {"composition_id", active ? active->candidate.composition_id : std::string{}},
+                        {"composition_version", active ? active->version : 0}
+                    }},
+                    {"decision", {
+                        {"posture", economic_decision.sufficient_evidence
+                            ? nlohmann::json(economic_posture_name(economic_decision.posture))
+                            : nlohmann::json(nullptr)},
+                        {"posture_code", economic_decision.sufficient_evidence
+                            ? nlohmann::json(static_cast<int>(economic_decision.posture))
+                            : nlohmann::json(nullptr)},
+                        {"reason_code", static_cast<int>(economic_decision.reason)},
+                        {"reason", strategic_reason_name(economic_decision.reason)},
+                        {"sufficient_evidence", economic_decision.sufficient_evidence},
+                        {"confidence_not_probability", economic_decision.confidence},
+                        {"survival_pressure", economic_decision.survival_pressure},
+                        {"board_pressure", economic_decision.board_pressure},
+                        {"economy_pressure", economic_decision.economy_pressure},
+                        {"shadow_only", economic_decision.shadow_only},
+                        {"evidence_used", economic_decision.evidence_used},
+                        {"evidence_missing", economic_decision.evidence_missing},
+                        {"evidence_invalid", economic_decision.evidence_invalid}
+                    }},
+                    {"input", {
+                        {"hp", optional_evidence_value(planner_input.evidence.hp, planner_input.hp)},
+                        {"gold", optional_evidence_value(planner_input.evidence.gold, planner_input.gold)},
+                        {"level", optional_evidence_value(planner_input.evidence.level, planner_input.level)},
+                        {"xp", optional_evidence_value(planner_input.evidence.xp, planner_input.xp)},
+                        {"xp_to_next", optional_evidence_value(planner_input.evidence.xp_to_next, planner_input.xp_to_next)},
+                        {"interest_if_resolved_now", optional_evidence_value(
+                            planner_input.evidence.interest_if_resolved_now, planner_input.interest_if_resolved_now)},
+                        {"win_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.win_streak)},
+                        {"loss_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.loss_streak)},
+                        {"board_power", optional_evidence_value(planner_input.evidence.board_power, planner_input.board_power)},
+                        {"relative_board_power", optional_evidence_value(
+                            planner_input.evidence.relative_board_power, planner_input.relative_board_power)},
+                        {"projected_next_round_income", optional_evidence_value(
+                            planner_input.evidence.projected_next_round_income, planner_input.projected_next_round_income)},
+                        {"estimated_incoming_damage", optional_evidence_value(
+                            planner_input.evidence.estimated_incoming_damage, planner_input.estimated_incoming_damage)},
+                        {"elimination_risk", optional_evidence_value(
+                            planner_input.evidence.elimination_risk, planner_input.elimination_risk)},
+                        {"progression_plan", optional_evidence_value(
+                            planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"progression_plan_name", optional_evidence_value(
+                            planner_input.evidence.progression_plan, progression_plan_name(planner_input.progression_plan))},
+                        {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
+                        {"evidence_availability", {
+                            {"hp", planner_input.evidence.hp},
+                            {"gold", planner_input.evidence.gold},
+                            {"level", planner_input.evidence.level},
+                            {"xp", planner_input.evidence.xp},
+                            {"xp_to_next", planner_input.evidence.xp_to_next},
+                            {"interest_if_resolved_now", planner_input.evidence.interest_if_resolved_now},
+                            {"streaks", planner_input.evidence.streaks},
+                            {"board_power", planner_input.evidence.board_power},
+                            {"relative_board_power", planner_input.evidence.relative_board_power},
+                            {"projected_next_round_income", planner_input.evidence.projected_next_round_income},
+                            {"estimated_incoming_damage", planner_input.evidence.estimated_incoming_damage},
+                            {"elimination_risk", planner_input.evidence.elimination_risk},
+                            {"progression_plan", planner_input.evidence.progression_plan},
+                            {"current_direction", planner_input.evidence.current_direction},
+                            {"stage", planner_input.evidence.stage}
+                        }},
+                        {"input_sources", {
+                            {"hp", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"gold", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"level", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"xp", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"xp_to_next", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"interest_if_resolved_now", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"win_streak", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"loss_streak", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"board_power", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"relative_board_power", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 0}}},
+                            {"projected_next_round_income", {{"source", "StrategicSharedContext"}, {"horizon_rounds", 1}}},
+                            {"estimated_incoming_damage", {
+                                {"source", planner_input.incoming_damage_source},
+                                {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                                {"uncertainty", planner_input.combat_evidence_uncertainty}
+                            }},
+                            {"elimination_risk", {
+                                {"source", planner_input.elimination_risk_source},
+                                {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                                {"uncertainty", planner_input.combat_evidence_uncertainty}
+                            }},
+                            {"progression_plan", {{"source", "StrategicSharedContext"}, {"horizon_rounds", nullptr}}}
+                        }},
+                        {"combat_provenance", {
+                            {"incoming_damage_source", planner_input.incoming_damage_source},
+                            {"elimination_risk_source", planner_input.elimination_risk_source},
+                            {"horizon_rounds", planner_input.combat_evidence_horizon_rounds},
+                            {"sequence", planner_input.combat_evidence_sequence},
+                            {"uncertainty", planner_input.combat_evidence_uncertainty},
+                            {"calibration_protocol_id", planner_input.combat_calibration_protocol_id},
+                            {"calibration_report_sha256", planner_input.combat_calibration_report_sha256},
+                            {"dataset_version", planner_input.combat_dataset_version},
+                            {"replay_artifact_ids", planner_input.combat_replay_artifact_ids}
+                        }}
+                    }}
+                };
+                runtime.mark_stage(
+                    "strategic_evidence_context", "completed",
+                    evidence_context.quality_reason, active);
+                runtime.mark_stage(
+                    "strategic_planner", "completed",
+                    strategic_decision.decision_path_reason, active);
+                runtime.mark_stage(
+                    "economic_controller", economic_status,
+                    economic_decision.evidence_missing.empty()
+                        ? "economic_evaluation_completed"
+                        : "missing_evidence:" + nlohmann::json(economic_decision.evidence_missing).dump(),
+                    active);
+                runtime.mark_stage(
+                    "context_bridge", ci::context_bridge_quality_name(context_bridge.metadata.quality),
+                    context_bridge.metadata.reason, active);
+
+
+                // Preserve the exact native StrategicPlanner result and the
+                // post-evaluation commitment state. This is diagnostic-only:
+                // no planner is re-run and no recommendation feeds PPO.
+                const auto strategic_quality_name = [](strategy::StrategicEvidenceQuality quality) {
+                    switch (quality) {
+                        case strategy::StrategicEvidenceQuality::Complete: return "complete";
+                        case strategy::StrategicEvidenceQuality::Partial: return "partial";
+                        case strategy::StrategicEvidenceQuality::Missing: return "missing";
+                        case strategy::StrategicEvidenceQuality::Stale: return "stale";
+                        case strategy::StrategicEvidenceQuality::Incompatible: return "incompatible";
+                    }
+                    return "unknown";
+                };
+                const auto strategic_status = [&]() {
+                    if (strategic_decision.composition_decision ==
+                        strategy::CompositionDecision::InsufficientEvidence)
+                        return "insufficient_evidence";
+                    switch (evidence_context.quality) {
+                        case strategy::StrategicEvidenceQuality::Complete:
+                        case strategy::StrategicEvidenceQuality::Partial: return "available";
+                        case strategy::StrategicEvidenceQuality::Missing: return "insufficient_evidence";
+                        case strategy::StrategicEvidenceQuality::Stale: return "stale";
+                        case strategy::StrategicEvidenceQuality::Incompatible: return "invalid";
+                    }
+                    return "not_evaluated";
+                };
+                nlohmann::json owned_unit_inputs = nlohmann::json::array();
+                for (const auto& unit : planner_input.owned_units) {
+                    owned_unit_inputs.push_back({
+                        {"champion_id", unit.champion_id},
+                        {"champion_key", unit.champion_key},
+                        {"cost", unit.cost},
+                        {"star", unit.star},
+                        {"copies_owned", unit.copies_owned},
+                        {"copies_by_star", unit.copies_by_star},
+                        {"on_board", unit.on_board},
+                        {"on_bench", unit.on_bench},
+                        {"is_core", unit.is_core},
+                        {"board_contribution_available", unit.board_contribution_available},
+                        {"board_contribution", optional_evidence_value(unit.board_contribution_available, unit.board_contribution)},
+                        {"composition_fit", unit.composition_fit},
+                        {"item_fit_available", unit.item_fit_available},
+                        {"item_fit", optional_evidence_value(unit.item_fit_available, unit.item_fit)},
+                        {"item_fit_source", unit.item_fit_source},
+                        {"item_fit_uncertainty", unit.item_fit_uncertainty},
+                        {"traits", unit.traits}
+                    });
+                }
+                nlohmann::json anchor_candidate_inputs = nlohmann::json::array();
+                for (const auto& candidate : planner_input.anchor_candidates) {
+                    anchor_candidate_inputs.push_back({
+                        {"champion_id", candidate.unit.champion_id},
+                        {"target_composition_direction", candidate.target_composition_direction},
+                        {"composition_identity", candidate.composition_identity},
+                        {"candidate_unit_ids", candidate.candidate_unit_ids},
+                        {"main_carry_id", candidate.main_carry_id},
+                        {"candidate_traits", candidate.candidate_traits},
+                        {"evidence", candidate.evidence},
+                        {"anchor_value", candidate.anchor_value},
+                        {"transition_cost", candidate.transition_cost},
+                        {"contestation", candidate.contestation},
+                        {"reusable_owned_units", candidate.reusable_owned_units},
+                        {"shop_available", candidate.shop_available},
+                        {"unit", {
+                            {"cost", candidate.unit.cost},
+                            {"star", candidate.unit.star},
+                            {"copies_owned", candidate.unit.copies_owned},
+                            {"on_board", candidate.unit.on_board},
+                            {"on_bench", candidate.unit.on_bench},
+                            {"is_core", candidate.unit.is_core},
+                            {"board_contribution_available", candidate.unit.board_contribution_available},
+                            {"board_contribution", optional_evidence_value(
+                                candidate.unit.board_contribution_available, candidate.unit.board_contribution)},
+                            {"composition_fit", candidate.unit.composition_fit},
+                            {"item_fit_available", candidate.unit.item_fit_available},
+                            {"item_fit", optional_evidence_value(
+                                candidate.unit.item_fit_available, candidate.unit.item_fit)},
+                            {"item_fit_source", candidate.unit.item_fit_source},
+                            {"item_fit_uncertainty", candidate.unit.item_fit_uncertainty},
+                            {"traits", candidate.unit.traits}
+                        }}
+                    });
+                }
+                nlohmann::json planner_provenance = nlohmann::json::array();
+                for (const auto& item : evidence_context.provenance) {
+                    planner_provenance.push_back({
+                        {"field", item.field},
+                        {"source", item.source},
+                        {"reason", item.reason}
+                    });
+                }
+                nlohmann::json planner_input_context = {
+                    {"schema_version", evidence_context.schema_version},
+                    {"match_id", evidence_context.match_id},
+                    {"player_id", evidence_context.player_id},
+                    {"round", evidence_context.round},
+                    {"sequence", evidence_context.sequence},
+                    {"quality", strategic_quality_name(evidence_context.quality)},
+                    {"quality_reason", evidence_context.quality_reason},
+                    {"direction", evidence_context.proposed_or_confirmed_direction},
+                    {"direction_identity", evidence_context.direction_identity},
+                    {"direction_source", evidence_context.direction_source},
+                    {"focus_traits", evidence_context.derived_focus_traits},
+                    {"provenance", planner_provenance},
+                    {"planner_context", {
+                        {"alive", planner_input.alive},
+                        {"stage", optional_evidence_value(planner_input.evidence.stage, planner_input.stage)},
+                        {"hp", optional_evidence_value(planner_input.evidence.hp, planner_input.hp)},
+                        {"gold", optional_evidence_value(planner_input.evidence.gold, planner_input.gold)},
+                        {"level", optional_evidence_value(planner_input.evidence.level, planner_input.level)},
+                        {"xp", optional_evidence_value(planner_input.evidence.xp, planner_input.xp)},
+                        {"xp_to_next", optional_evidence_value(planner_input.evidence.xp_to_next, planner_input.xp_to_next)},
+                        {"interest_if_resolved_now", optional_evidence_value(
+                            planner_input.evidence.interest_if_resolved_now, planner_input.interest_if_resolved_now)},
+                        {"progression_plan", optional_evidence_value(
+                            planner_input.evidence.progression_plan, static_cast<int>(planner_input.progression_plan))},
+                        {"progression_plan_name", optional_evidence_value(
+                            planner_input.evidence.progression_plan, progression_plan_name(planner_input.progression_plan))},
+                        {"win_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.win_streak)},
+                        {"loss_streak", optional_evidence_value(planner_input.evidence.streaks, planner_input.loss_streak)},
+                        {"board_power", optional_evidence_value(planner_input.evidence.board_power, planner_input.board_power)},
+                        {"relative_board_power", optional_evidence_value(
+                            planner_input.evidence.relative_board_power, planner_input.relative_board_power)},
+                        {"current_direction_score", optional_evidence_value(
+                            planner_input.evidence.current_direction, planner_input.current_direction_score)},
+                        {"current_direction_viable", optional_evidence_value(
+                            planner_input.evidence.current_direction, planner_input.current_direction_viable)},
+                        {"current_composition_direction", planner_input.current_composition_direction},
+                        {"current_composition_focus", planner_input.current_composition_focus},
+                        {"current_core_traits", planner_input.current_core_traits},
+                        {"composition_locked", planner_input.composition_locked},
+                        {"evidence_availability", {
+                            {"hp", planner_input.evidence.hp}, {"gold", planner_input.evidence.gold},
+                            {"level", planner_input.evidence.level}, {"xp", planner_input.evidence.xp},
+                            {"xp_to_next", planner_input.evidence.xp_to_next},
+                            {"interest_if_resolved_now", planner_input.evidence.interest_if_resolved_now},
+                            {"streaks", planner_input.evidence.streaks},
+                            {"board_power", planner_input.evidence.board_power},
+                            {"relative_board_power", planner_input.evidence.relative_board_power},
+                            {"projected_next_round_income", planner_input.evidence.projected_next_round_income},
+                            {"estimated_incoming_damage", planner_input.evidence.estimated_incoming_damage},
+                            {"elimination_risk", planner_input.evidence.elimination_risk},
+                            {"progression_plan", planner_input.evidence.progression_plan},
+                            {"current_direction", planner_input.evidence.current_direction},
+                            {"stage", planner_input.evidence.stage}
+                        }},
+                        {"candidate_generation", {
+                            {"anchors_considered", planner_input.candidate_generation.anchors_considered},
+                            {"rejected_cost_below_four", planner_input.candidate_generation.rejected_cost_below_four},
+                            {"rejected_missing_champion_definition", planner_input.candidate_generation.rejected_missing_champion_definition},
+                            {"rejected_empty_trait", planner_input.candidate_generation.rejected_empty_trait},
+                            {"rejected_duplicate_direction", planner_input.candidate_generation.rejected_duplicate_direction},
+                            {"rejected_direction_limit", planner_input.candidate_generation.rejected_direction_limit},
+                            {"rejected_empty_plan", planner_input.candidate_generation.rejected_empty_plan},
+                            {"rejected_anchor_not_in_plan", planner_input.candidate_generation.rejected_anchor_not_in_plan},
+                            {"candidates_generated", planner_input.candidate_generation.candidates_generated},
+                            {"no_candidate_reason", planner_input.candidate_generation.no_candidate_reason}
+                        }},
+                        {"owned_units", owned_unit_inputs},
+                        {"anchor_candidates", anchor_candidate_inputs},
+                    }}
+                };
+
+                nlohmann::json strategic_candidates = nlohmann::json::array();
+                for (const auto& candidate : strategic_decision.candidate_diagnostics) {
+                    strategic_candidates.push_back({
+                        {"champion_id", candidate.champion_id},
+                        {"target_composition_direction", candidate.target_composition_direction},
+                        {"score", candidate.score},
+                        {"accepted", candidate.accepted},
+                        {"evaluation_reason", candidate.evaluation_reason},
+                        {"composition_identity", candidate.composition_identity},
+                        {"candidate_unit_ids", candidate.candidate_unit_ids},
+                        {"main_carry_id", candidate.main_carry_id},
+                        {"candidate_traits", candidate.candidate_traits},
+                        {"evidence", candidate.evidence}
+                    });
+                }
+                nlohmann::json strategic_provenance = nlohmann::json::array();
+                for (const auto& item : evidence_context.provenance) {
+                    strategic_provenance.push_back({
+                        {"field", item.field}, {"source", item.source}, {"reason", item.reason}
+                    });
+                }
+                diagnostic_json["strategic_planner_decision"] = {
+                    {"schema_version", 1},
+                    {"status", strategic_status()},
+                    {"identity", {
+                        {"engine_match_id", evidence_context.match_id},
+                        {"player_id", evidence_context.player_id},
+                        {"round", evidence_context.round},
+                        {"sequence", evidence_context.sequence},
+                        {"composition_id", active ? active->candidate.composition_id : std::string{}},
+                        {"composition_version", active ? active->version : 0}
+                    }},
+                    {"evidence", {
+                        {"schema_version", evidence_context.schema_version},
+                        {"quality", strategic_quality_name(evidence_context.quality)},
+                        {"quality_code", static_cast<int>(evidence_context.quality)},
+                        {"quality_reason", evidence_context.quality_reason},
+                        {"direction", evidence_context.proposed_or_confirmed_direction},
+                        {"direction_identity", evidence_context.direction_identity},
+                        {"direction_source", evidence_context.direction_source},
+                        {"focus_traits", evidence_context.derived_focus_traits},
+                        {"provenance", strategic_provenance}
+                    }},
+                    {"decision", {
+                        {"composition_decision", static_cast<int>(strategic_decision.composition_decision)},
+                        {"progression", static_cast<int>(strategic_decision.progression)},
+                        {"economic_posture", static_cast<int>(strategic_decision.economic_posture)},
+                        {"reason", static_cast<int>(strategic_decision.reason)},
+                        {"target_composition_direction", strategic_decision.target_composition_direction},
+                        {"preserve_unit_ids", strategic_decision.preserve_unit_ids},
+                        {"replaceable_unit_ids", strategic_decision.replaceable_unit_ids},
+                        {"anchor_champion_id", strategic_decision.anchor_champion_id},
+                        {"confidence_not_probability", strategic_decision.confidence},
+                        {"estimated_transition_cost", strategic_decision.estimated_transition_cost},
+                        {"decision_path_reason", strategic_decision.decision_path_reason},
+                        {"current_direction_score", strategic_decision.current_direction_score},
+                        {"best_anchor_score", strategic_decision.best_anchor_score},
+                        {"alternative_advantage", strategic_decision.alternative_advantage},
+                        {"minimum_adapt_advantage", strategic_decision.minimum_adapt_advantage},
+                        {"required_pivot_advantage", strategic_decision.required_pivot_advantage},
+                        {"anchor_confidence", strategic_decision.anchor_confidence},
+                        {"current_direction_confidence", strategic_decision.current_direction_confidence},
+                        {"current_direction_viable", strategic_decision.current_direction_viable},
+                        {"has_anchor_candidate", strategic_decision.has_anchor_candidate},
+                        {"shadow_only", strategic_decision.shadow_only},
+                        {"candidate_generation", {
+                            {"anchors_considered", strategic_decision.candidate_generation.anchors_considered},
+                            {"rejected_cost_below_four", strategic_decision.candidate_generation.rejected_cost_below_four},
+                            {"rejected_missing_champion_definition", strategic_decision.candidate_generation.rejected_missing_champion_definition},
+                            {"rejected_empty_trait", strategic_decision.candidate_generation.rejected_empty_trait},
+                            {"rejected_duplicate_direction", strategic_decision.candidate_generation.rejected_duplicate_direction},
+                            {"rejected_direction_limit", strategic_decision.candidate_generation.rejected_direction_limit},
+                            {"rejected_empty_plan", strategic_decision.candidate_generation.rejected_empty_plan},
+                            {"rejected_anchor_not_in_plan", strategic_decision.candidate_generation.rejected_anchor_not_in_plan},
+                            {"candidates_generated", strategic_decision.candidate_generation.candidates_generated},
+                            {"no_candidate_reason", strategic_decision.candidate_generation.no_candidate_reason}
+                        }},
+                        {"candidate_diagnostics", strategic_candidates}
+                    }},
+                    {"commitment_after_evaluation", {
+                        {"progression", static_cast<int>(diagnostic_commitment.progression)},
+                        {"composition_direction", diagnostic_commitment.composition_direction},
+                        {"selected_round", diagnostic_commitment.selected_round},
+                        {"last_review_round", diagnostic_commitment.last_review_round},
+                        {"selection_reason", static_cast<int>(diagnostic_commitment.selection_reason)},
+                        {"revision_condition", static_cast<int>(diagnostic_commitment.revision_condition)},
+                        {"confidence_not_probability", diagnostic_commitment.confidence},
+                        {"consecutive_reviews", diagnostic_commitment.consecutive_reviews},
+                        {"candidate_composition_direction", diagnostic_commitment.candidate_composition_direction},
+                        {"candidate_anchor_id", diagnostic_commitment.candidate_anchor_id},
+                        {"candidate_score", diagnostic_commitment.candidate_score}
+                    }}
+                };
+                diagnostic_json["strategic_planner_decision"]["input_context"] =
+                    std::move(planner_input_context);
+                diagnostic_json["producer_lifecycle"] = {
+                    {"schema_version", 1},
+                    {"strategic_planner", {
+                        {"invoked", true}, {"emitted", true},
+                        {"available", strategic_status() == std::string("available")},
+                        {"quality", strategic_quality_name(evidence_context.quality)},
+                        {"status", strategic_status()},
+                        {"reason", strategic_decision.decision_path_reason}
+                    }},
+                    {"economic_controller", {
+                        {"invoked", true}, {"emitted", true},
+                        {"available", economic_decision.sufficient_evidence},
+                        {"quality", economic_decision.sufficient_evidence ? "valid" :
+                            (!economic_decision.evidence_invalid.empty() ? "invalid" : "partial")},
+                        {"status", economic_status},
+                        {"reason", economic_decision.evidence_missing.empty()
+                            ? "economic_evaluation_completed"
+                            : "insufficient_or_missing_evidence"}
+                    }},
+                    {"context_bridge", {
+                        {"invoked", true}, {"emitted", true},
+                        {"quality", ci::context_bridge_quality_name(context_bridge.metadata.quality)},
+                        {"reason", context_bridge.metadata.reason}
+                    }},
+                    {"persistence", {
+                        {"runtime_buffer", "append_pending"},
+                        {"session_artifact", "pending_export"}
+                    }}
+                };
                 diagnostic_json["player_id"] = static_cast<std::int32_t>(i);
                 diagnostic_json["timestamp_unix_ms"] = diagnostic_timestamp_unix_ms;
                 diagnostic_json["engine_match_id"] = episode_id;
@@ -3961,12 +5419,18 @@ struct TFTEngine::Impl {
     void resolve_combats(
         std::vector<std::string>& events,
         std::array<float, kPlayersPerLobby>& rewards,
-        std::array<float, kPlayersPerLobby>& combat_rewards
+        std::array<float, kPlayersPerLobby>& combat_rewards,
+        bool capture_combat_snapshot_evidence
     ) {
         std::vector<std::size_t> alive;
         alive.reserve(kPlayersPerLobby);
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
             player_envs[i].info.opponent_id.reset();
+            player_envs[i].info.matchup_id.clear();
+            player_envs[i].info.matchup_side = -1;
+            player_envs[i].info.board_transform_id = "unavailable";
+            player_envs[i].info.matchup_round = 0;
+            player_envs[i].info.matchup_sequence = 0;
             if (player_envs[i].info.alive) alive.push_back(i);
         }
         if (alive.size() < 2) {
@@ -3991,6 +5455,21 @@ struct TFTEngine::Impl {
             matchups.emplace_back(a, b);
             player_envs[a].info.opponent_id = static_cast<std::int32_t>(b);
             player_envs[b].info.opponent_id = static_cast<std::int32_t>(a);
+            const auto matchup_id = std::to_string(episode_id) + ":" +
+                std::to_string(round + 1) + ":" + std::to_string(decision_sequence) + ":" +
+                std::to_string(std::min(a, b)) + ":" + std::to_string(std::max(a, b));
+            auto& side_a = player_envs[a].info;
+            auto& side_b = player_envs[b].info;
+            side_a.matchup_id = matchup_id;
+            side_a.matchup_side = 0;
+            side_a.board_transform_id = "identity";
+            side_a.matchup_round = round + 1;
+            side_a.matchup_sequence = decision_sequence;
+            side_b.matchup_id = matchup_id;
+            side_b.matchup_side = 1;
+            side_b.board_transform_id = "mirror_columns";
+            side_b.matchup_round = round + 1;
+            side_b.matchup_sequence = decision_sequence;
             previous_matchups.insert(matchup_key(a, b));
         }
 
@@ -4067,6 +5546,9 @@ struct TFTEngine::Impl {
 
         for (const auto& [a, b] : matchups) {
             current_simulation_artifact_id.clear();
+            const auto matchup_combat_sequence = combat_sequence + 1;
+            player_envs[a].info.matchup_sequence = matchup_combat_sequence;
+            player_envs[b].info.matchup_sequence = matchup_combat_sequence;
             if (!player_envs[a].info.alive || !player_envs[b].info.alive) continue;
             CombatInput input{};
             std::string combat_coverage_status{"unavailable_not_measured"};
@@ -4273,6 +5755,10 @@ struct TFTEngine::Impl {
                                 {"star", unit.star},
                                 {"role", static_cast<int>(unit.role)},
                                 {"source_board_position", unit.source_board_position},
+                                {"source_board_row", unit.source_board_position >= 0 ? unit.source_board_position / 7 : -1},
+                                {"source_board_column", unit.source_board_position >= 0 ? unit.source_board_position % 7 : -1},
+                                {"combat_x", unit.position.x},
+                                {"combat_y", unit.position.y},
                                 {"position", {{"x", unit.position.x}, {"y", unit.position.y}}},
                                 {"stats", {
                                     {"hp", unit.hp}, {"max_hp", unit.max_hp},
@@ -4356,14 +5842,161 @@ struct TFTEngine::Impl {
                     const auto coverage_result =
                         combat_evidence::CombatCoverageValidator{}.validate(coverage);
                     combat_coverage_status = coverage_result.status;
-                    if (combat_replay_enabled) {
+
+                    // Publish exact start-of-combat basic-attack threat coverage
+                    // using the same Manhattan metric, nearest-target selection,
+                    // and attack-range comparison as CombatEngine::simulate.
+                    const auto build_basic_attack_threats = [](
+                        const CombatTeam& attackers,
+                        const CombatTeam& defenders,
+                        std::int32_t attacker_side,
+                        const std::string& attacker_transform) {
+                        nlohmann::json result = {
+                            {"attacker_side", attacker_side},
+                            {"attacker_transform_id", attacker_transform},
+                            {"distance_metric", "manhattan"},
+                            {"range_comparison", "distance <= attack_range"},
+                            {"target_selection", "nearest_alive_enemy_then_lowest_engine_unit_id"},
+                            {"threats", nlohmann::json::array()},
+                            {"threatened_target_slots", nlohmann::json::array()},
+                            {"complete", true}
+                        };
+                        std::set<std::int32_t> threatened_slots;
+                        for (const auto& attacker : attackers.units) {
+                            const bool attacker_alive = attacker.alive && attacker.hp > 0.0f;
+                            const bool origin_valid =
+                                !attacker.source_unit_uuid.empty() &&
+                                attacker.source_board_position >= 0 &&
+                                attacker.source_board_position < static_cast<std::int32_t>(kBoardSlots) &&
+                                attacker.position.x >= 0 && attacker.position.x < 7 &&
+                                attacker.position.y >= 0 && attacker.position.y < 4;
+                            const bool range_valid = std::isfinite(attacker.attack_range) &&
+                                attacker.attack_range >= 0.0f;
+                            if (!origin_valid || !range_valid) result["complete"] = false;
+
+                            const CombatUnit* selected_target = nullptr;
+                            int selected_distance = std::numeric_limits<int>::max();
+                            nlohmann::json in_range_targets = nlohmann::json::array();
+                            for (const auto& target : defenders.units) {
+                                if (!target.alive || target.hp <= 0.0f) continue;
+                                const int distance =
+                                    std::abs(attacker.position.x - target.position.x) +
+                                    std::abs(attacker.position.y - target.position.y);
+                                if (selected_target == nullptr || distance < selected_distance ||
+                                    (distance == selected_distance && target.id < selected_target->id)) {
+                                    selected_target = &target;
+                                    selected_distance = distance;
+                                }
+                                const bool target_position_valid =
+                                    target.source_board_position >= 0 &&
+                                    target.source_board_position < static_cast<std::int32_t>(kBoardSlots) &&
+                                    target.position.x >= 0 && target.position.x < 7 &&
+                                    target.position.y >= 0 && target.position.y < 4;
+                                if (!target_position_valid) result["complete"] = false;
+                                if (attacker_alive && attacker.can_attack && range_valid && target_position_valid &&
+                                    static_cast<float>(distance) <= attacker.attack_range) {
+                                    in_range_targets.push_back({
+                                        {"engine_unit_id", target.id},
+                                        {"unit_uuid", target.source_unit_uuid},
+                                        {"source_board_slot", target.source_board_position},
+                                        {"combat_x", target.position.x},
+                                        {"combat_y", target.position.y},
+                                        {"distance", distance},
+                                        {"attack_range", attacker.attack_range}
+                                    });
+                                }
+                            }
+
+                            const bool selected_target_in_range =
+                                attacker_alive && attacker.can_attack && selected_target != nullptr &&
+                                range_valid &&
+                                static_cast<float>(selected_distance) <= attacker.attack_range;
+                            if (selected_target_in_range) {
+                                threatened_slots.insert(selected_target->source_board_position);
+                            }
+                            nlohmann::json selected = nullptr;
+                            if (selected_target != nullptr) {
+                                selected = {
+                                    {"engine_unit_id", selected_target->id},
+                                    {"unit_uuid", selected_target->source_unit_uuid},
+                                    {"source_board_slot", selected_target->source_board_position},
+                                    {"combat_x", selected_target->position.x},
+                                    {"combat_y", selected_target->position.y},
+                                    {"distance", selected_distance},
+                                    {"in_attack_range", selected_target_in_range}
+                                };
+                            }
+                            result["threats"].push_back({
+                                {"origin", {
+                                    {"engine_unit_id", attacker.id},
+                                    {"unit_uuid", attacker.source_unit_uuid},
+                                    {"source_board_slot", attacker.source_board_position},
+                                    {"combat_x", attacker.position.x},
+                                    {"combat_y", attacker.position.y},
+                                    {"side", attacker_side},
+                                    {"transform_id", attacker_transform}
+                                }},
+                                {"attack_range", range_valid ? nlohmann::json(attacker.attack_range) : nlohmann::json(nullptr)},
+                                {"can_attack", attacker.can_attack},
+                                {"selected_target", std::move(selected)},
+                                {"in_range_targets", std::move(in_range_targets)},
+                                {"status", !origin_valid || !range_valid ? "incomplete_origin_or_range" :
+                                    (!attacker_alive ? "attacker_not_alive" :
+                                    (!attacker.can_attack ? "cannot_basic_attack" :
+                                    (selected_target_in_range ? "selected_target_in_range" :
+                                    (selected_target == nullptr ? "no_alive_target" : "selected_target_out_of_range"))))}
+                            });
+                        }
+                        result["threatened_target_slots"] = nlohmann::json::array();
+                        for (const auto slot : threatened_slots)
+                            result["threatened_target_slots"].push_back(slot);
+                        if (attackers.units.empty() || defenders.units.empty())
+                            result["complete"] = false;
+                        return result;
+                    };
+                    const auto player_threat_coverage = build_basic_attack_threats(
+                        input.player_b, input.player_a, 1, "mirror_columns");
+                    const auto opponent_threat_coverage = build_basic_attack_threats(
+                        input.player_a, input.player_b, 0, "identity");
+                    const bool threat_coverage_complete =
+                        snapshot_valid && player_threat_coverage["complete"].get<bool>() &&
+                        opponent_threat_coverage["complete"].get<bool>();
+                    if (capture_combat_snapshot_evidence) {
                     const nlohmann::json combat_snapshot_event{
                         {"contract_id", "tft.combat-snapshot.v2"},
                         {"match_id", snapshot.match_id},
                         {"player_id", snapshot.player_id},
                         {"opponent_id", snapshot.opponent_id},
                         {"round", snapshot.round},
+                        {"phase", "combat"},
+                        {"phase_source", "TFTEngine::resolve_combats"},
                         {"decision_sequence", snapshot.engine_decision_sequence},
+                        {"combat_sequence", matchup_combat_sequence},
+                        {"matchup", {
+                            {"contract_id", "tft.matchup-board-orientation"},
+                            {"contract_version", 1},
+                            {"matchup_id", player_envs[a].info.matchup_id},
+                            {"match_id", snapshot.match_id},
+                            {"player_id", snapshot.player_id},
+                            {"opponent_id", snapshot.opponent_id},
+                            {"round", snapshot.round},
+                            {"decision_sequence", snapshot.engine_decision_sequence},
+                            {"combat_sequence", matchup_combat_sequence},
+                            {"player_side", player_envs[a].info.matchup_side},
+                            {"opponent_side", player_envs[b].info.matchup_side},
+                            {"player_transform_id", player_envs[a].info.board_transform_id},
+                            {"opponent_transform_id", player_envs[b].info.board_transform_id},
+                            {"orientation_source", "native_random_matchmaking_and_append_combat_team"},
+                            {"transform_formula", "x=6-x; y=y for mirrored opponent"},
+                            {"threat_coverage_status", threat_coverage_complete ? "complete_basic_attack_start_state" : "incomplete"},
+                            {"threat_coverage_complete", threat_coverage_complete},
+                            {"threat_coverage_contract_id", "tft.basic-attack-threat-coverage"},
+                            {"threat_coverage_contract_version", 1},
+                            {"threat_coverage_scope", "combat_start_basic_attacks_only"},
+                            {"distance_metric", "manhattan"},
+                            {"player_threat_coverage", player_threat_coverage},
+                            {"opponent_threat_coverage", opponent_threat_coverage}
+                        }},
                         {"player_decision_sequence", player_decision_sequences[a]},
                         {"strategic_context_sequence", snapshot.sequence},
                         {"opponent_decision_sequence", player_decision_sequences[b]},
@@ -4430,6 +6063,29 @@ struct TFTEngine::Impl {
                     };
                     events.emplace_back(
                         "COMBAT_SNAPSHOT_V2:" + combat_snapshot_event.dump());
+                    auto reverse_combat_snapshot_event = combat_snapshot_event;
+                    std::swap(reverse_combat_snapshot_event["player_id"],
+                              reverse_combat_snapshot_event["opponent_id"]);
+                    std::swap(reverse_combat_snapshot_event["player_units"],
+                              reverse_combat_snapshot_event["opponent_units"]);
+                    std::swap(reverse_combat_snapshot_event["player_unit_uuids"],
+                              reverse_combat_snapshot_event["opponent_unit_uuids"]);
+                    std::swap(reverse_combat_snapshot_event["player_roster_complete"],
+                              reverse_combat_snapshot_event["opponent_roster_complete"]);
+                    std::swap(reverse_combat_snapshot_event["player_decision_sequence"],
+                              reverse_combat_snapshot_event["opponent_decision_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["strategic_context_sequence"],
+                              reverse_combat_snapshot_event["opponent_strategic_context_sequence"]);
+                    std::swap(reverse_combat_snapshot_event["player_hp_before"],
+                              reverse_combat_snapshot_event["opponent_hp_before"]);
+                    auto& reverse_matchup = reverse_combat_snapshot_event["matchup"];
+                    std::swap(reverse_matchup["player_id"], reverse_matchup["opponent_id"]);
+                    std::swap(reverse_matchup["player_side"], reverse_matchup["opponent_side"]);
+                    std::swap(reverse_matchup["player_transform_id"], reverse_matchup["opponent_transform_id"]);
+                    std::swap(reverse_matchup["player_threat_coverage"],
+                              reverse_matchup["opponent_threat_coverage"]);
+                    events.emplace_back(
+                        "COMBAT_SNAPSHOT_V2:" + reverse_combat_snapshot_event.dump());
                     }
                 }
                 const auto combat = combat_engine.simulate(input);
@@ -4717,6 +6373,7 @@ struct TFTEngine::Impl {
                 for (const auto& damage_event : combat.damage_events) {
                     if (last_combat_damage_events.size() >= kCombatDamageAuditLimit) {
                         combat_damage_events_truncated = true;
+        temporal_history_truncated = true;
                         break;
                     }
                     AuditCombatDamageEvent audit_event{};
@@ -4750,6 +6407,7 @@ struct TFTEngine::Impl {
                 for (const auto& attack_event : combat.attack_events) {
                     if (last_combat_attack_events.size() >= kCombatTypedEventAuditLimit) {
                         combat_attack_events_truncated = true;
+        temporal_history_truncated = true;
                         break;
                     }
                     AuditCombatAttackEvent audit_event{};
@@ -4775,6 +6433,7 @@ struct TFTEngine::Impl {
                 for (const auto& death_event : combat.death_events) {
                     if (last_combat_death_events.size() >= kCombatTypedEventAuditLimit) {
                         combat_death_events_truncated = true;
+        temporal_history_truncated = true;
                         break;
                     }
                     AuditCombatDeathEvent audit_event{};
@@ -4893,7 +6552,6 @@ struct TFTEngine::Impl {
 
         eliminate_players(events);
         finish_if_one_player_left();
-        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) refresh_masks(i);
     }
 };
 
@@ -4928,152 +6586,138 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
         auto& economy = this->economy;
         auto& shop = *this->shop;
-        ++this->action_serial;
-        this->recent_purchases.erase(
-            std::remove_if(this->recent_purchases.begin(), this->recent_purchases.end(),
-                [this](const RecentPurchase& purchase) {
-                    return this->action_serial - purchase.action_serial >
-                        reward_model::kRecentPurchaseHistoryActions;
-                }),
-            this->recent_purchases.end());
         const auto old_gold = economy.gold;
         const auto old_level = economy.level;
         const auto old_xp = economy.xp;
-        int old_board_count = 0, old_bench_count = 0;
-        const double old_synergy_score = lobby.synergy_score(player_id);
-        const double old_positioning_score = lobby.positioning_score(player_id);
-        bool sold_core_unit = false;
-        bool sold_unit_protects_upgrade = false;
-        double sold_unit_upgrade_strength = 0.0;
-        double sold_unit_fit_score = 0.0;
-        bool displaced_core_unit = false;
-        bool buy_completes_upgrade = false;
-        bool buy_builds_pair = false;
-        bool buy_plan_evidence_approved = true;
-        double candidate_board_impact = 0.0;
-        double item_assignment_reward = 0.0;
-        double reroll_old_best_fit = 0.0;
-        double reroll_new_best_fit = 0.0;
+        int old_board_count = 0;
+        std::array<std::string, kBoardSlots> old_board_layout{};
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> old_owned_by_star;
+        const auto count_old_owned = [&old_owned_by_star](const auto& unit) {
+            if (!unit) return;
+            const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+            ++old_owned_by_star[unit->champion_internal_id][star];
+        };
+        for (const auto& unit : this->board) count_old_owned(unit);
+        for (const auto& unit : this->bench) count_old_owned(unit);
+        std::int32_t progression_champion_id = -1;
+        std::int32_t progression_sold_star = 0;
+        bool progression_sale_restricted = false;
+        const bool progression_bench_full_before = std::all_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        bool progression_bench_capacity_relieved = false;
+        double progression_sale_context_multiplier = 1.0;
         bool bought_unit_successfully = false;
         bool bought_upgrade = false;
-        bool purchase_was_recently_reversed = false;
-        bool sale_has_legitimate_context = false;
-        bool sale_bench_was_full = false;
-        double reversed_purchase_prior_reward = 0.0;
+        bool purchase_rolled_back = false;
+        std::int32_t purchase_attempted_cost = 0;
+        std::int32_t purchase_refund = 0;
+        std::vector<std::string> affected_unit_uuids;
+        double item_assignment_reward = 0.0;
         bool board_capacity_violation = false;
         bool anti_loop_blocked = false;
-        std::array<std::string, kBoardSlots> old_board_layout{};
         for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             if (this->board[slot]) {
                 ++old_board_count;
                 old_board_layout[slot] = this->board[slot]->uuid;
             }
         }
-        for (const auto& unit : this->bench) if (unit) ++old_bench_count;
-
-        // Compare a candidate against the current composition before mutating
-        // the board. This makes a replacement's reward relative, not absolute.
-        const auto& planner_runtime = lobby.composition_intelligence_players[player_id];
-        const auto& unit_priorities = planner_runtime.unit_priorities;
-        const auto& active_composition = planner_runtime.active.current();
-        const auto unit_priority_for = [&](std::int32_t champion_id)
-            -> const composition_intelligence::UnitPriority* {
-            if (!planner_runtime.planner_outputs_valid) return nullptr;
-            const auto found = std::find_if(unit_priorities.units.begin(), unit_priorities.units.end(),
-                [&](const auto& unit) { return unit.champion_id == champion_id; });
-            return found == unit_priorities.units.end() ? nullptr : &*found;
-        };
-        double board_comp_score_sum = 0.0;
-        int board_comp_score_count = 0;
-        for (const auto& unit : this->board) {
-            if (!unit) continue;
-            const auto* def = lobby.catalog->find_by_id(unit->champion_internal_id);
-            if (!def) continue;
-            board_comp_score_sum += unit_composition_score(unit_priorities, def->internal_id, unit->star);
-            ++board_comp_score_count;
-        }
-        double candidate_comp_score = 0.0;
-        double displaced_comp_score = 0.0;
-        bool has_candidate_comp_score = false;
-        bool has_displaced_comp_score = false;
-        if (type == 0) {
-            // BUY: avalia a oferta contra a direção atual da composição,
-            // para que comprar qualquer unidade não tenha sempre a mesma recompensa.
-            const auto* offer = shop.get_unit(shop_slot);
-            if (offer) {
-                const auto* def = lobby.catalog->find_by_id(
-                    offer->champion_internal_id);
-                if (def) {
-                    candidate_comp_score = unit_composition_score(unit_priorities, def->internal_id, offer->star);
-                    has_candidate_comp_score = true;
-                    int same_star_copies = 0;
-                    for (const auto& unit : this->board) {
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++same_star_copies;
-                    }
-                    for (const auto& unit : this->bench) {
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++same_star_copies;
-                    }
-                    buy_completes_upgrade = same_star_copies >= 2;
-                    candidate_board_impact = unit_board_impact_score(
-                        unit_priorities, *def, offer->star, old_board_count, economy.level);
-                    const double upgrade_value = same_star_copies >= 3 ? 1.0
-                        : (same_star_copies == 2 ? 0.6 : (same_star_copies == 1 ? 0.2 : 0.0));
-                    const auto* unit_priority = unit_priority_for(def->internal_id);
-                    const bool in_active_target = unit_priority && unit_priority->target_unit;
-                    const int offer_stage =
-                        static_cast<int>(stage_for_round(lobby.round + 1));
-                    const bool early_flex_purchase =
-                        offer_stage <= 2 && def->cost <= 2 &&
-                        old_bench_count < 6 && candidate_comp_score >= -2.0;
-                    buy_plan_evidence_approved = should_buy_unit(candidate_board_impact, upgrade_value,
-                        in_active_target, old_bench_count, offer_stage, def->cost) || early_flex_purchase;
-                    // A second matching copy has real upgrade option value
-                    // even if temporary comp fit is negative. Fit still scales
-                    // the pair reward; it does not gate pair recognition.
-                    buy_builds_pair = reward_model::is_pair_purchase(same_star_copies, offer->star);
-                }
-            }
-        } else if (type == 3) {
-            const auto source = static_cast<std::size_t>(action[2]);
-            const auto target = static_cast<std::size_t>(action[3]);
-            if (source < this->bench.size() && this->bench[source]) {
-                const auto* def = lobby.catalog->find_by_id(
-                    this->bench[source]->champion_internal_id);
-                if (def) {
-                    candidate_comp_score = unit_composition_score(unit_priorities, def->internal_id, this->bench[source]->star);
-                    has_candidate_comp_score = true;
-                }
-            }
-            if (target < this->board.size() && this->board[target]) {
-                const auto* def = lobby.catalog->find_by_id(
-                    this->board[target]->champion_internal_id);
-                if (def) {
-                    displaced_comp_score = unit_composition_score(unit_priorities, def->internal_id, this->board[target]->star);
-                    has_displaced_comp_score = true;
-                    const auto* displaced_priority = unit_priority_for(def->internal_id);
-                    displaced_core_unit = displaced_priority && displaced_priority->target_unit;
-                }
-            }
-        }
-        double composition_quality_delta = 0.0;
-        if (has_candidate_comp_score) {
-            if (has_displaced_comp_score) {
-                composition_quality_delta =
-                    candidate_comp_score - displaced_comp_score;
-            } else if (board_comp_score_count > 0) {
-                composition_quality_delta = candidate_comp_score -
-                    board_comp_score_sum / board_comp_score_count;
-            } else {
-                composition_quality_delta = candidate_comp_score;
-            }
-        }
 
         if (!this->info.alive) {
             lobby.refresh_masks(player_id);
-            return PlayerTransition{0.0f, false};
+            PlayerTransition transition{};
+            transition.status_reason = "player_eliminated";
+            return transition;
         }
+
+        // Compare only legal BUY candidates from this exact pre-action shop.
+        // The candidate value is derived from physical owned copies and the
+        // native 3-copy upgrade recipe; no Evaluator/planner score is read.
+        bool opportunity_selected_candidate_available = false;
+        std::int32_t opportunity_selected_champion_id = -1;
+        std::int32_t opportunity_selected_shop_slot = -1;
+        std::int32_t opportunity_forgone_champion_id = -1;
+        std::int32_t opportunity_forgone_shop_slot = -1;
+        std::int32_t opportunity_alternatives_considered = 0;
+        double opportunity_selected_value = 0.0;
+        double opportunity_forgone_value = 0.0;
+        if (type == 0 && action_masks.type_mask[0] == 1) {
+            const auto marginal_copy_value = [&](std::int32_t champion_id) {
+                std::array<std::int32_t, 4> owned_by_star{};
+                const auto count_owned = [&](const auto& unit) {
+                    if (!unit || unit->champion_internal_id != champion_id) return;
+                    const auto star = static_cast<std::size_t>(
+                        std::clamp(static_cast<std::int32_t>(unit->star), 1, 3));
+                    ++owned_by_star[star];
+                };
+                for (const auto& unit : board) count_owned(unit);
+                for (const auto& unit : bench) count_owned(unit);
+                std::int32_t highest_star = 0;
+                for (std::int32_t star = 3; star >= 1; --star) {
+                    if (owned_by_star[static_cast<std::size_t>(star)] > 0) {
+                        highest_star = star;
+                        break;
+                    }
+                }
+                return strategy::marginal_one_star_copy_opportunity_value(
+                    owned_by_star, highest_star);
+            };
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                if (action_masks.shop_mask[slot] != 1) continue;
+                const auto* offer = shop.get_unit(static_cast<std::int32_t>(slot));
+                if (offer == nullptr || offer->star != 1) continue;
+                const auto value = marginal_copy_value(offer->champion_internal_id);
+                if (static_cast<std::int32_t>(slot) == shop_slot) {
+                    opportunity_selected_candidate_available = true;
+                    opportunity_selected_champion_id = offer->champion_internal_id;
+                    opportunity_selected_shop_slot = static_cast<std::int32_t>(slot);
+                    opportunity_selected_value = value;
+                } else {
+                    ++opportunity_alternatives_considered;
+                    if (opportunity_forgone_shop_slot < 0 || value > opportunity_forgone_value) {
+                        opportunity_forgone_champion_id = offer->champion_internal_id;
+                        opportunity_forgone_shop_slot = static_cast<std::int32_t>(slot);
+                        opportunity_forgone_value = value;
+                    }
+                }
+            }
+        }
+
+        const double board_quality_before = lobby.board_quality_score(player_id);
+        const std::uint32_t board_quality_stage = lobby.stage;
+        const double economic_xp_progress_before =
+            lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_before =
+            lobby.economy_engine.get_xp_to_next(economy);
+        const std::int32_t economic_interest_before =
+            lobby.economy_engine.get_interest(old_gold);
+        const double economic_hp_before =
+            std::clamp(static_cast<double>(this->info.hp), 0.0, 100.0);
+        const std::int32_t economic_win_streak_before = economy.win_streak;
+        const std::int32_t economic_loss_streak_before = economy.loss_streak;
+        const bool emergency_spend_pressure =
+            economic_hp_before <= 35.0 || economic_loss_streak_before >= 3 ||
+            (std::isfinite(board_quality_before) && board_quality_before <= -0.35);
+        // PASS is charged only when chosen as the player's first action in a
+        // round; later PASS actions are waiting turns, not repeated decisions.
+        const double economic_shop_opportunity_before =
+            (type == 1 || type == 2)
+                ? lobby.economic_shop_opportunity_score(player_id)
+                : type == 6 && actions_taken_this_round == 1
+                    ? lobby.economic_shop_opportunity_score(
+                        player_id, emergency_spend_pressure ? 0 : 50)
+                    : 0.0;
+        const bool economic_bench_reserve_available = std::any_of(
+            this->bench.begin(), this->bench.end(),
+            [](const auto& unit) { return unit.has_value(); });
+        const double economic_capacity_pressure = type == 2
+            ? lobby.economic_capacity_pressure(player_id, old_board_count) : 0.0;
+        // Stabilization urgency combines HP, weak native board quality and
+        // loss-streak pressure. A win streak offsets urgency slightly; neither
+        // streak is itself rewarded or treated as an action consequence.
+        const double streak_pressure =
+            0.02 * static_cast<double>(std::clamp(economic_loss_streak_before, 0, 5)) -
+            0.01 * static_cast<double>(std::clamp(economic_win_streak_before, 0, 5));
 
         if (type == 0) {
             // BUY
@@ -5091,6 +6735,9 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             }
 
             if (offer && free_slot < kBenchSlots) {
+                // Progression attribution follows the actual selected shop
+                // offer, independently of opportunity-cost evidence availability.
+                progression_champion_id = offer->champion_internal_id;
                 const auto* definition =
                     lobby.catalog->find_by_id(
                         offer->champion_internal_id
@@ -5102,6 +6749,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         economy,
                         definition->cost
                     )) {
+                    purchase_attempted_cost = definition->cost;
                     auto purchased =
                         shop.take_unit(shop_slot);
 
@@ -5112,6 +6760,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         // Auto-upgrade 3x1★ -> 2★ e 3x2★ -> 3★.
                         // O pool não muda: as cópias continuam pertencendo ao jogador.
                         auto& bought_unit = this->bench[free_slot];
+                        if (bought_unit) affected_unit_uuids.push_back(bought_unit->uuid);
                         while (bought_unit && bought_unit->star < 3) {
                             const auto champion_id = bought_unit->champion_internal_id;
                             const auto star = bought_unit->star;
@@ -5135,6 +6784,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                             for (const auto& [on_board, slot] : matches) {
                                 if (!on_board && slot == free_slot) continue;
                                 auto& consumed = on_board ? this->board[slot] : this->bench[slot];
+                                if (consumed) affected_unit_uuids.push_back(consumed->uuid);
                                 if (consumed && this->item_engine) {
                                     (void)this->item_engine->transfer_equipped_on_merge(
                                         consumed->uuid, bought_unit->uuid);
@@ -5147,71 +6797,25 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                             if (this->item_engine)
                                 lobby.sync_unit_items_from_engine(player_id, bought_unit->uuid);
                         }
-                        if (bought_unit && !bought_upgrade) {
-                            this->recent_purchases.push_back(RecentPurchase{
-                                bought_unit->uuid,
-                                bought_unit->champion_internal_id,
-                                bought_unit->star,
-                                this->action_serial,
-                                definition->cost,
-                                buy_builds_pair,
-                                false,
-                                false,
-                                std::clamp(std::max(0.0, candidate_comp_score) / 40.0, 0.0, 1.0),
-                                0.0,
-                                active_composition ? active_composition->candidate.composition_id : std::string{},
-                                active_composition ? std::to_string(active_composition->candidate.main_carry_id) : std::string{}
-                            });
-                        }
                         lobby.register_position_state(player_id);
                     } else {
+                        const auto gold_after_refund = economy.gold;
                         lobby.economy_engine.add_gold(
                             economy,
                             definition->cost
                         );
+                        purchase_refund = std::max<std::int32_t>(
+                            0, economy.gold - gold_after_refund);
+                        purchase_rolled_back =
+                            purchase_refund == definition->cost &&
+                            economy.gold == old_gold;
                     }
                 }
             }
         } else if (type == 1) {
-            // REROLL: compare the best composition-fit offer before and after.
-            // The spend is justified by improved options, not by rerolling itself.
-            const auto best_shop_fit = [&](int available_gold) {
-                double best = 0.0;
-                for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
-                    const auto* offer = shop.get_unit(static_cast<std::int32_t>(slot));
-                    if (!offer) continue;
-                    const auto* def = lobby.catalog->find_by_id(offer->champion_internal_id);
-                    if (!def || available_gold < def->cost) continue;
-                    double value = unit_composition_score(
-                        unit_priorities, def->internal_id, offer->star);
-                    int owned_same_star = 0;
-                    for (const auto& unit : this->board)
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++owned_same_star;
-                    for (const auto& unit : this->bench)
-                        if (unit && unit->champion_internal_id == offer->champion_internal_id &&
-                            unit->star == offer->star) ++owned_same_star;
-                    // A reroll must recognize upgrade progress, not only the
-                    // highest single-unit fit. The third matching copy is much
-                    // more valuable than an isolated offer with a similar score.
-                    if (offer->star == 1 && owned_same_star == 1) value += 3.0;
-                    else if (offer->star == 1 && owned_same_star == 2) value += 7.0;
-                    best = std::max(best, value);
-                }
-                return best;
-            };
-            // Reroll legality and value are determined by the action mask,
-            // available gold and observed shop outcomes—not a strategy label.
-            if (economy.gold >= EconomyEngine::REROLL_COST) {
-                // Compare both shops with the same post-reroll cash balance.
-                // Otherwise the new shop is unfairly downgraded just because
-                // the reroll itself removed two gold before its score is computed.
-                const int comparison_gold = old_gold - EconomyEngine::REROLL_COST;
-                reroll_old_best_fit = best_shop_fit(comparison_gold);
-                if (lobby.economy_engine.spend_gold(economy, EconomyEngine::REROLL_COST)) {
-                    shop.reroll(economy.level);
-                    reroll_new_best_fit = best_shop_fit(comparison_gold);
-                }
+            if (economy.gold >= EconomyEngine::REROLL_COST &&
+                lobby.economy_engine.spend_gold(economy, EconomyEngine::REROLL_COST)) {
+                shop.reroll(economy.level);
             }
         } else if (type == 2) {
             // BUY XP
@@ -5223,90 +6827,74 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
 
             const auto source = action[2];
             const auto target = action[3];
-            const auto state = lobby.build_decision_state(player_id);
-            const auto validation =
-                decision::MoveValidator::validate_bench_to_board_move(
-                    state.board,
-                    state.bench,
-                    source,
-                    target
-                );
-
-            if (validation.is_valid()) {
-                const auto source_index = static_cast<std::size_t>(source);
-                const auto target_index = static_cast<std::size_t>(target);
-
-                // Uma casa vazia acrescenta uma unidade à equipe. Se o limite
-                // do nível já foi atingido, rejeita a ação e aplica -0.25.
-                if (
-                    !state.board[target_index].has_value()
-                    && old_board_count >= economy.level
-                ) {
-                    board_capacity_violation = true;
+            const auto source_index = static_cast<std::size_t>(source);
+            const auto target_index = static_cast<std::size_t>(target);
+            const bool reusable_preflight =
+                move_preflight.valid &&
+                move_preflight.mask_generation == mask_generation &&
+                move_preflight.action == action;
+            const bool capacity_violation =
+                !this->board[target_index].has_value() &&
+                old_board_count >= economy.level;
+            if (capacity_violation ||
+                (reusable_preflight && move_preflight.capacity_violation)) {
+                board_capacity_violation = true;
+                move_preflight.valid = false;
+            } else {
+                std::string block_reason;
+                bool move_allowed = false;
+                if (reusable_preflight) {
+                    move_allowed = move_preflight.allowed;
+                    block_reason = move_preflight.block_reason;
                 } else {
-                    const auto unit_identity =
-                        std::optional<decision::UnitIdentity>{
-                            state.bench[source_index]->identity
-                        };
-                    const auto displaced_unit_identity =
-                        state.board[target_index].has_value()
-                            ? std::optional<decision::UnitIdentity>{
-                                  state.board[target_index]->identity
-                              }
-                            : std::nullopt;
-                    const std::string move_type = "bench_to_board";
-                    std::string block_reason;
-                    const bool move_allowed =
-                        lobby.action_mask_engine.is_bench_to_board_move_allowed(
-                            state, anti_loop, source, target, &block_reason
-                        );
+                    const auto state = lobby.build_decision_state(player_id);
+                    move_allowed = lobby.action_mask_engine.is_bench_to_board_move_allowed(
+                        state, anti_loop, source, target, &block_reason);
+                }
+                move_preflight.valid = false;
+                if (block_reason == "invalid") {
+                    throw std::invalid_argument("Movimento bench->board invalido apos preflight.");
+                }
 
-                    if (!move_allowed) {
-                        anti_loop_blocked = true;
-                        (void)anti_loop.block_move(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity
-                        );
-                        anti_loop.record_execution_block(
-                            block_reason.empty() ? "cycle" : block_reason
-                        );
+                const auto to_identity = [](const UnitInstance& instance) {
+                    decision::UnitIdentity identity;
+                    identity.uuid = instance.uuid;
+                    identity.id = instance.champion_internal_id;
+                    identity.textual_id = instance.champion_id;
+                    identity.star = static_cast<std::uint8_t>(
+                        std::clamp(instance.star, 1, 3));
+                    return identity;
+                };
+                const auto unit_identity =
+                    std::optional<decision::UnitIdentity>{to_identity(*this->bench[source_index])};
+                const auto displaced_unit_identity = this->board[target_index]
+                    ? std::optional<decision::UnitIdentity>{to_identity(*this->board[target_index])}
+                    : std::nullopt;
+                const std::string move_type = "bench_to_board";
+                if (!move_allowed) {
+                    anti_loop_blocked = true;
+                    (void)anti_loop.block_move(move_type, source, target, unit_identity);
+                    anti_loop.record_execution_block(
+                        block_reason.empty() ? "cycle" : block_reason
+                    );
+                } else {
+                    const std::string moved_uuid = this->bench[source_index]->uuid;
+                    if (!moved_uuid.empty()) affected_unit_uuids.push_back(moved_uuid);
+                    if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
+                    (void)anti_loop.register_move(
+                        move_type, source, target, unit_identity, displaced_unit_identity
+                    );
+                    if (this->board[target_index]) {
+                        std::swap(this->board[target_index], this->bench[source_index]);
                     } else {
-                        const std::string moved_uuid = this->bench[source_index]
-                            ? this->bench[source_index]->uuid : std::string{};
-                        for (auto& purchase : this->recent_purchases) {
-                            if (!moved_uuid.empty() && purchase.uuid == moved_uuid)
-                                purchase.was_deployed = true;
-                        }
-                        (void)anti_loop.register_move(
-                            move_type,
-                            source,
-                            target,
-                            unit_identity,
-                            displaced_unit_identity
-                        );
-
-                        if (this->board[target_index].has_value()) {
-                            // Substituição: a unidade retirada volta ao slot
-                            // do banco que acabou de ser liberado.
-                            std::swap(
-                                this->board[target_index],
-                                this->bench[source_index]
-                            );
-                        } else {
-                            this->board[target_index] =
-                                std::move(this->bench[source_index]);
-                            this->bench[source_index].reset();
-                        }
-
-                        anti_loop.record_successful_move(move_type);
-                        board_move_age[target_index] = 0;
-                        lobby.register_position_state(player_id);
+                        this->board[target_index] = std::move(this->bench[source_index]);
+                        this->bench[source_index].reset();
                     }
+                    anti_loop.record_successful_move(move_type);
+                    board_move_age[target_index] = 0;
+                    lobby.register_position_state(player_id);
                 }
             }
-
         } else if (type == 4) {
             // MOVE_BOARD: movimento ou troca
             auto& anti_loop = this->anti_loop;
@@ -5316,85 +6904,70 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             const auto source = action[4];
             const auto target = action[5];
 
-            const auto state =
-                lobby.build_decision_state(player_id);
-
-            const auto validation =
-                decision::MoveValidator::validate_board_move(
-                    state.board,
-                    source,
-                    target
+            const auto source_index = static_cast<std::size_t>(source);
+            const auto target_index = static_cast<std::size_t>(target);
+            const bool reusable_preflight =
+                move_preflight.valid &&
+                move_preflight.mask_generation == mask_generation &&
+                move_preflight.action == action;
+            std::string block_reason;
+            bool move_allowed = false;
+            if (reusable_preflight) {
+                move_allowed = move_preflight.allowed;
+                block_reason = move_preflight.block_reason;
+            } else {
+                const auto state = lobby.build_decision_state(player_id);
+                move_allowed = lobby.action_mask_engine.is_board_move_allowed(
+                    state, anti_loop, source, target, &block_reason
                 );
+            }
+            move_preflight.valid = false;
+            if (block_reason == "invalid") {
+                throw std::invalid_argument("Movimento board invalido apos preflight.");
+            }
 
-            if (validation.is_valid() &&
-                validation.move_type.has_value()) {
-                const auto source_index =
-                    static_cast<std::size_t>(source);
-
-                const auto target_index =
-                    static_cast<std::size_t>(target);
-
-                const auto unit_identity =
-                    std::optional<decision::UnitIdentity>{
-                        state.board[source_index]->identity
-                    };
-
-                const std::string move_type =
-                    *validation.move_type ==
-                        decision::MoveType::BOARD_SWAP
-                        ? "board_swap"
-                        : "board_move";
-
-                std::string block_reason;
-                const bool move_allowed =
-                    lobby.action_mask_engine.is_board_move_allowed(
-                        state, anti_loop, source, target, &block_reason
-                    );
-
-                if (!move_allowed) {
-                    anti_loop_blocked = true;
-                    (void)anti_loop.block_move(
-                        move_type,
-                        source,
-                        target,
-                        unit_identity
-                    );
-
-                    anti_loop.record_execution_block(
-                        block_reason.empty() ? "cycle" : block_reason
-                    );
+            decision::UnitIdentity source_identity;
+            source_identity.uuid = this->board[source_index]->uuid;
+            source_identity.id = this->board[source_index]->champion_internal_id;
+            source_identity.textual_id = this->board[source_index]->champion_id;
+            source_identity.star = static_cast<std::uint8_t>(
+                std::clamp(this->board[source_index]->star, 1, 3));
+            const auto unit_identity =
+                std::optional<decision::UnitIdentity>{std::move(source_identity)};
+            const std::string move_type = this->board[target_index]
+                ? "board_swap" : "board_move";
+            std::optional<decision::UnitIdentity> displaced_unit_identity;
+            if (move_type == "board_swap" && this->board[target_index]) {
+                decision::UnitIdentity displaced_identity;
+                displaced_identity.uuid = this->board[target_index]->uuid;
+                displaced_identity.id = this->board[target_index]->champion_internal_id;
+                displaced_identity.textual_id = this->board[target_index]->champion_id;
+                displaced_identity.star = static_cast<std::uint8_t>(
+                    std::clamp(this->board[target_index]->star, 1, 3));
+                displaced_unit_identity = std::move(displaced_identity);
+            }
+            if (!move_allowed) {
+                anti_loop_blocked = true;
+                (void)anti_loop.block_move(move_type, source, target, unit_identity);
+                anti_loop.record_execution_block(
+                    block_reason.empty() ? "cycle" : block_reason
+                );
+            } else {
+                (void)anti_loop.register_move(
+                    move_type, source, target, unit_identity, displaced_unit_identity);
+                if (this->board[source_index]) affected_unit_uuids.push_back(this->board[source_index]->uuid);
+                if (this->board[target_index]) affected_unit_uuids.push_back(this->board[target_index]->uuid);
+                if (move_type == "board_swap") {
+                    std::swap(this->board[source_index], this->board[target_index]);
                 } else {
-                    (void)anti_loop.register_move(
-                        move_type,
-                        source,
-                        target,
-                        unit_identity
-                    );
-
-                    if (move_type == "board_swap") {
-                        std::swap(
-                            this->board[source_index],
-                            this->board[target_index]
-                        );
-                    } else {
-                        this->board[target_index] =
-                            std::move(
-                                this->board[source_index]
-                            );
-
-                        this->board[source_index].reset();
-                    }
-
-                    anti_loop.record_successful_move(move_type);
-                    board_move_age[target_index] = 0;
-                    if (move_type == "board_swap") {
-                        board_move_age[source_index] = 0;
-                    } else {
-                        board_move_age[source_index] = kActionMemoryHorizon;
-                    }
-
-                    lobby.register_position_state(player_id);
+                    this->board[target_index] = std::move(this->board[source_index]);
+                    this->board[source_index].reset();
                 }
+                anti_loop.record_successful_move(move_type);
+                board_move_age[target_index] = 0;
+                if (move_type == "board_swap") board_move_age[source_index] = 0;
+                else board_move_age[source_index] = kActionMemoryHorizon;
+                lobby.register_position_state(player_id);
             }
         } else if (type == 7 || type == 8) {
             if (!this->item_engine) throw std::invalid_argument("Catalogo de itens nao configurado.");
@@ -5443,6 +7016,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 }
                 const auto result = this->item_engine->apply_action(command, profiles);
                 if (!result.success) throw std::invalid_argument("Acao de item rejeitada: " + result.reason);
+                affected_unit_uuids.push_back(target_unit->uuid);
 
                 // Score the actual catalog item and selected unit after the action
                 // succeeds. Combat remains the source of truth for the long-term value.
@@ -5484,19 +7058,20 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         const double immediate_strength = 1.0 -
                             (1.0 - std::clamp(numeric_strength, 0.0, 1.0)) *
                             (1.0 - std::clamp(supported_effect_strength, 0.0, 1.0));
-                        item_assignment_reward = reward_model::item_assignment_quality(
-                            immediate_strength, target_profile->composition_fit,
-                            role_alignment, static_cast<int>(lobby.stage));
-                        if (type == 8) {
-                            item_assignment_reward +=
-                                reward_model::item_crafting_bonus(item_assignment_reward);
-                        }
+                        const auto item_assignment =
+                            RewardManager::calculate_item_assignment_reward(
+                                type, immediate_strength, target_profile->composition_fit,
+                                role_alignment, static_cast<std::int32_t>(lobby.stage),
+                                true, result.success);
+                        item_assignment_reward = item_assignment.total;
                         last_item_action.item_id = item_definition->id;
                         last_item_action.fit = this->item_engine->item_fit(
                             item_definition->id, *target_profile);
                         last_item_action.immediate_strength = immediate_strength;
+                        last_item_action.composition_fit = target_profile->composition_fit;
                         last_item_action.role_alignment = role_alignment;
                         last_item_action.assignment_reward = item_assignment_reward;
+                        last_item_action.assignment_evidence_available = item_assignment.evidence_accepted;
                     }
                 }
                 lobby.sync_unit_items_from_engine(player_id, target_unit->uuid);
@@ -5510,6 +7085,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                 this->bench[bench_slot]) {
                 const auto& unit =
                     *this->bench[bench_slot];
+                progression_champion_id = unit.champion_internal_id;
+                progression_sold_star = std::clamp(unit.star, 1, 3);
+                progression_sale_restricted = !unit.items.empty() ||
+                    (this->item_engine && !this->item_engine->equipped(unit.uuid).empty());
 
                 const auto* definition =
                     lobby.catalog->find_by_id(
@@ -5520,138 +7099,6 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                     const std::string sold_uuid = unit.uuid;
                     const auto sell_value = EconomyEngine::get_sell_value(
                         definition->cost, unit.star);
-                    sale_bench_was_full =
-                        old_bench_count >= static_cast<int>(kBenchSlots);
-                    const int gold_after_sale = old_gold + sell_value;
-                    const bool sale_economic_need =
-                        (old_gold < EconomyEngine::REROLL_COST &&
-                         gold_after_sale >= EconomyEngine::REROLL_COST) ||
-                        (old_gold < EconomyEngine::BUY_XP_COST &&
-                         gold_after_sale >= EconomyEngine::BUY_XP_COST);
-                    // Crossing a spending threshold is not, by itself, a
-                    // strategic reason to discard a core unit or an upgrade path.
-                    // It remains available to the recent-purchase reversal check,
-                    // but does not weaken the unit-retention signal.
-                    sale_has_legitimate_context = sale_bench_was_full;
-                    const auto recent = std::find_if(
-                        this->recent_purchases.rbegin(), this->recent_purchases.rend(),
-                        [&sold_uuid](const RecentPurchase& purchase) {
-                            return !sold_uuid.empty() && purchase.uuid == sold_uuid;
-                        });
-                    if (recent != this->recent_purchases.rend()) {
-                        const std::string current_composition_identity = active_composition
-                            ? active_composition->candidate.composition_id : std::string{};
-                        const std::string current_main_carry_identity = active_composition
-                            ? std::to_string(active_composition->candidate.main_carry_id) : std::string{};
-                        const bool still_core_or_planned = active_composition && std::any_of(
-                            active_composition->candidate.units.begin(),
-                            active_composition->candidate.units.end(),
-                            [&](const auto& target) { return target.champion_id == unit.champion_internal_id; });
-                        const bool composition_changed =
-                            (recent->composition_identity != current_composition_identity ||
-                             recent->main_carry_identity != current_main_carry_identity) &&
-                            (!recent->composition_identity.empty() || !recent->main_carry_identity.empty()) &&
-                            !still_core_or_planned;
-                        sale_has_legitimate_context = sale_has_legitimate_context ||
-                            composition_changed || recent->was_deployed;
-
-                        // An experiment is justified when a later, better-fit
-                        // purchase is still owned. This preserves flexibility:
-                        // discovering a stronger option is not a buy/sell mistake.
-                        const auto is_still_owned = [this](const std::string& uuid) {
-                            if (uuid.empty()) return false;
-                            const auto in_board = std::any_of(
-                                this->board.begin(), this->board.end(),
-                                [&uuid](const auto& candidate) {
-                                    return candidate && candidate->uuid == uuid;
-                                });
-                            const auto in_bench = std::any_of(
-                                this->bench.begin(), this->bench.end(),
-                                [&uuid](const auto& candidate) {
-                                    return candidate && candidate->uuid == uuid;
-                                });
-                            return in_board || in_bench;
-                        };
-                        const bool better_alternative_found = std::any_of(
-                            this->recent_purchases.begin(), this->recent_purchases.end(),
-                            [&](const RecentPurchase& candidate) {
-                                return candidate.uuid != sold_uuid &&
-                                    candidate.action_serial > recent->action_serial &&
-                                    candidate.fit_score >= recent->fit_score + 0.10 &&
-                                    is_still_owned(candidate.uuid);
-                            });
-
-                        // Selling to cross a meaningful spending threshold is an
-                        // economic decision, not an impulsive reversal. The sale
-                        // must make a 2g reroll or 4g XP purchase affordable.
-                        const int gold_after_sale = old_gold + sell_value;
-                        sale_has_legitimate_context = sale_has_legitimate_context ||
-                            better_alternative_found;
-                        if (reward_model::should_penalize_reversed_purchase(
-                                recent->fit_score,
-                                recent->completed_upgrade,
-                                recent->was_deployed,
-                                sale_bench_was_full,
-                                composition_changed,
-                                recent->built_pair,
-                                better_alternative_found,
-                                sale_economic_need)) {
-                            purchase_was_recently_reversed = true;
-                            reversed_purchase_prior_reward = recent->reward;
-                        }
-                    }
-                    sold_core_unit = active_composition && std::any_of(
-                        active_composition->candidate.units.begin(),
-                        active_composition->candidate.units.end(),
-                        [&](const auto& target) { return target.champion_id == unit.champion_internal_id; });
-                    sold_unit_fit_score = std::clamp(
-                        unit_composition_score(unit_priorities, definition->internal_id, unit.star) / 18.0,
-                        0.0, 1.0);
-                    int same_star_copies = 0;
-                    int one_star_copies = 0;
-                    const auto count_upgrade_copies = [&](const auto& candidate) {
-                        if (!candidate ||
-                            candidate->champion_internal_id != unit.champion_internal_id ||
-                            &*candidate == &unit)
-                            return;
-                        if (candidate->star == unit.star) ++same_star_copies;
-                        if (candidate->star == 1) ++one_star_copies;
-                    };
-                    for (const auto& candidate : this->board)
-                        count_upgrade_copies(candidate);
-                    for (const auto& candidate : this->bench)
-                        count_upgrade_copies(candidate);
-                    // Only same-star copies form a pair. For a 2-star sale, three
-                    // 1-star copies also represent a concrete route to another 2-star.
-                    sold_unit_upgrade_strength = reward_model::upgrade_path_strength(
-                        unit.star, same_star_copies, one_star_copies);
-                    sold_unit_protects_upgrade = sold_unit_upgrade_strength >= 0.45;
-
-                    // A genuinely stronger owned option can justify releasing a
-                    // planned/core slot. Compare only against units that fit the
-                    // active plan materially better, not merely any owned unit.
-                    if (sold_core_unit && active_composition) {
-                        const auto has_better_owned_fit = [&](const auto& candidate) {
-                            if (!candidate ||
-                                candidate->champion_internal_id == unit.champion_internal_id)
-                                return false;
-                            const auto* candidate_def = lobby.catalog->find_by_id(
-                                candidate->champion_internal_id);
-                            if (!candidate_def) return false;
-                            const double candidate_fit = std::clamp(
-                                unit_composition_score(unit_priorities, candidate_def->internal_id,
-                                    candidate->star) / 18.0,
-                                0.0, 1.0);
-                            return candidate_fit >= sold_unit_fit_score + 0.10;
-                        };
-                        const bool better_owned_substitute =
-                            std::any_of(this->board.begin(), this->board.end(),
-                                has_better_owned_fit) ||
-                            std::any_of(this->bench.begin(), this->bench.end(),
-                                has_better_owned_fit);
-                        sale_has_legitimate_context =
-                            sale_has_legitimate_context || better_owned_substitute;
-                    }
                     // Só confirma a venda se a devolução ao pool
                     // for aceita.
                     bool returned_all_copies = true;
@@ -5664,6 +7111,7 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
                         }
                     }
                     if (returned_all_copies) {
+                        affected_unit_uuids.push_back(sold_uuid);
                         // Equipment belongs to the player, not to the unit.
                         // Return it to the bag before removing the unit so it
                         // can be equipped on another unit without loss/duplication.
@@ -5688,15 +7136,10 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
         }
 
         lobby.sync_player_economy(player_id);
-        int new_board_count = 0, new_bench_count = 0;
-        for (const auto& unit : this->board) if (unit) ++new_board_count;
-        for (const auto& unit : this->bench) if (unit) ++new_bench_count;
-
-        // Reward Contract v1 deliberately does not turn read-only recommendation scores,
-        // legacy composition fit, heuristic board scores, or action costs into
-        // PPO targets. Until an outcome has a versioned causal definition and
-        // calibration evidence, action-level shaping is neutral. Combat and
-        // terminal placement remain the authoritative delayed outcomes.
+        // The action carrier is assembled after execution from independently
+        // versioned native board-quality and contextual economy evidence.
+        // Recommendation/Evaluator outputs remain excluded. Combat and terminal
+        // placement are separate delayed components.
         double action_reward = 0.0;
         bool success = false;
         if (type == 0) {
@@ -5726,16 +7169,192 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             success = true;
         }
 
+        std::array<std::int32_t, 4> progression_copies_before{};
+        std::array<std::int32_t, 4> progression_copies_after{};
+        if (progression_champion_id >= 0) {
+            const auto before = old_owned_by_star.find(progression_champion_id);
+            if (before != old_owned_by_star.end())
+                progression_copies_before = before->second;
+            const auto count_after = [&](const auto& unit) {
+                if (!unit || unit->champion_internal_id != progression_champion_id) return;
+                const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+                ++progression_copies_after[star];
+            };
+            for (const auto& unit : this->board) count_after(unit);
+            for (const auto& unit : this->bench) count_after(unit);
+        }
+        if (type == 5 && progression_champion_id >= 0) {
+            const auto& runtime = lobby.composition_intelligence_players[player_id];
+            if (runtime.planner_outputs_valid && !runtime.unit_priorities.stale) {
+                const auto priority = std::find_if(
+                    runtime.unit_priorities.units.begin(), runtime.unit_priorities.units.end(),
+                    [&](const auto& unit) { return unit.champion_id == progression_champion_id; });
+                if (priority != runtime.unit_priorities.units.end() &&
+                    std::isfinite(priority->confidence) && priority->confidence >= 0.25) {
+                    using composition_intelligence::UnitIntent;
+                    if (priority->intent == UnitIntent::Keep ||
+                        priority->intent == UnitIntent::Upgrade) {
+                        progression_sale_context_multiplier = 1.25;
+                    } else if (priority->intent == UnitIntent::SellCandidate ||
+                               priority->intent == UnitIntent::Replace) {
+                        progression_sale_context_multiplier = 0.75;
+                    }
+                    if (priority->target_star > progression_sold_star &&
+                        (priority->relation == composition_intelligence::UnitStrategicRelation::ActiveCore ||
+                         priority->relation == composition_intelligence::UnitStrategicRelation::SharedCore)) {
+                        progression_sale_context_multiplier = std::min(
+                            1.5, progression_sale_context_multiplier * 1.1);
+                    }
+                    progression_sale_restricted = progression_sale_restricted ||
+                        priority->sale_restricted;
+                }
+            }
+        }
+        progression_bench_capacity_relieved = type == 5 && success &&
+            progression_bench_full_before &&
+            std::any_of(this->bench.begin(), this->bench.end(),
+                [](const auto& unit) { return !unit.has_value(); });
+        const auto unit_progression = RewardManager::calculate_native_unit_progression_reward(
+            static_cast<std::int32_t>(type), progression_champion_id,
+            progression_copies_before, progression_copies_after,
+            progression_sale_context_multiplier, progression_sale_restricted,
+            progression_bench_capacity_relieved, success);
+
         // Refresh the native strategic owners independently from PPO action rewards.
         lobby.refresh_native_strategic_state(player_id);
+        // Native board potential deliberately excludes planner fit and all
+        // Evaluator outputs; it is one independently audited PPO reward component.
+        const double board_quality_after = lobby.board_quality_score(player_id);
+        const bool board_quality_evidence_available =
+            std::isfinite(board_quality_before) && std::isfinite(board_quality_after);
+        const double economic_board_weakness_pressure =
+            board_quality_evidence_available
+                ? std::max(0.0, -board_quality_before) * 0.10
+                : 0.0;
+        const double economic_health_pressure = std::clamp(
+            1.0 + (100.0 - economic_hp_before) / 200.0 +
+                economic_board_weakness_pressure + streak_pressure,
+            1.0, 1.5);
         // Capture actual action economics before round income is resolved.
         // Net gold after TFTEngine::step may include income and cannot be used
-        // to infer the action's true cost. This trace is audit-only and never
-        // enters the policy observation or PPO reward calculation.
+        // to infer the action's true cost. The measured cost is supplied to the
+        // board-quality potential delta; it is never inferred from round income.
         const auto actual_action_cost = type == 5
             ? 0 : std::max<std::int32_t>(0, old_gold - economy.gold);
         const auto actual_sale_proceeds = type == 5
             ? std::max<std::int32_t>(0, economy.gold - old_gold) : 0;
+        const auto board_quality_shadow = board_quality_evidence_available && success
+            ? RewardManager::calculate_board_quality_shadow_reward(
+                board_quality_before, board_quality_after,
+                actual_action_cost, static_cast<std::int32_t>(board_quality_stage))
+            : 0.0;
+        const std::int32_t economic_interest_after =
+            lobby.economy_engine.get_interest(economy.gold);
+        const double economic_xp_progress_after =
+            lobby.economic_xp_progress(economy);
+        const std::int32_t economic_xp_to_next_after =
+            lobby.economy_engine.get_xp_to_next(economy);
+        const double economic_shop_opportunity_after = type == 1
+            ? lobby.economic_shop_opportunity_score(player_id) : 0.0;
+        const bool economic_action =
+            type == 0 || type == 1 || type == 2 || type == 5 || type == 6;
+        const bool economic_shop_evidence_available =
+            (type != 1 && type != 6) ||
+            (lobby.catalog != nullptr && this->shop != nullptr);
+        const bool economic_reward_evidence_available =
+            success && economic_action && economic_shop_evidence_available &&
+            std::isfinite(economic_xp_progress_before) &&
+            std::isfinite(economic_xp_progress_after) &&
+            std::isfinite(economic_shop_opportunity_before) &&
+            std::isfinite(economic_shop_opportunity_after);
+        const auto economic_reward = RewardManager::calculate_economic_reward(
+            static_cast<std::int32_t>(type),
+            economic_interest_before, economic_interest_after,
+            economic_xp_progress_before, economic_xp_progress_after,
+            economic_shop_opportunity_before, economic_shop_opportunity_after,
+            economic_capacity_pressure, economic_health_pressure,
+            static_cast<std::int32_t>(lobby.stage),
+            economic_reward_evidence_available);
+        const auto opportunity_cost = RewardManager::calculate_native_opportunity_cost_reward(
+            static_cast<std::int32_t>(type),
+            opportunity_selected_value,
+            opportunity_forgone_value,
+            opportunity_alternatives_considered,
+            opportunity_selected_candidate_available,
+            opportunity_selected_candidate_available &&
+                opportunity_alternatives_considered > 0 &&
+                (opportunity_selected_value > 0.0 || opportunity_forgone_value > 0.0),
+            success);
+        double acquisition_composition_fit = 0.0;
+        double acquisition_intent_fit = 0.0;
+        double acquisition_board_contribution = 0.0;
+        double acquisition_synergy_contribution = 0.0;
+        bool acquisition_strategic_evidence_available = false;
+        std::int32_t acquisition_unit_relation = -1;
+        if (type == 0 && opportunity_selected_candidate_available) {
+            const auto& strategic_runtime = lobby.composition_intelligence_players[player_id];
+            if (strategic_runtime.planner_outputs_valid &&
+                !strategic_runtime.unit_priorities.stale) {
+                const auto priority = std::find_if(
+                    strategic_runtime.unit_priorities.units.begin(),
+                    strategic_runtime.unit_priorities.units.end(),
+                    [&](const auto& unit) {
+                        return unit.champion_id == opportunity_selected_champion_id;
+                    });
+                if (priority != strategic_runtime.unit_priorities.units.end() &&
+                    std::isfinite(priority->confidence) && priority->confidence >= 0.25) {
+                    acquisition_strategic_evidence_available = true;
+                    acquisition_unit_relation = static_cast<std::int32_t>(priority->relation);
+                    acquisition_composition_fit = priority->target_unit ? 1.0 : 0.0;
+                    switch (priority->intent) {
+                        case composition_intelligence::UnitIntent::Upgrade: acquisition_intent_fit = 1.0; break;
+                        case composition_intelligence::UnitIntent::Seek: acquisition_intent_fit = 0.9; break;
+                        case composition_intelligence::UnitIntent::Keep: acquisition_intent_fit = 0.75; break;
+                        case composition_intelligence::UnitIntent::Hold: acquisition_intent_fit = 0.5; break;
+                        case composition_intelligence::UnitIntent::Replace: acquisition_intent_fit = 0.25; break;
+                        case composition_intelligence::UnitIntent::SellCandidate: acquisition_intent_fit = 0.0; break;
+                    }
+                    acquisition_board_contribution = std::clamp(
+                        priority->board_contribution, 0.0, 1.0);
+                    acquisition_synergy_contribution = std::clamp(
+                        priority->synergy_contribution, 0.0, 1.0);
+                }
+            }
+        }
+        const bool acquisition_progress_observed =
+            RewardManager::has_observed_acquisition_progress(unit_progression) &&
+            unit_progression.champion_id == opportunity_selected_champion_id;
+        const bool acquisition_evidence_available =
+            opportunity_selected_candidate_available && acquisition_progress_observed;
+        const auto acquisition = RewardManager::calculate_native_acquisition_reward(
+            static_cast<std::int32_t>(type),
+            opportunity_selected_value,
+            acquisition_composition_fit,
+            acquisition_intent_fit,
+            acquisition_board_contribution,
+            acquisition_synergy_contribution,
+            acquisition_strategic_evidence_available,
+            opportunity_selected_candidate_available,
+            acquisition_evidence_available,
+            success);
+        // Acquisition measures absolute copy-progress value. Opportunity cost
+        // remains a separate relative comparison against the best forgone offer.
+        action_reward = board_quality_shadow + economic_reward.total +
+            opportunity_cost.total + acquisition.total + item_assignment_reward +
+            unit_progression.total;
+        std::string status_reason = "applied";
+        if (!success) {
+            if (board_capacity_violation) status_reason = "board_capacity_limit";
+            else if (anti_loop_blocked) status_reason = "anti_loop_blocked";
+            else if (type == 0) status_reason = purchase_rolled_back
+                ? "purchase_rolled_back" : "purchase_not_completed";
+            else if (type == 1) status_reason = "reroll_not_applied";
+            else if (type == 2) status_reason = "xp_purchase_not_applied";
+            else if (type == 3) status_reason = "deployment_not_applied";
+            else if (type == 4) status_reason = "positioning_not_applied";
+            else if (type == 5) status_reason = "sale_not_completed";
+            else status_reason = "handler_no_effect";
+        }
         return PlayerTransition{
             static_cast<float>(action_reward),
             true,
@@ -5750,9 +7369,85 @@ TFTEngine::Impl::PlayerTransition TFTEngine::Impl::PlayerEnv::step(
             old_level,
             economy.level,
             old_xp,
-            economy.xp
+            economy.xp,
+            bought_upgrade,
+            board_quality_evidence_available,
+            board_quality_before,
+            board_quality_after,
+            board_quality_shadow,
+            actual_action_cost,
+            board_quality_stage,
+            economic_reward_evidence_available,
+            economic_reward.total,
+            economic_reward.interest,
+            economic_reward.xp,
+            economic_reward.shop_opportunity,
+            economic_interest_before,
+            economic_interest_after,
+            economic_xp_progress_before,
+            economic_xp_progress_after,
+            economic_xp_to_next_before,
+            economic_xp_to_next_after,
+            economic_shop_opportunity_before,
+            economic_shop_opportunity_after,
+            economic_capacity_pressure,
+            old_board_count,
+            old_level,
+            economic_bench_reserve_available,
+            economic_hp_before,
+            economic_win_streak_before,
+            economic_loss_streak_before,
+            economic_health_pressure,
+            lobby.stage,
+            std::move(affected_unit_uuids),
+            std::move(status_reason),
+            opportunity_cost.evidence_accepted,
+            opportunity_cost.evidence_accepted ? opportunity_selected_champion_id : -1,
+            opportunity_cost.evidence_accepted ? opportunity_selected_shop_slot : -1,
+            opportunity_cost.evidence_accepted ? opportunity_forgone_champion_id : -1,
+            opportunity_cost.evidence_accepted ? opportunity_forgone_shop_slot : -1,
+            opportunity_cost.evidence_accepted ? opportunity_alternatives_considered : 0,
+            opportunity_cost.selected_value,
+            opportunity_cost.best_forgone_value,
+            opportunity_cost.margin,
+            opportunity_cost.total,
+            acquisition.evidence_accepted,
+            acquisition.evidence_accepted ? opportunity_selected_champion_id : -1,
+            acquisition.evidence_accepted ? opportunity_selected_shop_slot : -1,
+            acquisition.selected_copy_value,
+            acquisition.composition_fit,
+            acquisition.intent_fit,
+            acquisition.board_contribution,
+            acquisition.synergy_contribution,
+            acquisition.effective_value,
+            acquisition.total,
+            unit_progression.evidence_accepted,
+            unit_progression.champion_id,
+            unit_progression.copies_before_by_star,
+            unit_progression.copies_after_by_star,
+            unit_progression.progress_before,
+            unit_progression.progress_after,
+            unit_progression.progress_delta,
+            unit_progression.pair_formed,
+            unit_progression.pair_broken,
+            unit_progression.upgrade_completed,
+            unit_progression.upgraded_unit_removed,
+            unit_progression.sale_restricted,
+            unit_progression.bench_capacity_relieved,
+            unit_progression.sale_context_multiplier,
+            unit_progression.total,
+            acquisition_unit_relation,
+            purchase_rolled_back,
+            purchase_attempted_cost,
+            purchase_refund
         };
 }
+
+// Immutable public handle; its payload is an owning snapshot of every
+// mutable lobby owner captured at one native decision boundary.
+struct TFTEngine::CounterfactualSnapshot {
+    std::shared_ptr<const Impl::Snapshot> state;
+};
 
 // ============================================================
 // CONSTRUTOR E DESTRUTOR
@@ -5770,6 +7465,22 @@ TFTEngine::TFTEngine(
 
 TFTEngine::~TFTEngine() = default;
 
+std::shared_ptr<const TFTEngine::CounterfactualSnapshot>
+TFTEngine::capture_counterfactual_snapshot() const {
+    if (!impl_ || !impl_->pool || !impl_->unit_factory ||
+        impl_->decision_sequence == 0) return {};
+    auto snapshot = std::make_shared<CounterfactualSnapshot>();
+    snapshot->state = std::make_shared<const Impl::Snapshot>(impl_->capture_snapshot());
+    return snapshot;
+}
+
+bool TFTEngine::restore_counterfactual_snapshot(
+    const CounterfactualSnapshot& snapshot
+) {
+    if (!impl_ || !snapshot.state) return false;
+    return impl_->restore_snapshot(*snapshot.state);
+}
+
 TFTEngine::TFTEngine(TFTEngine&&) noexcept = default;
 
 TFTEngine& TFTEngine::operator=(TFTEngine&&) noexcept = default;
@@ -5779,7 +7490,8 @@ TFTEngine& TFTEngine::operator=(TFTEngine&&) noexcept = default;
 // ============================================================
 
 ResetResult TFTEngine::reset(
-    std::optional<std::uint64_t> seed
+    std::optional<std::uint64_t> seed,
+    bool capture_audit_snapshot
 ) {
     if (!impl_) {
         throw std::runtime_error(
@@ -5794,6 +7506,15 @@ ResetResult TFTEngine::reset(
     }
 
     ++impl_->episode_id;
+    impl_->temporal_event_sequence = 0;
+    impl_->temporal_history_truncated = false;
+    impl_->temporal_history.clear();
+    impl_->latest_board_action_event_ids.fill(std::string{});
+    impl_->latest_economic_action_event_ids.fill(std::string{});
+    impl_->latest_board_action_sequences.fill(0);
+    impl_->latest_economic_action_sequences.fill(0);
+    impl_->latest_board_action_rounds.fill(0);
+    impl_->latest_economic_action_rounds.fill(0);
     for (auto& cache : impl_->strategic_item_fit_caches)
         if (cache) cache->clear();
     impl_->composition_intelligence_players =
@@ -5811,7 +7532,8 @@ ResetResult TFTEngine::reset(
     for (auto& evidence : impl_->strategic_board_contribution_evidence) evidence.clear();
     for (auto& evidence : impl_->pending_combat_prediction_evidence) evidence.reset();
     impl_->pending_combat_prediction_events.clear();
-    if (!impl_->strategic_audit_path.empty()) {
+    if (!impl_->strategic_audit_path.empty() &&
+        impl_->strategic_audit_path.rfind("memory://", 0) != 0) {
         std::error_code remove_error;
         std::filesystem::remove(impl_->strategic_audit_path, remove_error);
     }
@@ -5855,6 +7577,12 @@ ResetResult TFTEngine::reset(
     for (auto& player_env : impl_->player_envs) player_env.previous_board_power = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.previous_synergy_score = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.previous_positioning_score = 0.0;
+    for (auto& player_env : impl_->player_envs) {
+        player_env.strategic_coherence_pending_traits.clear();
+        player_env.strategic_coherence_pending_failures = 0;
+        player_env.action_efficiency_history.clear();
+        player_env.strategic_coherence_episode_id = impl_->episode_id;
+    }
     for (auto& player_env : impl_->player_envs) player_env.previous_reward_level = 1;
     for (auto& player_env : impl_->player_envs) player_env.last_combat_reward = 0.0;
     for (auto& player_env : impl_->player_envs) player_env.round_reward_total = 0.0;
@@ -5878,7 +7606,17 @@ ResetResult TFTEngine::reset(
         }
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
-    result.native_state_snapshot = get_audit_snapshot();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Decision profile batch generation exhausted.");
+    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
+    auto decision_state = std::make_shared<NativeDecisionState>();
+    decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->action_masks = result.action_masks;
+    if (capture_audit_snapshot) {
+        decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
+            this->capture_audit_snapshot(profile_batch_id));
+    }
+    result.native_decision_state = std::move(decision_state);
 
     return result;
 }
@@ -5887,10 +7625,75 @@ ResetResult TFTEngine::reset(
 // STEP
 // ============================================================
 
+std::array<ActionOutcomeEvent, kPlayersPerLobby> TFTEngine::validate_actions(
+    const std::array<PlayerAction, kPlayersPerLobby>& actions
+) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+
+    auto effective_actions = actions;
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        const auto* pending_anvil = impl_->player_envs[i].item_engine
+            ? impl_->player_envs[i].item_engine->pending_anvil() : nullptr;
+        if (impl_->round_finished[i] && pending_anvil == nullptr)
+            effective_actions[i].values = {6, 0, 0, 0, 0, 0};
+    }
+
+    std::array<ActionOutcomeEvent, kPlayersPerLobby> events{};
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        auto& event = events[i];
+        event.engine_instance_id = impl_->engine_instance_id;
+        event.episode_id = impl_->episode_id;
+        event.player_id = static_cast<std::int32_t>(i);
+        event.source_player_decision_sequence = impl_->player_decision_sequences[i];
+        event.outcome_player_decision_sequence = impl_->player_decision_sequences[i];
+        event.event_sequence = static_cast<std::uint64_t>(i);
+        event.event_id = impl_->engine_instance_id + "/episode/" +
+            std::to_string(impl_->episode_id) + "/decision/" +
+            std::to_string(impl_->player_decision_sequences[i]) + "/player/" +
+            std::to_string(i) + "/preflight";
+        event.requested_action = actions[i].values;
+        event.normalized_action = actions[i].values;
+        event.effective_action = effective_actions[i].values;
+        event.action_type = effective_actions[i].values[0];
+        switch (event.action_type) {
+            case 0: event.action_family = "purchase"; break;
+            case 1: event.action_family = "reroll"; break;
+            case 2: event.action_family = "xp_purchase"; break;
+            case 3: event.action_family = "deploy"; break;
+            case 4: event.action_family = "positioning"; break;
+            case 5: event.action_family = "sale"; break;
+            case 6: event.action_family = "pass"; break;
+            case 7:
+            case 8: event.action_family = "item_action"; break;
+            default: event.action_family = "unknown"; break;
+        }
+        event.mask_permitted = false;
+        event.preflight_accepted = false;
+        event.handler_applied = false;
+        event.decision_advanced = false;
+        try {
+            if (impl_->done) throw std::invalid_argument("lobby_finished");
+            impl_->validate_action(effective_actions[i]);
+            event.mask_permitted = impl_->action_mask_permitted(i, effective_actions[i]);
+            impl_->validate_action_against_masks(i, effective_actions[i]);
+            event.preflight_accepted = true;
+            event.status_reason = "preflight_accepted";
+        } catch (const std::exception& error) {
+            event.status_reason = "preflight_rejected";
+            event.status_detail = error.what();
+        }
+        event.execution_status = event.preflight_accepted ? "not_executed" : "rejected";
+    }
+    return events;
+}
+
+
 StepResult TFTEngine::step(
     const std::array<PlayerAction, kPlayersPerLobby>& actions,
     bool timer_enabled,
-    bool timer_expired
+    bool timer_expired,
+    bool capture_audit_snapshot
 ) {
     if (!impl_) {
         throw std::runtime_error(
@@ -5905,6 +7708,12 @@ StepResult TFTEngine::step(
             "A partida ja foi encerrada. Execute reset()."
         );
     }
+
+    // Keep transition provenance tied to the round whose actions/rewards this step resolves.
+    // impl_->round may advance before StepResult publication, so capture the identity first.
+    const auto step_round_number = impl_->round + 1;
+
+    const auto temporal_sequence_before_step = impl_->temporal_event_sequence;
 
     // No treinamento, um jogador só encerra suas decisões após 10 ações.
     // PASS conta como ação, mas não encerra a preparação antecipadamente.
@@ -5936,6 +7745,125 @@ StepResult TFTEngine::step(
     // AÇÕES DE LOJA, ECONOMIA E MOVIMENTAÇÃO
     // ========================================================
 
+    struct NativeStrategicProfile {
+        bool valid{false};
+        std::vector<std::string> active_traits;
+        std::string board_fingerprint;
+        std::size_t board_count{0};
+        std::size_t equipped_item_count{0};
+        std::size_t upgraded_unit_count{0};
+        std::size_t actionable_trait_alternatives{0};
+        std::int32_t gold{0};
+        std::int32_t level{0};
+        double hp{100.0};
+        std::uint32_t stage{1};
+    };
+    const auto capture_native_strategic_profile = [&](std::size_t player_id, bool before_action, bool evaluate_candidates) {
+        NativeStrategicProfile profile{};
+        const bool measure_capture = impl_->strategic_profile_metrics_enabled;
+        const auto capture_started = measure_capture ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        if (player_id >= kPlayersPerLobby || !impl_->catalog) return profile;
+        std::vector<strategy::ChampionTraitEntry> trait_entries;
+        std::vector<std::string> board_units;
+        const auto& player = impl_->player_envs[player_id];
+        profile.gold = player.economy.gold;
+        profile.level = player.economy.level;
+        profile.hp = static_cast<double>(player.info.hp);
+        profile.stage = impl_->stage;
+        profile.valid = profile.gold >= 0 && profile.level >= 1 &&
+            std::isfinite(profile.hp) && profile.hp >= 0.0 && profile.hp <= 100.0 &&
+            profile.stage >= 1 && player.shop != nullptr;
+        std::unordered_set<std::int32_t> board_champions;
+        for (const auto& slot : player.board) {
+            if (!slot) continue;
+            ++profile.board_count;
+            if (slot->star > 1) ++profile.upgraded_unit_count;
+            const auto* definition = impl_->catalog->find_by_id(slot->champion_internal_id);
+            if (!definition) { profile.valid = false; continue; }
+            board_champions.insert(slot->champion_internal_id);
+            std::string unit_identity = std::to_string(slot->champion_internal_id) + ":" +
+                std::to_string(slot->star) + ":" + slot->uuid;
+            auto traits = definition->traits;
+            for (const auto& item : slot->items) {
+                ++profile.equipped_item_count;
+                if (!item.grants_trait.empty() &&
+                    std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                    traits.push_back(item.grants_trait);
+                unit_identity += ":" + item.api_name + ":" + item.grants_trait;
+            }
+            board_units.push_back(std::move(unit_identity));
+            trait_entries.emplace_back(slot->champion_internal_id, std::move(traits));
+        }
+        std::sort(board_units.begin(), board_units.end());
+        for (const auto& unit : board_units) profile.board_fingerprint += unit + "|";
+        // Match the Engine's canonical unique-champion semantics and actual trait milestones.
+        const auto trait_counts = strategy::count_unique_champion_traits(trait_entries);
+        if (measure_capture) ++impl_->strategic_profile_capture_metrics.trait_recalculations;
+        for (const auto& entry : trait_counts) {
+            const auto milestones = impl_->trait_milestones.find(entry.first);
+            if (milestones == impl_->trait_milestones.end()) { profile.valid = false; continue; }
+            if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                [&](int milestone) { return entry.second >= milestone; }))
+                profile.active_traits.push_back(entry.first);
+        }
+        std::sort(profile.active_traits.begin(), profile.active_traits.end());
+        // Count affordable shop/bench alternatives that would actually complete a trait milestone.
+        // A candidate is a single additional unique champion. Apply its trait
+        // contribution as a delta over the already-computed board counts instead
+        // of rebuilding and recounting the complete board for every bench/shop slot.
+        const auto completes_trait = [&](std::int32_t champion_id, const std::vector<std::string>& candidate_traits) {
+            if (board_champions.count(champion_id) != 0) return false;
+            std::unordered_map<std::string, int> candidate_additions;
+            for (const auto& trait : candidate_traits) {
+                const auto milestones = impl_->trait_milestones.find(trait);
+                if (milestones == impl_->trait_milestones.end()) continue;
+                const auto before = trait_counts.find(trait);
+                const int previous_count = before == trait_counts.end() ? 0 : before->second;
+                const int candidate_count = previous_count + ++candidate_additions[trait];
+                if (std::any_of(milestones->second.begin(), milestones->second.end(),
+                    [&](int milestone) { return previous_count < milestone && candidate_count >= milestone; }))
+                    return true;
+            }
+            return false;
+        };
+        if (evaluate_candidates) {
+            for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+                if (!player.bench[slot]) continue;
+                const auto& unit = *player.bench[slot];
+                const auto* definition = impl_->catalog->find_by_id(unit.champion_internal_id);
+                if (!definition) { profile.valid = false; continue; }
+                auto traits = definition->traits;
+                for (const auto& item : unit.items)
+                    if (!item.grants_trait.empty() && std::find(traits.begin(), traits.end(), item.grants_trait) == traits.end())
+                        traits.push_back(item.grants_trait);
+                if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
+                if (completes_trait(unit.champion_internal_id, traits)) ++profile.actionable_trait_alternatives;
+            }
+            if (player.shop) {
+                for (std::int32_t slot = 0; slot < static_cast<std::int32_t>(kShopSlots); ++slot) {
+                    const auto* offer = player.shop->get_unit(slot);
+                    if (!offer) continue;
+                    const auto* definition = impl_->catalog->find_by_id(offer->champion_internal_id);
+                    if (!definition) { profile.valid = false; continue; }
+                    if (profile.gold >= definition->cost) {
+                        if (measure_capture) ++impl_->strategic_profile_capture_metrics.candidate_evaluations;
+                        if (completes_trait(offer->champion_internal_id, definition->traits))
+                            ++profile.actionable_trait_alternatives;
+                    }
+                }
+            }
+        }
+        if (measure_capture) {
+            const auto elapsed = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - capture_started).count());
+            auto& metrics = impl_->strategic_profile_capture_metrics;
+            ++metrics.calls;
+            metrics.total_nanoseconds += elapsed;
+            if (before_action) { ++metrics.before_calls; metrics.before_nanoseconds += elapsed; }
+            else { ++metrics.after_calls; metrics.after_nanoseconds += elapsed; }
+        }
+        return profile;
+    };
+
     std::array<float, kPlayersPerLobby> round_rewards{};
     std::array<float, kPlayersPerLobby> action_rewards{};
     std::array<float, kPlayersPerLobby> combat_rewards{};
@@ -5952,6 +7880,20 @@ StepResult TFTEngine::step(
     std::array<std::int32_t, kPlayersPerLobby> xp_before_actions{};
     std::array<std::int32_t, kPlayersPerLobby> xp_after_actions{};
     std::array<ActionExecutionTrace, kPlayersPerLobby> action_traces{};
+    std::array<ActionOutcomeEvent, kPlayersPerLobby> action_outcomes{};
+    std::array<bool, kPlayersPerLobby> alive_before_step{};
+    std::array<float, kPlayersPerLobby> hp_before_step{};
+    std::array<std::string, kPlayersPerLobby> composition_before_step{};
+    std::array<std::uint64_t, kPlayersPerLobby> composition_version_before_step{};
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        alive_before_step[i] = impl_->player_envs[i].info.alive;
+        hp_before_step[i] = impl_->player_envs[i].info.hp;
+        const auto active = impl_->composition_intelligence_players[i].active.current();
+        if (active) {
+            composition_before_step[i] = active->candidate.composition_id;
+            composition_version_before_step[i] = active->version;
+        }
+    }
     std::vector<std::string> item_action_events;
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         auto& trace = action_traces[i];
@@ -5963,13 +7905,466 @@ StepResult TFTEngine::step(
             std::numeric_limits<std::uint64_t>::max()) {
             throw std::overflow_error("Sequencia temporal do jogador esgotada.");
         }
-        const auto transition = impl_->player_envs[i].step(*impl_, i, effective_actions[i]);
+        auto& player_env = impl_->player_envs[i];
+        const auto& effective = effective_actions[i].values;
+        ActionOutcomeEvent outcome;
+        outcome.engine_instance_id = impl_->engine_instance_id;
+        outcome.episode_id = impl_->episode_id;
+        outcome.event_id = impl_->engine_instance_id + "/episode/" +
+            std::to_string(impl_->episode_id) + "/decision/" +
+            std::to_string(impl_->player_decision_sequences[i]) + "/player/" +
+            std::to_string(i) + "/action";
+        outcome.player_id = static_cast<std::int32_t>(i);
+        outcome.source_player_decision_sequence = impl_->player_decision_sequences[i];
+        outcome.outcome_player_decision_sequence = impl_->player_decision_sequences[i] + 1;
+        outcome.event_sequence = static_cast<std::uint64_t>(i);
+        outcome.action_type = effective[0];
+        if (effective[0] == 1 && player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_before[slot] = offer->uuid;
+            }
+        }
+        outcome.requested_action = actions[i].values;
+        outcome.normalized_action = actions[i].values;
+        outcome.effective_action = effective;
+        outcome.mask_permitted = impl_->action_mask_permitted(i, effective_actions[i]);
+        outcome.preflight_accepted = true; // both native preflight passes completed for the entire batch
+        outcome.decision_advanced = true;
+        switch (effective[0]) {
+            case 0: {
+                outcome.action_family = "purchase";
+                if (player_env.shop) {
+                    const auto* offer = player_env.shop->get_unit(effective[1]);
+                    if (offer) {
+                        outcome.catalog_champion_id = offer->champion_internal_id;
+                        outcome.candidate_unit_uuids.push_back(offer->uuid);
+                    }
+                }
+                break;
+            }
+            case 1:
+                outcome.action_family = "reroll";
+                if (player_env.shop) {
+                    for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                        const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                        if (offer) outcome.candidate_unit_uuids.push_back(offer->uuid);
+                    }
+                }
+                break;
+            case 2: outcome.action_family = "xp_purchase"; break;
+            case 3:
+                outcome.action_family = "deploy";
+                outcome.positioning_source_slot = static_cast<std::int32_t>(kBoardSlots) + effective[2];
+                outcome.positioning_target_slot = effective[3];
+                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]]) {
+                    outcome.positioning_source_uuid_before = player_env.bench[effective[2]]->uuid;
+                    outcome.candidate_unit_uuids.push_back(player_env.bench[effective[2]]->uuid);
+                }
+                if (effective[3] >= 0 && static_cast<std::size_t>(effective[3]) < player_env.board.size() && player_env.board[effective[3]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[3]]->uuid;
+                    outcome.candidate_unit_uuids.push_back(player_env.board[effective[3]]->uuid);
+                }
+                break;
+            case 4:
+                outcome.action_family = "positioning";
+                outcome.positioning_source_slot = effective[4];
+                outcome.positioning_target_slot = effective[5];
+                if (effective[4] >= 0 && static_cast<std::size_t>(effective[4]) < player_env.board.size() && player_env.board[effective[4]]) {
+                    outcome.positioning_source_uuid_before = player_env.board[effective[4]]->uuid;
+                    outcome.candidate_unit_uuids.push_back(player_env.board[effective[4]]->uuid);
+                }
+                if (effective[5] >= 0 && static_cast<std::size_t>(effective[5]) < player_env.board.size() && player_env.board[effective[5]]) {
+                    outcome.positioning_target_uuid_before = player_env.board[effective[5]]->uuid;
+                    outcome.candidate_unit_uuids.push_back(player_env.board[effective[5]]->uuid);
+                }
+                break;
+            case 5:
+                outcome.action_family = "sale";
+                if (effective[2] >= 0 && static_cast<std::size_t>(effective[2]) < player_env.bench.size() && player_env.bench[effective[2]])
+                    outcome.candidate_unit_uuids.push_back(player_env.bench[effective[2]]->uuid);
+                break;
+            case 6: outcome.action_family = "pass"; break;
+            case 7:
+            case 8: {
+                outcome.action_family = "item_action";
+                const bool pending_anvil = effective[0] == 7 && player_env.item_engine && player_env.item_engine->has_pending_anvil();
+                const auto target = effective[0] == 7 ? effective[2] : effective[3];
+                if (!pending_anvil && target >= 0) {
+                    if (static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                        outcome.candidate_unit_uuids.push_back(player_env.board[target]->uuid);
+                    else {
+                        const auto bench_slot = static_cast<std::size_t>(target) - kBoardSlots;
+                        if (bench_slot < player_env.bench.size() && player_env.bench[bench_slot])
+                            outcome.candidate_unit_uuids.push_back(player_env.bench[bench_slot]->uuid);
+                    }
+                }
+                break;
+            }
+            default: outcome.action_family = "unknown"; break;
+        }
+        const auto action_type = effective_actions[i].values[0];
+        const bool strategic_profile_inputs_unchanged = action_type == 4 || action_type == 6;
+        const auto strategic_profile_before = capture_native_strategic_profile(i, true, true);
+        auto transition = player_env.step(*impl_, i, effective_actions[i]);
+        // Position-only actions and PASS do not change any field represented by
+        // NativeStrategicProfile: board identity is slot-independent, while
+        // traits, bench/shop alternatives, economy and item evidence are intact.
+        // Reuse the immutable pre-action snapshot rather than walking the state again.
+        const auto strategic_profile_after = strategic_profile_inputs_unchanged
+            ? strategic_profile_before
+            : capture_native_strategic_profile(i, false, true);
+        if (player_env.strategic_coherence_episode_id != impl_->episode_id) {
+            player_env.strategic_coherence_pending_traits.clear();
+            player_env.strategic_coherence_pending_failures = 0;
+            player_env.strategic_coherence_episode_id = impl_->episode_id;
+        }
+        const bool strategic_board_changed = strategic_profile_before.board_fingerprint != strategic_profile_after.board_fingerprint;
+        const bool strategic_evidence_available = transition.action_succeeded &&
+            strategic_profile_before.valid && strategic_profile_after.valid &&
+            strategic_profile_before.board_count >= 2 && strategic_profile_after.board_count >= 2;
+        std::size_t strategic_gained_traits = 0, strategic_lost_traits = 0;
+        for (const auto& trait : strategic_profile_after.active_traits)
+            if (std::find(strategic_profile_before.active_traits.begin(), strategic_profile_before.active_traits.end(), trait) == strategic_profile_before.active_traits.end()) ++strategic_gained_traits;
+        for (const auto& trait : strategic_profile_before.active_traits)
+            if (std::find(strategic_profile_after.active_traits.begin(), strategic_profile_after.active_traits.end(), trait) == strategic_profile_after.active_traits.end()) ++strategic_lost_traits;
+        if (strategic_evidence_available && strategic_board_changed) {
+            if (strategic_gained_traits > 0 || !strategic_profile_after.active_traits.empty()) {
+                player_env.strategic_coherence_pending_traits.clear();
+                player_env.strategic_coherence_pending_failures = 0;
+            } else if (player_env.strategic_coherence_pending_failures > 0 &&
+                       player_env.strategic_coherence_pending_traits.empty()) {
+                ++player_env.strategic_coherence_pending_failures;
+            } else if (strategic_lost_traits > 0 && strategic_profile_after.active_traits.empty()) {
+                player_env.strategic_coherence_pending_traits.clear();
+                player_env.strategic_coherence_pending_failures = 1;
+            }
+        }
+        const bool strategic_unproductive_pivot_confirmed = strategic_evidence_available && strategic_board_changed &&
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures == 2;
+        const bool strategic_nonviable_persistence_confirmed = strategic_evidence_available && strategic_board_changed &&
+            strategic_profile_after.active_traits.empty() && strategic_profile_after.actionable_trait_alternatives > 0 &&
+            player_env.strategic_coherence_pending_failures >= 3;
+        const auto strategic_coherence = RewardManager::calculate_native_strategic_coherence_reward(
+            strategic_profile_before.active_traits, strategic_profile_after.active_traits,
+            strategic_evidence_available, strategic_board_changed,
+            strategic_unproductive_pivot_confirmed, strategic_nonviable_persistence_confirmed);
+        transition.action_reward += static_cast<float>(strategic_coherence.total);
+        outcome.strategic_coherence_contract_id = "tft.ppo.strategic-coherence";
+        outcome.strategic_coherence_contract_version = 1;
+        outcome.strategic_coherence_evidence_available = strategic_evidence_available;
+        outcome.strategic_gold_before = strategic_profile_before.gold;
+        outcome.strategic_gold_after = strategic_profile_after.gold;
+        outcome.strategic_level_before = strategic_profile_before.level;
+        outcome.strategic_level_after = strategic_profile_after.level;
+        outcome.strategic_hp_before = strategic_profile_before.hp;
+        outcome.strategic_hp_after = strategic_profile_after.hp;
+        outcome.strategic_stage = strategic_profile_after.stage;
+        outcome.strategic_equipped_item_count = strategic_profile_after.equipped_item_count;
+        outcome.strategic_upgraded_unit_count = strategic_profile_after.upgraded_unit_count;
+        outcome.strategic_actionable_trait_alternatives_before = strategic_profile_before.actionable_trait_alternatives;
+        outcome.strategic_actionable_trait_alternatives_after = strategic_profile_after.actionable_trait_alternatives;
+        outcome.strategic_traits_before = strategic_profile_before.active_traits;
+        outcome.strategic_traits_after = strategic_profile_after.active_traits;
+        outcome.strategic_board_changed = strategic_board_changed;
+        outcome.strategic_unproductive_pivot_confirmed = strategic_unproductive_pivot_confirmed;
+        outcome.strategic_nonviable_persistence_confirmed = strategic_nonviable_persistence_confirmed;
+        outcome.strategic_coherence_continuity = strategic_coherence.continuity;
+        outcome.strategic_coherence_justified_pivot = strategic_coherence.justified_pivot;
+        outcome.strategic_coherence_unproductive_pivot = strategic_coherence.unproductive_pivot;
+        outcome.strategic_coherence_nonviable_persistence = strategic_coherence.nonviable_persistence;
+        outcome.strategic_coherence_reward = strategic_coherence.total;
+        outcome.opportunity_cost_contract_id = "tft.ppo.opportunity-cost-native";
+        outcome.opportunity_cost_contract_version = 1;
+        outcome.opportunity_cost_evidence_available = transition.opportunity_cost_evidence_available;
+        outcome.opportunity_cost_selected_champion_id = transition.opportunity_selected_champion_id;
+        outcome.opportunity_cost_selected_shop_slot = transition.opportunity_selected_shop_slot;
+        outcome.opportunity_cost_forgone_champion_id = transition.opportunity_forgone_champion_id;
+        outcome.opportunity_cost_forgone_shop_slot = transition.opportunity_forgone_shop_slot;
+        outcome.opportunity_cost_alternatives_considered = transition.opportunity_alternatives_considered;
+        outcome.opportunity_cost_selected_value = transition.opportunity_selected_value;
+        outcome.opportunity_cost_forgone_value = transition.opportunity_forgone_value;
+        outcome.opportunity_cost_margin = transition.opportunity_margin;
+        outcome.opportunity_cost_reward = transition.opportunity_cost_reward;
+        outcome.acquisition_reward_contract_id = "tft.ppo.acquisition-native";
+        outcome.acquisition_reward_contract_version = 1;
+        outcome.acquisition_reward_evidence_available = transition.acquisition_reward_evidence_available;
+        outcome.acquisition_reward_champion_id = transition.acquisition_champion_id;
+        outcome.acquisition_reward_shop_slot = transition.acquisition_shop_slot;
+        outcome.acquisition_reward_selected_copy_value = transition.acquisition_selected_copy_value;
+        outcome.acquisition_reward_composition_fit = transition.acquisition_composition_fit;
+        outcome.acquisition_reward_intent_fit = transition.acquisition_intent_fit;
+        outcome.acquisition_reward_board_contribution = transition.acquisition_board_contribution;
+        outcome.acquisition_reward_synergy_contribution = transition.acquisition_synergy_contribution;
+        outcome.acquisition_reward_effective_value = transition.acquisition_effective_value;
+        outcome.acquisition_reward = transition.acquisition_reward;
+        outcome.acquisition_unit_relation = transition.acquisition_unit_relation;
+        outcome.purchase_rolled_back = transition.purchase_rolled_back;
+        outcome.purchase_attempted_cost = transition.purchase_attempted_cost;
+        outcome.purchase_refund = transition.purchase_refund;
+        outcome.unit_progression_contract_id = "tft.ppo.unit-progression-native";
+        outcome.unit_progression_contract_version = 1;
+        outcome.unit_progression_evidence_available = transition.unit_progression_evidence_available;
+        outcome.unit_progression_champion_id = transition.unit_progression_champion_id;
+        outcome.unit_progression_copies_before_by_star = transition.unit_progression_copies_before;
+        outcome.unit_progression_copies_after_by_star = transition.unit_progression_copies_after;
+        outcome.unit_progression_progress_before = transition.unit_progression_progress_before;
+        outcome.unit_progression_progress_after = transition.unit_progression_progress_after;
+        outcome.unit_progression_progress_delta = transition.unit_progression_progress_delta;
+        outcome.unit_progression_pair_formed = transition.unit_progression_pair_formed;
+        outcome.unit_progression_pair_broken = transition.unit_progression_pair_broken;
+        outcome.unit_progression_upgrade_completed = transition.unit_progression_upgrade_completed;
+        outcome.unit_progression_upgraded_unit_removed = transition.unit_progression_upgraded_unit_removed;
+        outcome.unit_progression_sale_restricted = transition.unit_progression_sale_restricted;
+        outcome.unit_progression_bench_capacity_relieved = transition.unit_progression_bench_capacity_relieved;
+        outcome.unit_progression_sale_context_multiplier = transition.unit_progression_sale_context_multiplier;
+        outcome.unit_progression_reward = transition.unit_progression_reward;
         trace.handler_applied = transition.action_succeeded;
         trace.status_reason = !transition.acted
-            ? "not_processed"
+            ? (transition.status_reason.empty() ? "not_processed" : transition.status_reason)
             : (was_overridden
                 ? (transition.action_succeeded ? "overridden_and_applied" : "overridden_not_applied")
-                : (transition.action_succeeded ? "applied" : "not_applied_by_action_handler"));
+                : (transition.status_reason.empty()
+                    ? (transition.action_succeeded ? "applied" : "not_applied_by_action_handler")
+                    : transition.status_reason));
+        outcome.handler_applied = transition.action_succeeded;
+        outcome.status_reason = trace.status_reason;
+        outcome.gold_before = transition.gold_before_action;
+        outcome.gold_after = transition.gold_after_action;
+        outcome.gold_delta = transition.gold_after_action - transition.gold_before_action;
+        outcome.xp_before = transition.xp_before_action;
+        outcome.xp_after = transition.xp_after_action;
+        outcome.level_before = transition.level_before_action;
+        outcome.level_after = transition.level_after_action;
+        outcome.action_cost = transition.action_cost;
+        outcome.sale_proceeds = transition.sale_proceeds;
+        outcome.auto_merge = transition.auto_merge;
+        outcome.affected_unit_uuids = transition.affected_unit_uuids;
+        if (outcome.action_type == 1 && player_env.shop) {
+            for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+                const auto* offer = player_env.shop->get_unit(static_cast<std::int32_t>(slot));
+                if (offer) outcome.shop_offer_uuids_after[slot] = offer->uuid;
+            }
+        }
+        if (outcome.action_type == 3) {
+            const auto source = outcome.positioning_source_slot - static_cast<std::int32_t>(kBoardSlots);
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.bench.size() && player_env.bench[source])
+                outcome.positioning_source_uuid_after = player_env.bench[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        } else if (outcome.action_type == 4) {
+            const auto source = outcome.positioning_source_slot;
+            const auto target = outcome.positioning_target_slot;
+            if (source >= 0 && static_cast<std::size_t>(source) < player_env.board.size() && player_env.board[source])
+                outcome.positioning_source_uuid_after = player_env.board[source]->uuid;
+            if (target >= 0 && static_cast<std::size_t>(target) < player_env.board.size() && player_env.board[target])
+                outcome.positioning_target_uuid_after = player_env.board[target]->uuid;
+        }
+        if (transition.economic_reward_evidence_available) {
+            outcome.economic_reward_contract_id = "tft.ppo.economic-contextual";
+            outcome.economic_reward_contract_version = 1;
+            outcome.economic_reward_evidence_available = true;
+            outcome.economic_reward = transition.economic_reward;
+            outcome.economic_interest_reward = transition.economic_interest_reward;
+            outcome.economic_xp_reward = transition.economic_xp_reward;
+            outcome.economic_shop_opportunity_reward = transition.economic_shop_opportunity_reward;
+            outcome.economic_interest_before = transition.economic_interest_before;
+            outcome.economic_interest_after = transition.economic_interest_after;
+            outcome.economic_xp_progress_before = transition.economic_xp_progress_before;
+            outcome.economic_xp_progress_after = transition.economic_xp_progress_after;
+            outcome.economic_xp_to_next_before = transition.economic_xp_to_next_before;
+            outcome.economic_xp_to_next_after = transition.economic_xp_to_next_after;
+            outcome.economic_shop_opportunity_before = transition.economic_shop_opportunity_before;
+            outcome.economic_shop_opportunity_after = transition.economic_shop_opportunity_after;
+            outcome.economic_capacity_pressure = transition.economic_capacity_pressure;
+            outcome.economic_board_count_before = transition.economic_board_count_before;
+            outcome.economic_level_before = transition.economic_level_before;
+            outcome.economic_bench_reserve_available = transition.economic_bench_reserve_available;
+            outcome.economic_hp_before = transition.economic_hp_before;
+            outcome.economic_win_streak_before = transition.economic_win_streak_before;
+            outcome.economic_loss_streak_before = transition.economic_loss_streak_before;
+            outcome.economic_health_pressure = transition.economic_health_pressure;
+            outcome.economic_stage = transition.economic_stage;
+        }
+        if (transition.board_quality_evidence_available) {
+            outcome.board_quality_contract_id = "tft.ppo.board-quality-shadow";
+            outcome.board_quality_contract_version = 1;
+            outcome.board_quality_evidence_available = true;
+            outcome.board_quality_score_before = transition.board_quality_score_before;
+            outcome.board_quality_score_after = transition.board_quality_score_after;
+            outcome.board_quality_shadow_reward = transition.board_quality_shadow_reward;
+            outcome.board_quality_action_cost = transition.board_quality_action_cost;
+            outcome.board_quality_stage = transition.board_quality_stage;
+        }
+        outcome.execution_status = transition.action_succeeded
+            ? "applied"
+            : (!transition.affected_unit_uuids.empty()
+                ? "partial"
+                : (trace.status_reason == "player_eliminated" ? "not_processed" : "no_effect"));
+        outcome.item_action_kind = player_env.last_item_action.kind;
+        outcome.item_id = player_env.last_item_action.item_id;
+        outcome.item_assignment_evidence_available =
+            player_env.last_item_action.assignment_evidence_available;
+        outcome.item_assignment_immediate_strength = player_env.last_item_action.immediate_strength;
+        outcome.item_assignment_composition_fit = player_env.last_item_action.composition_fit;
+        outcome.item_assignment_role_alignment = player_env.last_item_action.role_alignment;
+        outcome.item_assignment_stage = static_cast<std::uint32_t>(impl_->stage);
+        outcome.item_assignment_reward = player_env.last_item_action.assignment_reward;
+        outcome.first_component_id = player_env.last_item_action.first_component;
+        outcome.second_component_id = player_env.last_item_action.second_component;
+
+        // Identity includes action parameters, native candidate/unit identities
+        // and the decision's economy state. This prevents a failed attempt in a
+        // changed state from being conflated with an earlier no-effect action.
+        std::string efficiency_signature;
+        const auto append_efficiency_token = [&](const std::string& token) {
+            efficiency_signature += std::to_string(token.size());
+            efficiency_signature.push_back(':');
+            efficiency_signature += token;
+            efficiency_signature.push_back('|');
+        };
+        append_efficiency_token(std::to_string(outcome.action_type));
+        for (const auto component : outcome.effective_action)
+            append_efficiency_token(std::to_string(component));
+        append_efficiency_token(std::to_string(transition.gold_before_action));
+        append_efficiency_token(std::to_string(transition.xp_before_action));
+        append_efficiency_token(std::to_string(transition.level_before_action));
+        append_efficiency_token(std::to_string(outcome.catalog_champion_id));
+        for (const auto& uuid : outcome.candidate_unit_uuids)
+            append_efficiency_token(uuid);
+        if (outcome.action_type == 7 || outcome.action_type == 8) {
+            append_efficiency_token(outcome.item_action_kind);
+            append_efficiency_token(outcome.item_id);
+            append_efficiency_token(outcome.first_component_id);
+            append_efficiency_token(outcome.second_component_id);
+        }
+        const bool efficiency_no_effect_evidence =
+            outcome.execution_status == "no_effect" &&
+            transition.acted && !transition.action_succeeded &&
+            transition.affected_unit_uuids.empty() &&
+            !transition.board_capacity_violation &&
+            transition.status_reason != "anti_loop_blocked" &&
+            !was_overridden && outcome.action_type != 6 &&
+            outcome.mask_permitted && outcome.preflight_accepted &&
+            transition.status_reason != "player_eliminated" &&
+            transition.status_reason != "preflight_rejected" &&
+            transition.status_reason != "action_mask_blocked" &&
+            transition.status_reason != "invalid_action";
+        std::uint32_t prior_exact_no_effect_repeats = 0;
+        for (auto previous = player_env.action_efficiency_history.rbegin();
+             previous != player_env.action_efficiency_history.rend(); ++previous) {
+            if (previous->signature != efficiency_signature) continue;
+            if (!previous->no_effect || previous->reason != transition.status_reason) break;
+            ++prior_exact_no_effect_repeats;
+        }
+        const auto action_efficiency = RewardManager::calculate_action_efficiency_reward(
+            prior_exact_no_effect_repeats, efficiency_no_effect_evidence);
+        transition.action_reward += static_cast<float>(action_efficiency.total);
+        outcome.action_efficiency_contract_id = "tft.ppo.action-efficiency";
+        outcome.action_efficiency_contract_version = ActionEfficiencyRewardBreakdown::kVersion;
+        outcome.action_efficiency_evidence_available = action_efficiency.evidence_accepted;
+        outcome.action_efficiency_prior_repeats = action_efficiency.prior_repeats;
+        outcome.action_efficiency_reward = action_efficiency.total;
+        player_env.action_efficiency_history.push_back(
+            {std::move(efficiency_signature), efficiency_no_effect_evidence, transition.status_reason});
+        constexpr std::size_t kActionEfficiencyHistoryCapacity = 8;
+        while (player_env.action_efficiency_history.size() > kActionEfficiencyHistoryCapacity)
+            player_env.action_efficiency_history.pop_front();
+
+        action_outcomes[i] = std::move(outcome);
+        TemporalEvent action_event;
+        action_event.event_type = "action_outcome";
+        action_event.event_id = action_outcomes[i].event_id;
+        action_event.scope = "player";
+        action_event.player_id = static_cast<std::int32_t>(i);
+        action_event.round = impl_->round + 1;
+        action_event.stage = impl_->stage;
+        action_event.source_player_decision_sequence = action_outcomes[i].source_player_decision_sequence;
+        action_event.observed_player_decision_sequence = action_outcomes[i].outcome_player_decision_sequence;
+        action_event.fact_source = action_outcomes[i].contract_id;
+        action_event.resource = "gold";
+        action_event.value_before = action_outcomes[i].gold_before;
+        action_event.value_after = action_outcomes[i].gold_after;
+        action_event.delta = action_outcomes[i].gold_delta;
+        if (!action_outcomes[i].affected_unit_uuids.empty())
+            action_event.unit_uuid = action_outcomes[i].affected_unit_uuids.front();
+        impl_->append_temporal_event(std::move(action_event));
+        const auto& emitted_action_event = impl_->temporal_history.back();
+        const auto action_round = impl_->round + 1;
+        if (action_outcomes[i].handler_applied &&
+            !action_outcomes[i].affected_unit_uuids.empty()) {
+            impl_->latest_board_action_event_ids[i] = emitted_action_event.event_id;
+            impl_->latest_board_action_sequences[i] = action_outcomes[i].source_player_decision_sequence;
+            impl_->latest_board_action_rounds[i] = action_round;
+        }
+        if (action_outcomes[i].handler_applied &&
+            (action_outcomes[i].gold_delta != 0 ||
+             action_outcomes[i].xp_after != action_outcomes[i].xp_before ||
+             action_outcomes[i].level_after != action_outcomes[i].level_before)) {
+            impl_->latest_economic_action_event_ids[i] = emitted_action_event.event_id;
+            impl_->latest_economic_action_sequences[i] = action_outcomes[i].source_player_decision_sequence;
+            impl_->latest_economic_action_rounds[i] = action_round;
+        }
+        if (action_outcomes[i].handler_applied) {
+        for (const auto& uuid : action_outcomes[i].affected_unit_uuids) {
+            TemporalEvent unit_event;
+            unit_event.event_type = "unit_transition";
+            unit_event.scope = "player";
+            unit_event.player_id = static_cast<std::int32_t>(i);
+            unit_event.round = action_round;
+            unit_event.stage = impl_->stage;
+            unit_event.causal_event_id = action_outcomes[i].event_id;
+            unit_event.source_player_decision_sequence = action_outcomes[i].source_player_decision_sequence;
+            unit_event.observed_player_decision_sequence = action_outcomes[i].outcome_player_decision_sequence;
+            unit_event.fact_source = "TFTEngine::PlayerEnv::step";
+            unit_event.transition_kind = action_outcomes[i].action_family;
+            unit_event.unit_uuid = uuid;
+            impl_->append_temporal_event(std::move(unit_event));
+        }
+        if (!action_outcomes[i].item_action_kind.empty()) {
+            TemporalEvent item_event;
+            item_event.event_type = "item_transition";
+            item_event.scope = "player";
+            item_event.player_id = static_cast<std::int32_t>(i);
+            item_event.round = action_round;
+            item_event.stage = impl_->stage;
+            item_event.causal_event_id = action_outcomes[i].event_id;
+            item_event.source_player_decision_sequence = action_outcomes[i].source_player_decision_sequence;
+            item_event.observed_player_decision_sequence = action_outcomes[i].outcome_player_decision_sequence;
+            item_event.fact_source = "ItemEngine";
+            item_event.transition_kind = action_outcomes[i].item_action_kind;
+            item_event.resource = action_outcomes[i].item_id;
+            if (!action_outcomes[i].affected_unit_uuids.empty())
+                item_event.unit_uuid = action_outcomes[i].affected_unit_uuids.front();
+            impl_->append_temporal_event(std::move(item_event));
+        }
+        }
+        const auto append_resource_transition = [&](const std::string& resource,
+            std::int64_t before, std::int64_t after) {
+            if (before == after) return;
+            TemporalEvent resource_event;
+            resource_event.event_type = "resource_transition";
+            resource_event.scope = "player";
+            resource_event.player_id = static_cast<std::int32_t>(i);
+            resource_event.round = action_round;
+            resource_event.stage = impl_->stage;
+            resource_event.causal_event_id = action_outcomes[i].event_id;
+            resource_event.source_player_decision_sequence = action_outcomes[i].source_player_decision_sequence;
+            resource_event.observed_player_decision_sequence = action_outcomes[i].outcome_player_decision_sequence;
+            resource_event.fact_source = "TFTEngine::PlayerEnv::step";
+            resource_event.resource = resource;
+            resource_event.value_before = before;
+            resource_event.value_after = after;
+            resource_event.delta = after - before;
+            impl_->append_temporal_event(std::move(resource_event));
+        };
+        if (action_outcomes[i].handler_applied) {
+            append_resource_transition("gold", action_outcomes[i].gold_before, action_outcomes[i].gold_after);
+            append_resource_transition("xp", action_outcomes[i].xp_before, action_outcomes[i].xp_after);
+            append_resource_transition("level", action_outcomes[i].level_before, action_outcomes[i].level_after);
+        }
         if (!transition.acted) {
             continue;
         }
@@ -6008,7 +8403,9 @@ StepResult TFTEngine::step(
         impl_->player_envs[i].round_reward_total = round_rewards[i];
         impl_->player_envs[i].total_reward += round_rewards[i];
         impl_->sync_player_economy(i);
-        impl_->refresh_masks(i);
+        if (effective_actions[i].values[0] != 6) {
+            impl_->refresh_masks(i);
+        }
         if (!timer_enabled) {
             impl_->mark_round_completion(i);
         }
@@ -6046,9 +8443,10 @@ StepResult TFTEngine::step(
         // jogadores. PvE/carrossel não concedem bônus de vitória nem alteram
         // sequências; eles avançam a economia, mas não simulamos seus drops.
         const auto rewards_before_combat = round_rewards;
-        const auto current_round_number = impl_->round + 1;
+        const auto current_round_number = step_round_number;
         if (is_pvp_round(current_round_number)) {
-            impl_->resolve_combats(round_events, round_rewards, combat_rewards);
+            impl_->resolve_combats(
+            round_events, round_rewards, combat_rewards, capture_audit_snapshot);
         } else {
             for (auto& player_env : impl_->player_envs) {
                 player_env.info.opponent_id.reset();
@@ -6103,7 +8501,6 @@ StepResult TFTEngine::step(
 
                 // A loja é renovada para o próximo turno após atualizar o nível.
                 player_env.shop->roll(player_env.economy.level);
-                impl_->refresh_masks(i);
             }
         }
 
@@ -6119,9 +8516,8 @@ StepResult TFTEngine::step(
                 placement > static_cast<std::int32_t>(kPlayersPerLobby)) {
                 throw std::logic_error("Colocacao invalida ao calcular recompensa terminal.");
             }
-            const double placement_reward = 1.0 - 2.0 *
-                (static_cast<double>(placement - 1) /
-                 static_cast<double>(kPlayersPerLobby - 1));
+            const double placement_reward =
+                reward_model::placement(placement, static_cast<int>(kPlayersPerLobby));
             placement_rewards[i] = static_cast<float>(placement_reward);
             round_rewards[i] += placement_rewards[i];
             impl_->player_envs[i].placement_reward_given = true;
@@ -6169,11 +8565,145 @@ StepResult TFTEngine::step(
                     // The old-round masks were generated before begin_round;
                     // rebuild them now so the first next-round action sees the
                     // cleared local history and the fresh visited-state window.
-                    impl_->refresh_masks(i);
                 }
             }
             impl_->reset_round_completion();
         }
+        // All combat, PvE reward, economy, shop and AntiLoop mutations for the
+        // resolved round are complete. Publish one coherent mask generation.
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            impl_->refresh_masks(i);
+        }
+    }
+
+    // Publish delayed factual consequences only after their native producers
+    // have completed. They point to the latest same-round action for the affected
+    // player; they never become PPO labels or inferred future predictions.
+    const auto append_delayed_fact = [&](const std::string& type, std::int32_t player_id,
+        const std::string& fact_source, const std::string& unit_uuid,
+        const std::string& related_uuid, const std::string& resource,
+        std::int64_t before, std::int64_t after, bool economic_cause = false) {
+        TemporalEvent event;
+        event.event_type = type;
+        const bool has_player_owner = player_id >= 0 &&
+            static_cast<std::size_t>(player_id) < kPlayersPerLobby;
+        event.scope = has_player_owner ? "player" : "lobby";
+        event.player_id = has_player_owner ? player_id : -1;
+        event.round = (round_resolved && impl_->round > 0) ? impl_->round : impl_->round + 1;
+        event.stage = impl_->stage;
+        event.fact_source = fact_source;
+        event.unit_uuid = unit_uuid;
+        event.related_unit_uuid = related_uuid;
+        event.resource = resource;
+        event.value_before = before;
+        event.value_after = after;
+        event.delta = after - before;
+        event.delayed = true;
+        if (player_id >= 0 && static_cast<std::size_t>(player_id) < kPlayersPerLobby) {
+            const auto p = static_cast<std::size_t>(player_id);
+            const auto consequence_round = (round_resolved && impl_->round > 0)
+                ? impl_->round : impl_->round + 1;
+            const auto& causal_id = economic_cause
+                ? impl_->latest_economic_action_event_ids[p]
+                : impl_->latest_board_action_event_ids[p];
+            const auto causal_round = economic_cause
+                ? impl_->latest_economic_action_rounds[p]
+                : impl_->latest_board_action_rounds[p];
+            const auto causal_sequence = economic_cause
+                ? impl_->latest_economic_action_sequences[p]
+                : impl_->latest_board_action_sequences[p];
+            if (causal_round == consequence_round && !causal_id.empty()) {
+                event.causal_event_id = causal_id;
+                event.source_player_decision_sequence = causal_sequence;
+            }
+            event.observed_player_decision_sequence = impl_->player_decision_sequences[p] + 1;
+        }
+        impl_->append_temporal_event(std::move(event));
+    };
+    if (round_resolved) {
+    for (const auto& event : impl_->last_combat_damage_events) {
+        append_delayed_fact("combat_damage", event.target_player_id, "CombatEngine",
+            event.target_unit_uuid, event.source_unit_uuid, "health", 0,
+            -static_cast<std::int64_t>(std::llround(event.final_damage)));
+    }
+    for (const auto& event : impl_->last_combat_attack_events) {
+        append_delayed_fact("combat_attack", event.source_player_id, "CombatEngine",
+            event.source_unit_uuid, event.target_unit_uuid, "damage", 0,
+            static_cast<std::int64_t>(std::llround(event.damage)));
+    }
+    for (const auto& event : impl_->last_combat_death_events) {
+        append_delayed_fact("combat_death", event.unit_player_id, "CombatEngine",
+            event.unit_uuid, event.killer_unit_uuid, "unit_alive", 1, 0);
+    }
+    for (const auto& event : impl_->last_economy_resolution_events) {
+        append_delayed_fact("economy_resolution", event.player_id, event.producer,
+            {}, {}, "gold", event.old_gold, event.new_gold, true);
+        if (event.old_level != event.new_level)
+            append_delayed_fact("level_transition", event.player_id, event.producer,
+                {}, {}, "level", event.old_level, event.new_level, true);
+    }
+    for (const auto& event : impl_->last_pvp_result_credit_events) {
+        append_delayed_fact("pvp_result_credit", event.winner_player_id, event.producer,
+            {}, {}, "gold", event.gold_before_credit, event.gold_after_credit, true);
+    }
+    for (std::size_t player = 0; player < kPlayersPerLobby; ++player) {
+        const auto hp_after = impl_->player_envs[player].info.hp;
+        if (std::abs(hp_after - hp_before_step[player]) > 0.001f) {
+            append_delayed_fact("player_health_transition", static_cast<std::int32_t>(player),
+                "TFTEngine::resolve_combats", {}, {}, "hp",
+                static_cast<std::int64_t>(std::llround(hp_before_step[player])),
+                static_cast<std::int64_t>(std::llround(hp_after)));
+        }
+        if (alive_before_step[player] && !impl_->player_envs[player].info.alive) {
+            append_delayed_fact("player_elimination", static_cast<std::int32_t>(player),
+                "TFTEngine::resolve_combats", {}, {}, "alive", 1, 0);
+            impl_->player_envs[player].anti_loop.reset();
+            impl_->latest_board_action_event_ids[player].clear();
+            impl_->latest_economic_action_event_ids[player].clear();
+            impl_->latest_board_action_sequences[player] = 0;
+            impl_->latest_economic_action_sequences[player] = 0;
+            impl_->latest_board_action_rounds[player] = 0;
+            impl_->latest_economic_action_rounds[player] = 0;
+        }
+    }
+        const auto resolved_round = (impl_->round > 0) ? impl_->round : impl_->round + 1;
+        for (std::size_t player = 0; player < kPlayersPerLobby; ++player) {
+            const auto active = impl_->composition_intelligence_players[player].active.current();
+            const std::string composition_after = active ? active->candidate.composition_id : std::string{};
+            const std::uint64_t composition_version_after = active ? active->version : 0;
+            if (composition_before_step[player] != composition_after ||
+                composition_version_before_step[player] != composition_version_after) {
+                TemporalEvent composition_event;
+                composition_event.event_type = "composition_transition";
+                composition_event.scope = "player";
+                composition_event.player_id = static_cast<std::int32_t>(player);
+                composition_event.round = resolved_round;
+                composition_event.stage = impl_->stage;
+                composition_event.fact_source = "ActiveCompositionManager";
+                composition_event.transition_kind = "active_composition";
+                composition_event.identity_before = composition_before_step[player];
+                composition_event.identity_after = composition_after;
+                composition_event.value_before = static_cast<std::int64_t>(composition_version_before_step[player]);
+                composition_event.value_after = static_cast<std::int64_t>(composition_version_after);
+                composition_event.delayed = true;
+                if (impl_->latest_board_action_rounds[player] == resolved_round &&
+                    !impl_->latest_board_action_event_ids[player].empty()) {
+                    composition_event.causal_event_id = impl_->latest_board_action_event_ids[player];
+                    composition_event.source_player_decision_sequence = impl_->latest_board_action_sequences[player];
+                    composition_event.observed_player_decision_sequence = impl_->player_decision_sequences[player] + 1;
+                }
+                impl_->append_temporal_event(std::move(composition_event));
+            }
+        }
+        TemporalEvent event;
+        event.event_type = "round_transition";
+        event.scope = "lobby";
+        event.player_id = -1;
+        event.round = impl_->round + 1;
+        event.stage = impl_->stage;
+        event.fact_source = "TFTEngine::step";
+        event.delayed = true;
+        impl_->append_temporal_event(std::move(event));
     }
 
     // ========================================================
@@ -6196,6 +8726,7 @@ StepResult TFTEngine::step(
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) result.action_masks[i] = impl_->player_envs[i].action_masks;
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) result.players[i] = impl_->player_envs[i].info;
     result.action_traces = action_traces;
+    result.action_outcome_events = action_outcomes;
 
     result.lobby_done = impl_->done;
     result.engine_instance_id = impl_->engine_instance_id;
@@ -6211,9 +8742,25 @@ StepResult TFTEngine::step(
         result.player_decision_sequences[i] = ++impl_->player_decision_sequences[i];
     }
     result.round = impl_->round + 1;
+    result.combat_reward_round = step_round_number;
     result.stage = impl_->stage;
     result.alive_players = impl_->alive_players;
-    result.native_state_snapshot = get_audit_snapshot();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Decision profile batch generation exhausted.");
+    const auto profile_batch_id = ++impl_->audit_snapshot_generation;
+    auto decision_state = std::make_shared<NativeDecisionState>();
+    decision_state->semantic_projection = capture_semantic_projection(profile_batch_id);
+    decision_state->action_masks = result.action_masks;
+    if (capture_audit_snapshot) {
+        decision_state->audit_snapshot = std::make_shared<AuditSnapshot>(
+            this->capture_audit_snapshot(profile_batch_id));
+    }
+    result.native_decision_state = std::move(decision_state);
+    result.temporal_history_complete = !impl_->temporal_history_truncated;
+    for (const auto& event : impl_->temporal_history) {
+        if (event.global_sequence > temporal_sequence_before_step)
+            result.temporal_events.push_back(event);
+    }
 
     result.events.emplace_back(
         "Acoes de loja, economia, venda e movimentacao "
@@ -6338,13 +8885,17 @@ std::string TFTEngine::adapt_opgg_compositions_json(const std::string& catalog_j
 }
 
 
+bool TFTEngine::has_strategic_audit_sidecar() const noexcept {
+    return impl_ && !impl_->strategic_audit_path.empty();
+}
+
 void TFTEngine::set_strategic_direction_pivot_audit_path(const std::string& path) {
     if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
     impl_->ensure_open();
     impl_->strategic_audit_path = path;
     impl_->strategic_external_active_identity.fill(std::string{});
     impl_->strategic_external_active_version.fill(0);
-    if (!path.empty()) {
+    if (!path.empty() && path.rfind("memory://", 0) != 0) {
         std::error_code remove_error;
         std::filesystem::remove(path, remove_error);
     }
@@ -6399,52 +8950,86 @@ std::vector<std::string> TFTEngine::get_composition_diagnostics_jsonl() const {
     return result;
 }
 
-AuditSnapshot TFTEngine::get_audit_snapshot() const {
+void TFTEngine::clear_composition_diagnostics() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& player : impl_->composition_intelligence_players)
+        player.snapshots.clear();
+}
+
+std::vector<std::string> TFTEngine::get_strategic_direction_pivot_audit_records() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    std::vector<std::string> result;
+    for (const auto& runtime : impl_->strategic_runtimes) {
+        if (!runtime) continue;
+        auto records = runtime->get_audit_records();
+        result.insert(result.end(), records.begin(), records.end());
+    }
+    return result;
+}
+
+void TFTEngine::clear_strategic_direction_pivot_audit_records() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& runtime : impl_->strategic_runtimes)
+        if (runtime) runtime->clear_audit_records();
+}
+
+std::vector<std::string> TFTEngine::drain_strategic_direction_pivot_audit_records() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    std::vector<std::string> result;
+    for (auto& runtime : impl_->strategic_runtimes) {
+        if (!runtime) continue;
+        auto records = runtime->drain_audit_records();
+        result.insert(result.end(),
+            std::make_move_iterator(records.begin()),
+            std::make_move_iterator(records.end()));
+    }
+    return result;
+}
+
+SemanticProjectionCarrier TFTEngine::get_semantic_projection() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Semantic projection generation exhausted.");
+    return capture_semantic_projection(++impl_->audit_snapshot_generation);
+}
+
+SemanticProjectionCarrier TFTEngine::capture_semantic_projection(
+    std::uint64_t profile_batch_id
+) const {
     if (!impl_) {
         throw std::runtime_error("TFTEngine nao possui estado interno.");
     }
     impl_->ensure_open();
+    if (profile_batch_id == 0)
+        throw std::invalid_argument("Semantic profile batch ID must be non-zero.");
 
-    AuditSnapshot snapshot{};
-    snapshot.engine_instance_id = impl_->engine_instance_id;
-    snapshot.episode_id = impl_->episode_id;
-    snapshot.snapshot_sequence = impl_->decision_sequence;
-    snapshot.player_decision_sequences = impl_->player_decision_sequences;
-    snapshot.round = impl_->round + 1;
-    snapshot.stage = impl_->stage;
-    snapshot.finished = impl_->done;
-    snapshot.combat_sequence = impl_->combat_sequence;
-    snapshot.combat_damage_events_truncated = impl_->combat_damage_events_truncated;
-    snapshot.combat_damage_events = impl_->last_combat_damage_events;
-    snapshot.combat_attack_events_truncated = impl_->combat_attack_events_truncated;
-    snapshot.combat_attack_events = impl_->last_combat_attack_events;
-    snapshot.combat_death_events_truncated = impl_->combat_death_events_truncated;
-    snapshot.combat_death_events = impl_->last_combat_death_events;
-    snapshot.economy_resolution_events = impl_->last_economy_resolution_events;
-    snapshot.pvp_result_credit_events = impl_->last_pvp_result_credit_events;
-    auto& pool_snapshot = snapshot.shared_pool;
-    pool_snapshot.total_available = impl_->pool->total_available();
-    pool_snapshot.champions.reserve(impl_->catalog->size());
-    for (const auto& champion : impl_->catalog->all()) {
-        pool_snapshot.champions.push_back(AuditPoolChampionCount{
-            champion.internal_id, champion.api_name, champion.cost,
-            impl_->pool->initial_count(champion.internal_id),
-            impl_->pool->available(champion.internal_id)
-        });
-    }
+    SemanticProjectionCarrier projection{};
+    projection.engine_instance_id = impl_->engine_instance_id;
+    projection.episode_id = impl_->episode_id;
+    projection.snapshot_sequence = impl_->decision_sequence;
+    projection.player_decision_sequences = impl_->player_decision_sequences;
+    projection.round = impl_->round + 1;
+    projection.stage = impl_->stage;
 
+    // The semantic path owns its own projection. It does not construct or
+    // traverse AuditSnapshot, temporal history, combat events, pool diagnostics,
+    // anti-loop history, or audit-only item retirement records.
     const auto describe_unit = [this](
         const UnitInstance* unit, bool on_board, std::size_t slot
     ) {
         AuditUnitSnapshot result{};
         if (!unit) return result;
         result.occupied = true;
+        result.champion_internal_id = unit->champion_internal_id;
         result.champion_id = unit->champion_id;
         result.uuid = unit->uuid;
         result.star = unit->star;
-        const auto* definition = impl_->catalog->find_by_id(
-            unit->champion_internal_id
-        );
+        const auto* definition = impl_->catalog->find_by_id(unit->champion_internal_id);
         result.cost = definition ? definition->cost : 0;
         if (definition) {
             result.trait_names = definition->traits;
@@ -6455,6 +9040,8 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                 ? combat.attack_damage : stats.attack_damage;
             result.attack_speed = combat.attack_speed > 0.0
                 ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
             result.max_health = combat.max_hp > 0.0
                 ? combat.max_hp : stats.max_hp;
             result.armor = stats.armor;
@@ -6469,7 +9056,9 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
 
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         const auto& source = impl_->player_envs[i];
-        auto& target = snapshot.players[i];
+        auto& target = projection.players[i];
+        auto& strategic = target.strategic_state;
+
         target.player_id = static_cast<std::int32_t>(i);
         target.hp = source.info.hp;
         target.damage_taken = source.info.damage_taken;
@@ -6484,19 +9073,14 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
         target.win_streak = source.economy.win_streak;
         target.loss_streak = source.economy.loss_streak;
         target.gold_before_interest = source.economy.gold_before_interest;
-        target.interest_if_resolved_now = impl_->economy_engine.get_interest(source.economy.gold);
-        target.board_power = impl_->board_power(i);
-        target.synergy_score = impl_->synergy_score(i);
-        // Recompute board diagnostics from the current board. PlayerInfo's
-        // cached fields are not guaranteed to have been refreshed on every
-        // action and may remain at their zero-initialized defaults.
+        target.interest_if_resolved_now =
+            impl_->economy_engine.get_interest(source.economy.gold);
+
+        // Keep the same live board evaluation used by the audit projection.
         const auto board_eval = impl_->board_evaluation(i);
-        target.positioning_score = board_eval.total_score;
         target.board_quality_score = board_eval.total_score;
         target.board_positional_score = board_eval.positional_score;
         target.board_structural_score = board_eval.structural_score;
-        // Per-action deltas are derived by comparing consecutive snapshots.
-        target.board_quality_delta = 0.0;
         target.board_exposed_carries = board_eval.exposed_carry_count;
         target.board_frontline_count = board_eval.frontline_count;
         target.board_isolated_frontline_count = board_eval.isolated_frontline_count;
@@ -6511,16 +9095,9 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
         target.board_strategic_fit_score = board_eval.strategic_fit_score;
         target.board_unit_quality_score = board_eval.unit_quality_score;
         target.board_trait_coherence_score = board_eval.trait_coherence_score;
-        target.round_gold = source.economy.round_gold;
-        target.round_base_gold = source.economy.round_base_gold;
-        target.round_interest = source.economy.round_interest;
-        target.round_streak_gold = source.economy.round_streak_gold;
-        target.round_win_gold = source.economy.last_round_win_gold;
         target.actions_taken_this_round = source.actions_taken_this_round;
         target.board_move_age = source.board_move_age;
-        target.masks = source.action_masks;
 
-        auto& strategic = target.strategic_state;
         strategic.episode_id = impl_->episode_id;
         strategic.player_decision_sequence = impl_->player_decision_sequences[i];
         strategic.strategic_context_sequence = impl_->strategic_context_sequences[i];
@@ -6528,13 +9105,16 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             !impl_->strategic_refresh_failure_reasons[i].empty();
         strategic.strategic_refresh_failure_reason =
             impl_->strategic_refresh_failure_reasons[i];
-        strategic.pivot_generation_diagnostic_for_diagnostics =
-            impl_->strategic_pivot_generation_diagnostics[i];
         const auto& planner_runtime = impl_->composition_intelligence_players[i];
+        strategic.composition_candidate_set_json =
+            planner_runtime.composition_candidate_set_json_for(
+                impl_->episode_id, static_cast<std::int32_t>(i),
+                projection.round, impl_->strategic_context_sequences[i]);
         strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
         strategic.planner_output_sequence = planner_runtime.lineup.sequence;
         strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
         strategic.opportunity_cost_available = !strategic.opportunity_costs.empty();
+
         if (planner_runtime.planner_outputs_valid) {
             for (const auto& priority : planner_runtime.unit_priorities.units) {
                 strategic.unit_priorities.push_back({
@@ -6556,7 +9136,684 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                 planner_runtime.lineup.deferred_target_ids;
         }
         strategic.player_id = static_cast<std::int32_t>(i);
+        strategic.round = projection.round;
+
+        std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned_by_star;
+        const auto count_owned_copy = [&owned_by_star](
+            const std::optional<UnitInstance>& unit
+        ) {
+            if (!unit) return;
+            const auto star = static_cast<std::size_t>(std::clamp(unit->star, 1, 3));
+            ++owned_by_star[unit->champion_internal_id][star];
+        };
+        for (const auto& unit : source.board) count_owned_copy(unit);
+        for (const auto& unit : source.bench) count_owned_copy(unit);
+        std::vector<std::int32_t> copy_progress_ids;
+        copy_progress_ids.reserve(owned_by_star.size());
+        for (const auto& [champion_id, _] : owned_by_star)
+            copy_progress_ids.push_back(champion_id);
+        std::sort(copy_progress_ids.begin(), copy_progress_ids.end());
+        for (const auto champion_id : copy_progress_ids) {
+            const auto& counts = owned_by_star.at(champion_id);
+            std::int32_t highest_star = 3;
+            while (highest_star > 0 &&
+                   counts[static_cast<std::size_t>(highest_star)] == 0)
+                --highest_star;
+            strategic.unit_copy_progress.push_back(AuditUnitCopyProgressSnapshot{
+                champion_id,
+                strategy::owned_star_equivalent_copies(counts),
+                strategy::copies_toward_next_star(counts, highest_star),
+                highest_star
+            });
+        }
+
+        const auto active_composition =
+            impl_->composition_intelligence_players[i].active.current();
+        if (active_composition && active_composition->version > 0 &&
+            !active_composition->candidate.composition_id.empty()) {
+            const auto& candidate = active_composition->candidate;
+            strategic.active_composition_valid = true;
+            strategic.active_composition_id = candidate.composition_id;
+            strategic.active_composition_version = active_composition->version;
+            for (const auto& unit : candidate.units) {
+                strategic.active_unit_ids.push_back(unit.champion_id);
+                if (unit.core)
+                    strategic.active_core_unit_ids.push_back(unit.champion_id);
+            }
+        }
+
+        const auto& target_level_plan = planner_runtime.target_level_plan;
+        CompositionTargetLevelEvidenceSnapshot target_level_evidence_snapshot;
+        const auto& target_evidence = target_level_plan.evidence;
+        if (target_evidence.round) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Round;
+            target_level_evidence_snapshot.round = *target_evidence.round;
+        }
+        if (target_evidence.stage) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Stage;
+            target_level_evidence_snapshot.stage = *target_evidence.stage;
+        }
+        if (target_evidence.current_level) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::CurrentLevel;
+            target_level_evidence_snapshot.current_level = *target_evidence.current_level;
+        }
+        if (target_evidence.gold) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Gold;
+            target_level_evidence_snapshot.gold = *target_evidence.gold;
+        }
+        if (target_evidence.hp) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Hp;
+            target_level_evidence_snapshot.hp = *target_evidence.hp;
+        }
+        if (target_evidence.board_strength) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::BoardStrength;
+            target_level_evidence_snapshot.board_strength = *target_evidence.board_strength;
+        }
+        if (target_evidence.main_carry_cost) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryCost;
+            target_level_evidence_snapshot.main_carry_cost = *target_evidence.main_carry_cost;
+        }
+        if (target_evidence.main_carry_available) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryAvailability;
+            target_level_evidence_snapshot.main_carry_available =
+                *target_evidence.main_carry_available;
+        }
+        if (target_evidence.available_target_units) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::AvailableTargetUnits;
+            target_level_evidence_snapshot.available_target_units =
+                *target_evidence.available_target_units;
+        }
+        if (target_evidence.target_unit_count) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCount;
+            target_level_evidence_snapshot.target_unit_count = *target_evidence.target_unit_count;
+        }
+        if (target_evidence.target_unit_cost_total) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCostTotal;
+            target_level_evidence_snapshot.target_unit_cost_total =
+                *target_evidence.target_unit_cost_total;
+        }
+        strategic.composition_target_level_evidence = target_level_evidence_snapshot;
+
+        const bool target_plan_attached = active_composition &&
+            target_level_plan.composition_id == active_composition->candidate.composition_id &&
+            target_level_plan.composition_version == active_composition->version;
+        const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == projection.round &&
+            target_evidence.stage && *target_evidence.stage == projection.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
+        const bool target_plan_evidence_current =
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
+        const auto assign_target_level_plan = [&](auto& carrier) {
+            carrier.composition_target_level_valid = target_plan_selected;
+            carrier.composition_target_level_evidence_current =
+                target_plan_evidence_current;
+            carrier.composition_target_level_composition_id =
+                target_level_plan.composition_id;
+            carrier.composition_target_level =
+                target_plan_selected ? target_level_plan.target_level : 0;
+            carrier.composition_target_level_previous = target_level_plan.previous_target_level;
+            carrier.composition_target_level_revision_reason = target_level_plan.revision_reason;
+            carrier.composition_target_level_plan_version = target_level_plan.version;
+            carrier.composition_target_level_composition_version =
+                target_level_plan.composition_version;
+            carrier.composition_target_level_selected_round =
+                target_level_plan.selected_round;
+            carrier.composition_target_level_reason = target_level_plan.reason;
+            carrier.composition_target_level_provenance = target_level_plan.provenance;
+            carrier.composition_target_level_evidence = target_level_evidence_snapshot;
+        };
+        assign_target_level_plan(strategic);
+
+        const auto& commitment = impl_->strategic_planner_commitments[i];
+        if (!commitment.composition_direction.empty()) {
+            strategic.direction_valid = true;
+            strategic.direction_identity = commitment.composition_direction;
+        }
+        if (impl_->strategic_runtimes[i]) {
+            const auto& anchors = impl_->strategic_runtimes[i]->machine().anchors();
+            if (anchors.direction_anchor.is_valid()) {
+                strategic.direction_valid = true;
+                strategic.direction_identity = anchors.direction_anchor.identity;
+                strategic.direction_reference_unit_ids =
+                    anchors.direction_anchor.reference_unit_ids;
+            }
+            if (anchors.pivot_candidate.is_valid()) {
+                strategic.pivot_candidate_valid = true;
+                strategic.pivot_candidate_identity = anchors.pivot_candidate.identity;
+                strategic.pivot_target_composition_identity =
+                    anchors.pivot_candidate.target_composition_identity;
+                strategic.pivot_source_composition_version =
+                    anchors.pivot_candidate.source_composition_version;
+                strategic.pivot_reference_unit_ids =
+                    anchors.pivot_candidate.reference_unit_ids;
+            }
+        }
+
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
+            target.board[slot] = describe_unit(
+                source.board[slot] ? &*source.board[slot] : nullptr, true, slot);
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            target.bench[slot] = describe_unit(
+                source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot);
+        }
+        for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
+            target.shop[slot] = describe_unit(
+                source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
+            target.shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
+        }
+
+        if (!source.item_engine) continue;
+        target.item_components = source.item_engine->components();
+        target.item_inventory = source.item_engine->inventory();
+        for (std::size_t slot = 0; slot < source.board.size(); ++slot) {
+            if (!source.board[slot] || source.board[slot]->uuid.empty()) continue;
+            for (const auto& item : source.board[slot]->items)
+                target.equipped_items.push_back(AuditEquippedItemSnapshot{
+                    source.board[slot]->uuid, "board",
+                    static_cast<std::int32_t>(slot), item.api_name});
+        }
+        for (std::size_t slot = 0; slot < source.bench.size(); ++slot) {
+            if (!source.bench[slot] || source.bench[slot]->uuid.empty()) continue;
+            for (const auto& item : source.bench[slot]->items)
+                target.equipped_items.push_back(AuditEquippedItemSnapshot{
+                    source.bench[slot]->uuid, "bench",
+                    static_cast<std::int32_t>(slot), item.api_name});
+        }
+        if (impl_->item_catalog) {
+            for (const auto& component : impl_->item_catalog->components)
+                target.item_component_catalog.push_back(component.first);
+        }
+        if (const auto* pending = source.item_engine->pending_anvil()) {
+            target.pending_anvil = true;
+            target.pending_anvil_sequence = pending->sequence;
+            target.pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
+            target.pending_anvil_options = pending->options;
+        }
+
+        if (!impl_->item_catalog) continue;
+        const auto& item_catalog = *impl_->item_catalog;
+        for (std::size_t component = 0; component < 10; ++component) {
+            double count = 0.0;
+            if (component < item_catalog.components.size()) {
+                const auto& id = item_catalog.components[component].first;
+                count = static_cast<double>(std::count(
+                    source.item_engine->components().begin(),
+                    source.item_engine->components().end(), id));
+            }
+            target.item_component_features[component] =
+                static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
+        }
+        for (std::size_t slot = 0; slot < 9; ++slot) {
+            if (slot >= source.item_engine->inventory().size()) continue;
+            if (const auto* definition =
+                    source.item_engine->find(source.item_engine->inventory()[slot])) {
+                target.item_inventory_features[slot] =
+                    encode_item_semantic_features(*definition);
+            }
+        }
+        target.item_recipe_features = impl_->recipe_observation_features;
+
+        const auto profiles = impl_->semantic_item_unit_profiles(i);
+        std::unordered_map<std::string, const items::UnitProfile*> profile_by_uuid;
+        profile_by_uuid.reserve(profiles.size());
+        for (const auto& profile : profiles)
+            profile_by_uuid.emplace(profile.uuid, &profile);
+        std::array<const items::UnitProfile*, kBoardSlots + kBenchSlots>
+            profile_by_target{};
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
+            if (!source.board[slot]) continue;
+            const auto found = profile_by_uuid.find(source.board[slot]->uuid);
+            if (found != profile_by_uuid.end()) profile_by_target[slot] = found->second;
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
+            if (!source.bench[slot]) continue;
+            const auto found = profile_by_uuid.find(source.bench[slot]->uuid);
+            if (found != profile_by_uuid.end())
+                profile_by_target[kBoardSlots + slot] = found->second;
+        }
+        auto& fit_cache = impl_->strategic_item_fit_caches[i];
+        if (!fit_cache || !fit_cache->uses(source.item_engine.get())) {
+            fit_cache = std::make_unique<items::ItemFitCache>(source.item_engine.get());
+        }
+        for (std::size_t item_slot = 0; item_slot < 9; ++item_slot) {
+            if (item_slot >= source.item_engine->inventory().size()) continue;
+            const auto& item_id = source.item_engine->inventory()[item_slot];
+            for (std::size_t target_slot = 0;
+                 target_slot < profile_by_target.size(); ++target_slot) {
+                const auto* profile = profile_by_target[target_slot];
+                if (!profile) continue;
+                const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
+                target.item_inventory_target_fit[item_slot][target_slot] =
+                    static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+            }
+        }
+
+        std::array<bool, 100> recipe_available{};
+        for (std::size_t first = 0; first < 10; ++first) {
+            for (std::size_t second = first; second < 10; ++second) {
+                bool available = false;
+                if (first < item_catalog.components.size() &&
+                    second < item_catalog.components.size()) {
+                    available = source.item_engine->can_craft(
+                        item_catalog.components[first].first,
+                        item_catalog.components[second].first);
+                }
+                recipe_available[first * 10 + second] = available;
+                recipe_available[second * 10 + first] = available;
+            }
+        }
+        for (std::size_t recipe = 0; recipe < 100; ++recipe) {
+            const auto& item_id = impl_->recipe_observation_item_ids[recipe];
+            if (!recipe_available[recipe] || item_id.empty()) continue;
+            for (std::size_t target_slot = 0;
+                 target_slot < profile_by_target.size(); ++target_slot) {
+                const auto* profile = profile_by_target[target_slot];
+                if (!profile) continue;
+                const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
+                target.item_recipe_target_fit[recipe][target_slot] =
+                    static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+            }
+        }
+
+        if (const auto* pending = source.item_engine->pending_anvil()) {
+            for (std::size_t option_index = 0;
+                 option_index < pending->options.size() && option_index < 9;
+                 ++option_index) {
+                const auto& option_id = pending->options[option_index];
+                auto& features = target.pending_anvil_option_features[option_index];
+                double best_fit = 0.0;
+                if (pending->kind == items::ItemAnvilKind::COMPONENT) {
+                    const auto component = std::find_if(
+                        item_catalog.components.begin(), item_catalog.components.end(),
+                        [&](const auto& entry) { return entry.first == option_id; });
+                    if (component != item_catalog.components.end()) {
+                        const auto component_index = static_cast<std::size_t>(
+                            std::distance(item_catalog.components.begin(), component));
+                        if (component_index < 10) features[component_index] = 1.0f;
+                    }
+                    for (const auto& candidate_item : item_catalog.items) {
+                        if (candidate_item.recipe_components[0] != option_id &&
+                            candidate_item.recipe_components[1] != option_id) continue;
+                        for (const auto& profile : profiles)
+                            best_fit = std::max(best_fit,
+                                fit_cache->get(candidate_item.id, profile, profile_batch_id));
+                    }
+                } else if (const auto* definition = source.item_engine->find(option_id)) {
+                    const std::array<double, 10> stats{
+                        definition->attack_damage / 100.0,
+                        definition->attack_speed / 2.0,
+                        definition->ability_power / 100.0,
+                        definition->critical_strike_chance,
+                        definition->critical_strike_damage / 2.0,
+                        definition->max_health / 2000.0,
+                        definition->armor / 100.0,
+                        definition->magic_resist / 100.0,
+                        definition->omnivamp,
+                        definition->damage_amplification
+                    };
+                    for (std::size_t stat = 0; stat < stats.size(); ++stat)
+                        features[stat] = static_cast<float>(
+                            std::clamp(stats[stat], 0.0, 1.0));
+                    for (const auto& profile : profiles)
+                        best_fit = std::max(best_fit,
+                            fit_cache->get(option_id, profile, profile_batch_id));
+                }
+                features[10] = static_cast<float>(
+                    std::clamp(best_fit / 20.0, 0.0, 1.0));
+            }
+        }
+    }
+    return projection;
+}
+
+AuditSnapshot TFTEngine::get_audit_snapshot() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (impl_->audit_snapshot_generation == std::numeric_limits<std::uint64_t>::max())
+        throw std::overflow_error("Audit snapshot generation exhausted.");
+    return capture_audit_snapshot(++impl_->audit_snapshot_generation);
+}
+
+AuditSnapshot TFTEngine::capture_audit_snapshot(
+    std::uint64_t profile_batch_id
+) const {
+    // Audit capture remains complete, but can reuse item-profile validation
+    // already performed by the semantic capture at this same decision boundary.
+    SemanticProjectionCarrier* semantic_carrier = nullptr;
+    if (!impl_) {
+        throw std::runtime_error("TFTEngine nao possui estado interno.");
+    }
+    impl_->ensure_open();
+    if (profile_batch_id == 0)
+        throw std::invalid_argument("Audit profile batch ID must be non-zero.");
+
+    AuditSnapshot snapshot{};
+    if (semantic_carrier) {
+        *semantic_carrier = SemanticProjectionCarrier{};
+        semantic_carrier->engine_instance_id = impl_->engine_instance_id;
+        semantic_carrier->episode_id = impl_->episode_id;
+        semantic_carrier->snapshot_sequence = impl_->decision_sequence;
+        semantic_carrier->player_decision_sequences = impl_->player_decision_sequences;
+        semantic_carrier->round = impl_->round + 1;
+        semantic_carrier->stage = impl_->stage;
+    }
+    snapshot.engine_instance_id = impl_->engine_instance_id;
+    snapshot.episode_id = impl_->episode_id;
+    snapshot.snapshot_sequence = impl_->decision_sequence;
+    snapshot.player_decision_sequences = impl_->player_decision_sequences;
+    snapshot.round = impl_->round + 1;
+    snapshot.stage = impl_->stage;
+    snapshot.finished = impl_->done;
+    snapshot.temporal_history_complete = !impl_->temporal_history_truncated;
+    snapshot.temporal_events = impl_->temporal_history;
+    for (std::size_t player = 0; player < kPlayersPerLobby; ++player) {
+        snapshot.temporal_causal_anchor_ids[player][0] = impl_->latest_board_action_event_ids[player];
+        snapshot.temporal_causal_anchor_ids[player][1] = impl_->latest_economic_action_event_ids[player];
+    }
+    snapshot.combat_sequence = impl_->combat_sequence;
+    snapshot.combat_damage_events_truncated = impl_->combat_damage_events_truncated;
+    snapshot.combat_damage_events = impl_->last_combat_damage_events;
+    snapshot.combat_attack_events_truncated = impl_->combat_attack_events_truncated;
+    snapshot.combat_attack_events = impl_->last_combat_attack_events;
+    snapshot.combat_death_events_truncated = impl_->combat_death_events_truncated;
+    snapshot.combat_death_events = impl_->last_combat_death_events;
+    snapshot.economy_resolution_events = impl_->last_economy_resolution_events;
+    snapshot.pvp_result_credit_events = impl_->last_pvp_result_credit_events;
+    auto& pool_snapshot = snapshot.shared_pool;
+    pool_snapshot.total_available = impl_->pool->total_available();
+    pool_snapshot.champions.reserve(impl_->catalog->size());
+    for (const auto& champion : impl_->catalog->all()) {
+        pool_snapshot.champions.push_back(AuditPoolChampionCount{
+            champion.internal_id, champion.api_name, champion.cost,
+            impl_->pool->initial_count(champion.internal_id),
+            impl_->pool->available(champion.internal_id)
+        });
+    }
+    pool_snapshot.catalog_fingerprint = impl_->champion_catalog_fingerprint;
+
+    const auto describe_unit = [this](
+        const UnitInstance* unit, bool on_board, std::size_t slot
+    ) {
+        AuditUnitSnapshot result{};
+        if (!unit) return result;
+        result.occupied = true;
+        result.champion_internal_id = unit->champion_internal_id;
+        result.champion_id = unit->champion_id;
+        result.uuid = unit->uuid;
+        result.star = unit->star;
+        const auto* definition = impl_->catalog->find_by_id(
+            unit->champion_internal_id
+        );
+        result.cost = definition ? definition->cost : 0;
+        if (definition) {
+            result.trait_names = definition->traits;
+            result.role = std::clamp(native_observation_role(*unit, *definition), 0, 4);
+            const auto& stats = definition->stats;
+            const auto& combat = definition->combat_profile;
+            result.attack_damage = combat.attack_damage > 0.0
+                ? combat.attack_damage : stats.attack_damage;
+            result.attack_speed = combat.attack_speed > 0.0
+                ? combat.attack_speed : stats.attack_speed;
+            result.attack_range = combat.attack_range > 0.0
+                ? combat.attack_range : stats.attack_range;
+            result.max_health = combat.max_hp > 0.0
+                ? combat.max_hp : stats.max_hp;
+            result.armor = stats.armor;
+            result.magic_resist = stats.magic_resist;
+        }
+        result.item_ids.reserve(unit->items.size());
+        for (const auto& item : unit->items) result.item_ids.push_back(item.api_name);
+        (void)on_board;
+        (void)slot;
+        return result;
+    };
+
+    for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+        const auto& source = impl_->player_envs[i];
+        auto& target = snapshot.players[i];
+        auto* semantic_target = semantic_carrier
+            ? &semantic_carrier->players[i] : nullptr;
+        auto* semantic_strategic = semantic_target
+            ? &semantic_target->strategic_state : nullptr;
+        target.player_id = static_cast<std::int32_t>(i);
+        if (semantic_target) semantic_target->player_id = static_cast<std::int32_t>(i);
+        target.hp = source.info.hp;
+        if (semantic_target) semantic_target->hp = source.info.hp;
+        target.damage_taken = source.info.damage_taken;
+        if (semantic_target) semantic_target->damage_taken = source.info.damage_taken;
+        target.alive = source.info.alive;
+        if (semantic_target) semantic_target->alive = source.info.alive;
+        target.wins = source.info.wins;
+        if (semantic_target) semantic_target->wins = source.info.wins;
+        target.losses = source.info.losses;
+        if (semantic_target) semantic_target->losses = source.info.losses;
+        target.placement = source.info.placement;
+        if (semantic_target) semantic_target->placement = source.info.placement;
+        target.opponent_id = source.info.opponent_id;
+        target.matchup_id = source.info.matchup_id;
+        target.matchup_side = source.info.matchup_side;
+        target.board_transform_id = source.info.board_transform_id;
+        target.matchup_round = source.info.matchup_round;
+        target.matchup_sequence = source.info.matchup_sequence;
+        if (semantic_target) semantic_target->opponent_id = source.info.opponent_id;
+        target.gold = source.economy.gold;
+        if (semantic_target) semantic_target->gold = source.economy.gold;
+        target.level = source.economy.level;
+        if (semantic_target) semantic_target->level = source.economy.level;
+        target.xp = source.economy.xp;
+        if (semantic_target) semantic_target->xp = source.economy.xp;
+        target.win_streak = source.economy.win_streak;
+        if (semantic_target) semantic_target->win_streak = source.economy.win_streak;
+        target.loss_streak = source.economy.loss_streak;
+        if (semantic_target) semantic_target->loss_streak = source.economy.loss_streak;
+        target.gold_before_interest = source.economy.gold_before_interest;
+        if (semantic_target) semantic_target->gold_before_interest = source.economy.gold_before_interest;
+        target.interest_if_resolved_now = impl_->economy_engine.get_interest(source.economy.gold);
+        if (semantic_target) semantic_target->interest_if_resolved_now = impl_->economy_engine.get_interest(source.economy.gold);
+        target.board_power = impl_->board_power(i);
+        target.synergy_score = impl_->synergy_score(i);
+        // Recompute board diagnostics from the current board. PlayerInfo's
+        // cached fields are not guaranteed to have been refreshed on every
+        // action and may remain at their zero-initialized defaults.
+        const auto board_eval = impl_->board_evaluation(i);
+        target.positioning_score = board_eval.total_score;
+        target.board_quality_score = board_eval.total_score;
+        if (semantic_target) semantic_target->board_quality_score = board_eval.total_score;
+        target.board_positional_score = board_eval.positional_score;
+        if (semantic_target) semantic_target->board_positional_score = board_eval.positional_score;
+        target.board_structural_score = board_eval.structural_score;
+        if (semantic_target) semantic_target->board_structural_score = board_eval.structural_score;
+        // Per-action deltas are derived by comparing consecutive snapshots.
+        target.board_quality_delta = 0.0;
+        target.board_exposed_carries = board_eval.exposed_carry_count;
+        if (semantic_target) semantic_target->board_exposed_carries = board_eval.exposed_carry_count;
+        target.board_frontline_count = board_eval.frontline_count;
+        if (semantic_target) semantic_target->board_frontline_count = board_eval.frontline_count;
+        target.board_isolated_frontline_count = board_eval.isolated_frontline_count;
+        if (semantic_target) semantic_target->board_isolated_frontline_count = board_eval.isolated_frontline_count;
+        target.board_important_bench_units_unplayed =
+            board_eval.important_bench_units_unplayed;
+        if (semantic_target) semantic_target->board_important_bench_units_unplayed = board_eval.important_bench_units_unplayed;
+        target.board_frontline_lane_count = board_eval.frontline_lane_count;
+        if (semantic_target) semantic_target->board_frontline_lane_count = board_eval.frontline_lane_count;
+        target.board_exposed_main_carries = board_eval.exposed_main_carry_count;
+        if (semantic_target) semantic_target->board_exposed_main_carries = board_eval.exposed_main_carry_count;
+        target.board_fragile_frontline_count = board_eval.fragile_frontline_count;
+        if (semantic_target) semantic_target->board_fragile_frontline_count = board_eval.fragile_frontline_count;
+        target.board_missing_frontline_count = board_eval.missing_frontline_count;
+        if (semantic_target) semantic_target->board_missing_frontline_count = board_eval.missing_frontline_count;
+        target.board_missing_backline_count = board_eval.missing_backline_count;
+        if (semantic_target) semantic_target->board_missing_backline_count = board_eval.missing_backline_count;
+        target.board_active_trait_count = board_eval.active_trait_count;
+        if (semantic_target) semantic_target->board_active_trait_count = board_eval.active_trait_count;
+        target.board_strategic_fit_score = board_eval.strategic_fit_score;
+        if (semantic_target) semantic_target->board_strategic_fit_score = board_eval.strategic_fit_score;
+        target.board_unit_quality_score = board_eval.unit_quality_score;
+        if (semantic_target) semantic_target->board_unit_quality_score = board_eval.unit_quality_score;
+        target.board_trait_coherence_score = board_eval.trait_coherence_score;
+        if (semantic_target) semantic_target->board_trait_coherence_score = board_eval.trait_coherence_score;
+        target.round_gold = source.economy.round_gold;
+        target.round_base_gold = source.economy.round_base_gold;
+        target.round_interest = source.economy.round_interest;
+        target.round_streak_gold = source.economy.round_streak_gold;
+        target.round_win_gold = source.economy.last_round_win_gold;
+        target.actions_taken_this_round = source.actions_taken_this_round;
+        if (semantic_target) semantic_target->actions_taken_this_round = source.actions_taken_this_round;
+        target.board_move_age = source.board_move_age;
+        if (semantic_target) semantic_target->board_move_age = source.board_move_age;
+        target.masks = source.action_masks;
+
+        const auto& anti_loop_history = source.anti_loop.history();
+        auto& anti_loop_projection = target.anti_loop_history;
+        anti_loop_projection.current_round = anti_loop_history.current_round;
+        anti_loop_projection.state_window_rounds = anti_loop_history.state_window_rounds;
+        const auto identity_json = [](const std::optional<decision::UnitIdentity>& identity) {
+            if (!identity) return nlohmann::json(nullptr);
+            nlohmann::json value;
+            value["uuid"] = identity->uuid ? nlohmann::json(*identity->uuid) : nlohmann::json(nullptr);
+            value["id"] = identity->id ? nlohmann::json(*identity->id) : nlohmann::json(nullptr);
+            value["textual_id"] = identity->textual_id ? nlohmann::json(*identity->textual_id) : nlohmann::json(nullptr);
+            value["star"] = identity->star;
+            return value;
+        };
+        const auto signature_fingerprint = [&](const decision::PositionSignature& signature) {
+            nlohmann::json value;
+            value["board"] = nlohmann::json::array();
+            value["bench"] = nlohmann::json::array();
+            for (const auto& identity : signature.board) value["board"].push_back(identity_json(identity));
+            for (const auto& identity : signature.bench) value["bench"].push_back(identity_json(identity));
+            return semantic::sha256_hex(value.dump(-1, ' ', false));
+        };
+        anti_loop_projection.position_history_hashes.reserve(anti_loop_history.position_history.size());
+        anti_loop_projection.position_history.reserve(anti_loop_history.position_history.size());
+        for (const auto& signature : anti_loop_history.position_history) {
+            AntiLoopPositionSnapshot position;
+            position.fingerprint = signature_fingerprint(signature);
+            for (std::size_t slot = 0; slot < signature.board.size(); ++slot)
+                position.board_unit_identities[slot] = identity_json(signature.board[slot]).dump(-1, ' ', false);
+            for (std::size_t slot = 0; slot < signature.bench.size(); ++slot)
+                position.bench_unit_identities[slot] = identity_json(signature.bench[slot]).dump(-1, ' ', false);
+            anti_loop_projection.position_history_hashes.push_back(position.fingerprint);
+            anti_loop_projection.position_history.push_back(std::move(position));
+        }
+        const auto project_move = [](const decision::MoveRecord& move) {
+            AntiLoopMoveSnapshot row;
+            row.move_type = move.move_type;
+            row.source = move.source;
+            row.target = move.target;
+            if (move.unit && move.unit->uuid) row.unit_uuid = *move.unit->uuid;
+            if (move.displaced_unit && move.displaced_unit->uuid)
+                row.displaced_unit_uuid = *move.displaced_unit->uuid;
+            return row;
+        };
+        anti_loop_projection.move_history.reserve(anti_loop_history.move_history.size());
+        for (const auto& move : anti_loop_history.move_history)
+            anti_loop_projection.move_history.push_back(project_move(move));
+        anti_loop_projection.blocked_moves.reserve(anti_loop_history.blocked_moves.size());
+        for (const auto& blocked : anti_loop_history.blocked_moves)
+            anti_loop_projection.blocked_moves.push_back(project_move(blocked.move));
+        anti_loop_projection.state_visit_hashes.reserve(anti_loop_history.state_visits.size());
+        anti_loop_projection.state_visit_counts.reserve(anti_loop_history.state_visits.size());
+        anti_loop_projection.state_visit_rounds.reserve(anti_loop_history.state_visits.size());
+        anti_loop_projection.state_visit_repeated.reserve(anti_loop_history.state_visits.size());
+        for (const auto& visit : anti_loop_history.state_visits) {
+            anti_loop_projection.state_visit_hashes.push_back(signature_fingerprint(visit.signature));
+            anti_loop_projection.state_visit_counts.push_back(visit.visits);
+            anti_loop_projection.state_visit_rounds.push_back(visit.last_seen_round);
+            anti_loop_projection.state_visit_repeated.push_back(visit.repeated);
+        }
+
+        auto& strategic = target.strategic_state;
+        strategic.episode_id = impl_->episode_id;
+        if (semantic_strategic) semantic_strategic->episode_id = impl_->episode_id;
+        strategic.player_decision_sequence = impl_->player_decision_sequences[i];
+        if (semantic_strategic) semantic_strategic->player_decision_sequence = impl_->player_decision_sequences[i];
+        strategic.strategic_context_sequence = impl_->strategic_context_sequences[i];
+        if (semantic_strategic) semantic_strategic->strategic_context_sequence = impl_->strategic_context_sequences[i];
+        strategic.strategic_refresh_failed =
+            !impl_->strategic_refresh_failure_reasons[i].empty();
+        if (semantic_strategic) semantic_strategic->strategic_refresh_failed = !impl_->strategic_refresh_failure_reasons[i].empty();
+        strategic.strategic_refresh_failure_reason =
+            impl_->strategic_refresh_failure_reasons[i];
+        if (semantic_strategic) semantic_strategic->strategic_refresh_failure_reason = impl_->strategic_refresh_failure_reasons[i];
+        strategic.pivot_generation_diagnostic_for_diagnostics =
+            impl_->strategic_pivot_generation_diagnostics[i];
+        const auto& planner_runtime = impl_->composition_intelligence_players[i];
+        strategic.composition_candidate_set_json =
+            planner_runtime.composition_candidate_set_json_for(
+                impl_->episode_id, static_cast<std::int32_t>(i),
+                snapshot.round, impl_->strategic_context_sequences[i]);
+        if (semantic_strategic)
+            semantic_strategic->composition_candidate_set_json =
+                strategic.composition_candidate_set_json;
+        strategic.planner_outputs_valid = planner_runtime.planner_outputs_valid;
+        if (semantic_strategic) semantic_strategic->planner_outputs_valid = planner_runtime.planner_outputs_valid;
+        strategic.planner_output_sequence = planner_runtime.lineup.sequence;
+        if (semantic_strategic) semantic_strategic->planner_output_sequence = planner_runtime.lineup.sequence;
+        strategic.opportunity_costs = impl_->strategic_opportunity_costs[i];
+        if (semantic_strategic) semantic_strategic->opportunity_costs = impl_->strategic_opportunity_costs[i];
+        strategic.opportunity_cost_available = !strategic.opportunity_costs.empty();
+        if (semantic_strategic) semantic_strategic->opportunity_cost_available = !strategic.opportunity_costs.empty();
+        if (planner_runtime.planner_outputs_valid) {
+            for (const auto& priority : planner_runtime.unit_priorities.units) {
+                strategic.unit_priorities.push_back({
+                    priority.champion_id,
+                    static_cast<std::int32_t>(priority.intent),
+                    static_cast<std::int32_t>(priority.relation),
+                    priority.priority,
+                    priority.target_star,
+                    priority.sale_restricted,
+                    std::isfinite(priority.confidence)
+                        ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
+                });
+            if (semantic_strategic) semantic_strategic->unit_priorities.push_back({
+                    priority.champion_id,
+                    static_cast<std::int32_t>(priority.intent),
+                    static_cast<std::int32_t>(priority.relation),
+                    priority.priority,
+                    priority.target_star,
+                    priority.sale_restricted,
+                    std::isfinite(priority.confidence)
+                        ? std::clamp(priority.confidence, 0.0, 1.0) : 0.0
+                });
+            }
+            for (const auto& slot : planner_runtime.lineup.selected_board) {
+                strategic.lineup_selected_unit_ids.push_back(slot.champion_id);
+                if (semantic_strategic)
+                    semantic_strategic->lineup_selected_unit_ids.push_back(slot.champion_id);
+            }
+            strategic.lineup_entry_unit_ids = planner_runtime.lineup.entries;
+        if (semantic_strategic) semantic_strategic->lineup_entry_unit_ids = planner_runtime.lineup.entries;
+            strategic.lineup_exit_unit_ids = planner_runtime.lineup.exits;
+        if (semantic_strategic) semantic_strategic->lineup_exit_unit_ids = planner_runtime.lineup.exits;
+            strategic.lineup_deferred_unit_ids =
+                planner_runtime.lineup.deferred_target_ids;
+        if (semantic_strategic) semantic_strategic->lineup_deferred_unit_ids = planner_runtime.lineup.deferred_target_ids;
+        }
+        strategic.player_id = static_cast<std::int32_t>(i);
+        if (semantic_strategic) semantic_strategic->player_id = static_cast<std::int32_t>(i);
         strategic.round = snapshot.round;
+        if (semantic_strategic) semantic_strategic->round = snapshot.round;
 
         std::unordered_map<std::int32_t, std::array<std::int32_t, 4>> owned_by_star;
         const auto count_owned_copy = [&owned_by_star](const std::optional<UnitInstance>& unit) {
@@ -6582,6 +9839,12 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                 strategy::copies_toward_next_star(counts, highest_star),
                 highest_star
             });
+            if (semantic_strategic) semantic_strategic->unit_copy_progress.push_back(AuditUnitCopyProgressSnapshot{
+                champion_id,
+                strategy::owned_star_equivalent_copies(counts),
+                strategy::copies_toward_next_star(counts, highest_star),
+                highest_star
+            });
         }
 
         const auto active_composition =
@@ -6590,19 +9853,132 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             !active_composition->candidate.composition_id.empty()) {
             const auto& candidate = active_composition->candidate;
             strategic.active_composition_valid = true;
+        if (semantic_strategic) semantic_strategic->active_composition_valid = true;
             strategic.active_composition_id = candidate.composition_id;
+        if (semantic_strategic) semantic_strategic->active_composition_id = candidate.composition_id;
             strategic.active_composition_version = active_composition->version;
+        if (semantic_strategic) semantic_strategic->active_composition_version = active_composition->version;
             strategic.active_source_sequence = candidate.source_sequence;
             for (const auto& unit : candidate.units) {
                 strategic.active_unit_ids.push_back(unit.champion_id);
+            if (semantic_strategic) semantic_strategic->active_unit_ids.push_back(unit.champion_id);
                 if (unit.core) strategic.active_core_unit_ids.push_back(unit.champion_id);
+            if (semantic_strategic) semantic_strategic->active_core_unit_ids.push_back(unit.champion_id);
             }
         }
+
+        const auto& target_level_plan = planner_runtime.target_level_plan;
+        CompositionTargetLevelEvidenceSnapshot target_level_evidence_snapshot;
+        const auto& target_evidence = target_level_plan.evidence;
+        if (target_evidence.round) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Round;
+            target_level_evidence_snapshot.round = *target_evidence.round;
+        }
+        if (target_evidence.stage) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Stage;
+            target_level_evidence_snapshot.stage = *target_evidence.stage;
+        }
+        if (target_evidence.current_level) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::CurrentLevel;
+            target_level_evidence_snapshot.current_level = *target_evidence.current_level;
+        }
+        if (target_evidence.gold) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Gold;
+            target_level_evidence_snapshot.gold = *target_evidence.gold;
+        }
+        if (target_evidence.hp) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::Hp;
+            target_level_evidence_snapshot.hp = *target_evidence.hp;
+        }
+        if (target_evidence.board_strength) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::BoardStrength;
+            target_level_evidence_snapshot.board_strength = *target_evidence.board_strength;
+        }
+        if (target_evidence.main_carry_cost) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryCost;
+            target_level_evidence_snapshot.main_carry_cost = *target_evidence.main_carry_cost;
+        }
+        if (target_evidence.main_carry_available) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::MainCarryAvailability;
+            target_level_evidence_snapshot.main_carry_available =
+                *target_evidence.main_carry_available;
+        }
+        if (target_evidence.available_target_units) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::AvailableTargetUnits;
+            target_level_evidence_snapshot.available_target_units =
+                *target_evidence.available_target_units;
+        }
+        if (target_evidence.target_unit_count) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCount;
+            target_level_evidence_snapshot.target_unit_count = *target_evidence.target_unit_count;
+        }
+        if (target_evidence.target_unit_cost_total) {
+            target_level_evidence_snapshot.available_mask |=
+                CompositionTargetLevelEvidenceSnapshot::TargetUnitCostTotal;
+            target_level_evidence_snapshot.target_unit_cost_total =
+                *target_evidence.target_unit_cost_total;
+        }
+        strategic.composition_target_level_evidence = target_level_evidence_snapshot;
+        if (semantic_strategic)
+            semantic_strategic->composition_target_level_evidence =
+                target_level_evidence_snapshot;
+
+        const bool target_plan_attached = active_composition &&
+            target_level_plan.composition_id == active_composition->candidate.composition_id &&
+            target_level_plan.composition_version == active_composition->version;
+        const bool target_plan_selected = target_plan_attached && target_level_plan.valid;
+        const bool target_plan_evidence_matches_snapshot =
+            target_evidence.round && *target_evidence.round == snapshot.round &&
+            target_evidence.stage && *target_evidence.stage == snapshot.stage &&
+            target_evidence.current_level &&
+                *target_evidence.current_level == source.economy.level &&
+            target_evidence.gold && *target_evidence.gold == source.economy.gold &&
+            target_evidence.hp &&
+                std::abs(*target_evidence.hp - static_cast<double>(source.info.hp)) <= 1e-6 &&
+            target_evidence.board_strength &&
+                std::abs(*target_evidence.board_strength - board_eval.total_score) <= 1e-6;
+        const bool target_plan_evidence_current =
+            target_plan_selected && target_level_plan.evidence_current &&
+            target_plan_evidence_matches_snapshot;
+        const auto assign_target_level_plan = [&](auto& carrier) {
+            carrier.composition_target_level_valid = target_plan_selected;
+            carrier.composition_target_level_evidence_current =
+                target_plan_evidence_current;
+            carrier.composition_target_level_composition_id =
+                target_level_plan.composition_id;
+            carrier.composition_target_level =
+                target_plan_selected ? target_level_plan.target_level : 0;
+            carrier.composition_target_level_previous = target_level_plan.previous_target_level;
+            carrier.composition_target_level_revision_reason =
+                target_level_plan.revision_reason;
+            carrier.composition_target_level_plan_version = target_level_plan.version;
+            carrier.composition_target_level_composition_version =
+                target_level_plan.composition_version;
+            carrier.composition_target_level_selected_round =
+                target_level_plan.selected_round;
+            carrier.composition_target_level_reason = target_level_plan.reason;
+            carrier.composition_target_level_provenance = target_level_plan.provenance;
+            carrier.composition_target_level_evidence = target_level_evidence_snapshot;
+        };
+        assign_target_level_plan(strategic);
+        if (semantic_strategic) assign_target_level_plan(*semantic_strategic);
 
         const auto& commitment = impl_->strategic_planner_commitments[i];
         if (!commitment.composition_direction.empty()) {
             strategic.direction_valid = true;
+        if (semantic_strategic) semantic_strategic->direction_valid = true;
             strategic.direction_identity = commitment.composition_direction;
+        if (semantic_strategic) semantic_strategic->direction_identity = commitment.composition_direction;
             strategic.direction_selected_round = commitment.selected_round;
         }
 
@@ -6610,59 +9986,87 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
             const auto& anchors = impl_->strategic_runtimes[i]->machine().anchors();
             if (anchors.direction_anchor.is_valid()) {
                 strategic.direction_valid = true;
+        if (semantic_strategic) semantic_strategic->direction_valid = true;
                 strategic.direction_identity = anchors.direction_anchor.identity;
+        if (semantic_strategic) semantic_strategic->direction_identity = anchors.direction_anchor.identity;
                 strategic.direction_value_for_diagnostics =
                     anchors.direction_anchor.direction;
                 strategic.direction_reference_unit_ids =
                     anchors.direction_anchor.reference_unit_ids;
+        if (semantic_strategic) semantic_strategic->direction_reference_unit_ids = anchors.direction_anchor.reference_unit_ids;
             }
             if (anchors.pivot_candidate.is_valid()) {
                 strategic.pivot_candidate_valid = true;
+        if (semantic_strategic) semantic_strategic->pivot_candidate_valid = true;
                 strategic.pivot_candidate_identity = anchors.pivot_candidate.identity;
+        if (semantic_strategic) semantic_strategic->pivot_candidate_identity = anchors.pivot_candidate.identity;
                 strategic.pivot_target_composition_identity =
                     anchors.pivot_candidate.target_composition_identity;
+        if (semantic_strategic) semantic_strategic->pivot_target_composition_identity = anchors.pivot_candidate.target_composition_identity;
                 strategic.pivot_source_composition_version =
                     anchors.pivot_candidate.source_composition_version;
+        if (semantic_strategic) semantic_strategic->pivot_source_composition_version = anchors.pivot_candidate.source_composition_version;
                 strategic.pivot_reference_unit_ids =
                     anchors.pivot_candidate.reference_unit_ids;
+        if (semantic_strategic) semantic_strategic->pivot_reference_unit_ids = anchors.pivot_candidate.reference_unit_ids;
             }
         }
 
-        for (std::size_t slot = 0; slot < kBoardSlots; ++slot)
+        for (std::size_t slot = 0; slot < kBoardSlots; ++slot) {
             target.board[slot] = describe_unit(
                 source.board[slot] ? &*source.board[slot] : nullptr, true, slot
             );
-        for (std::size_t slot = 0; slot < kBenchSlots; ++slot)
+            if (semantic_target) semantic_target->board[slot] = target.board[slot];
+        }
+        for (std::size_t slot = 0; slot < kBenchSlots; ++slot) {
             target.bench[slot] = describe_unit(
                 source.bench[slot] ? &*source.bench[slot] : nullptr, false, slot
             );
+            if (semantic_target) semantic_target->bench[slot] = target.bench[slot];
+        }
         for (std::size_t slot = 0; slot < kShopSlots; ++slot) {
             target.shop[slot] = describe_unit(source.shop->get_unit(static_cast<std::int32_t>(slot)), false, slot);
+            if (semantic_target) semantic_target->shop[slot] = target.shop[slot];
             target.shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
+        if (semantic_target) semantic_target->shop_offer_revisions[slot] = source.shop->offer_revisions()[slot];
         }
         if (source.item_engine) {
             target.item_components = source.item_engine->components();
+        if (semantic_target) semantic_target->item_components = source.item_engine->components();
             target.item_inventory = source.item_engine->inventory();
+        if (semantic_target) semantic_target->item_inventory = source.item_engine->inventory();
             const auto append_counts = [](const std::vector<std::string>& ids, std::vector<AuditItemCount>& counts) {
                 for (const auto& id : ids) { const auto found = std::find_if(counts.begin(), counts.end(), [&id](const AuditItemCount& row) { return row.catalog_id == id; }); if (found == counts.end()) counts.push_back(AuditItemCount{id, 1}); else ++found->count; }
             };
             append_counts(target.item_components, target.item_component_counts);
             append_counts(target.item_inventory, target.item_inventory_counts);
-            const auto append_equipment = [&target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
+            const auto append_equipment = [&target, semantic_target](const std::optional<UnitInstance>& unit, const char* location, std::size_t slot) {
                 if (!unit || unit->uuid.empty()) return;
-                for (const auto& item : unit->items) target.equipped_items.push_back(AuditEquippedItemSnapshot{unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name});
+                for (const auto& item : unit->items) {
+                    const AuditEquippedItemSnapshot equipped{
+                        unit->uuid, location, static_cast<std::int32_t>(slot), item.api_name};
+                    target.equipped_items.push_back(equipped);
+                    if (semantic_target) semantic_target->equipped_items.push_back(equipped);
+                }
             };
             for (std::size_t slot = 0; slot < source.board.size(); ++slot) append_equipment(source.board[slot], "board", slot);
             for (std::size_t slot = 0; slot < source.bench.size(); ++slot) append_equipment(source.bench[slot], "bench", slot);
             if (impl_->item_catalog) {
-                for (const auto& component : impl_->item_catalog->components)
+                for (const auto& component : impl_->item_catalog->components) {
                     target.item_component_catalog.push_back(component.first);
+                    if (semantic_target)
+                        semantic_target->item_component_catalog.push_back(component.first);
+                }
             }
             if (const auto* pending = source.item_engine->pending_anvil()) {
                 target.pending_anvil = true;
+        if (semantic_target) semantic_target->pending_anvil = true;
                 target.pending_anvil_sequence = pending->sequence;
+        if (semantic_target) semantic_target->pending_anvil_sequence = pending->sequence;
                 target.pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
+        if (semantic_target) semantic_target->pending_anvil_kind = static_cast<std::int32_t>(pending->kind);
                 target.pending_anvil_options = pending->options;
+        if (semantic_target) semantic_target->pending_anvil_options = pending->options;
             }
 
             if (impl_->item_catalog) {
@@ -6677,6 +10081,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                     }
                     target.item_component_features[component] =
                         static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
+        if (semantic_target) semantic_target->item_component_features[component] = static_cast<float>(std::clamp(count / 6.0, 0.0, 1.0));
                 }
 
                 for (std::size_t slot = 0; slot < 9; ++slot) {
@@ -6685,9 +10090,11 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                             source.item_engine->find(source.item_engine->inventory()[slot])) {
                         target.item_inventory_features[slot] =
                             encode_item_semantic_features(*definition);
+        if (semantic_target) semantic_target->item_inventory_features[slot] = encode_item_semantic_features(*definition);
                     }
                 }
                 target.item_recipe_features = impl_->recipe_observation_features;
+        if (semantic_target) semantic_target->item_recipe_features = impl_->recipe_observation_features;
 
                 const auto profiles = impl_->semantic_item_unit_profiles(i);
                 std::unordered_map<std::string, const items::UnitProfile*> profile_by_uuid;
@@ -6719,9 +10126,12 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                          target_slot < profile_by_target.size(); ++target_slot) {
                         const auto* profile = profile_by_target[target_slot];
                         if (!profile) continue;
-                        const double fit = fit_cache->get(item_id, *profile);
+                        const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
                         target.item_inventory_target_fit[item_slot][target_slot] =
                             static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->item_inventory_target_fit[item_slot][target_slot] =
+                                static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
                     }
                 }
 
@@ -6746,9 +10156,12 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                          target_slot < profile_by_target.size(); ++target_slot) {
                         const auto* profile = profile_by_target[target_slot];
                         if (!profile) continue;
-                        const double fit = fit_cache->get(item_id, *profile);
+                        const double fit = fit_cache->get(item_id, *profile, profile_batch_id);
                         target.item_recipe_target_fit[recipe][target_slot] =
                             static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->item_recipe_target_fit[recipe][target_slot] =
+                                static_cast<float>(std::clamp(fit / 50.0, 0.0, 1.0));
                     }
                 }
 
@@ -6773,7 +10186,7 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                                     candidate_item.recipe_components[1] != option_id) continue;
                                 for (const auto& profile : profiles)
                                     best_fit = std::max(best_fit,
-                                        fit_cache->get(candidate_item.id, profile));
+                                        fit_cache->get(candidate_item.id, profile, profile_batch_id));
                             }
                         } else if (const auto* definition = source.item_engine->find(option_id)) {
                             const std::array<double, 10> stats{
@@ -6793,10 +10206,12 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
                                     std::clamp(stats[stat], 0.0, 1.0));
                             for (const auto& profile : profiles)
                                 best_fit = std::max(best_fit,
-                                    fit_cache->get(option_id, profile));
+                                    fit_cache->get(option_id, profile, profile_batch_id));
                         }
                         features[10] = static_cast<float>(
                             std::clamp(best_fit / 20.0, 0.0, 1.0));
+                        if (semantic_target)
+                            semantic_target->pending_anvil_option_features[option_index] = features;
                     }
                 }
             }
@@ -6840,6 +10255,14 @@ AuditSnapshot TFTEngine::get_audit_snapshot() const {
         target.last_item_assignment_reward = source.last_item_action.assignment_reward;
     }
     return snapshot;
+}
+
+AuditSnapshot TFTEngine::get_audit_snapshot(
+    SemanticProjectionCarrier* semantic_carrier
+) const {
+    if (semantic_carrier)
+        *semantic_carrier = get_semantic_projection();
+    return get_audit_snapshot();
 }
 
 bool TFTEngine::set_unit_for_testing(
@@ -6903,6 +10326,25 @@ CombatTeam TFTEngine::get_combat_team_for_testing(
     return output;
 }
 
+bool TFTEngine::set_shop_offer_for_testing(
+    std::int32_t player_id, std::int32_t slot,
+    const std::string& champion_api_name
+) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (player_id < 0 || static_cast<std::size_t>(player_id) >= kPlayersPerLobby ||
+        slot < 0 || static_cast<std::size_t>(slot) >= kShopSlots)
+        return false;
+    const auto* definition = impl_->catalog->find_by_api_name(champion_api_name);
+    if (!definition) return false;
+    auto& player = impl_->player_envs[static_cast<std::size_t>(player_id)];
+    if (!player.shop) return false;
+    auto unit = impl_->unit_factory->create(definition->internal_id);
+    if (!player.shop->set_offer_for_testing(slot, std::move(unit))) return false;
+    impl_->refresh_masks(static_cast<std::size_t>(player_id));
+    return true;
+}
+
 bool TFTEngine::set_unit_items_for_testing(
     std::int32_t player_id,
     bool on_board,
@@ -6959,6 +10401,20 @@ bool TFTEngine::grant_item_component(
     return true;
 }
 
+bool TFTEngine::grant_component_anvil_for_testing(
+    std::int32_t player_id, std::vector<std::string> options
+) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    if (player_id < 0 || static_cast<std::size_t>(player_id) >= kPlayersPerLobby)
+        return false;
+    auto& player = impl_->player_envs[static_cast<std::size_t>(player_id)];
+    if (!player.item_engine || !player.item_engine->grant_component_anvil(std::move(options)))
+        return false;
+    impl_->refresh_masks(static_cast<std::size_t>(player_id));
+    return true;
+}
+
 bool TFTEngine::grant_completed_item(
     std::int32_t player_id, const std::string& item_id
 ) {
@@ -6998,24 +10454,6 @@ bool TFTEngine::set_player_economy_for_testing(
     player.economy.gold = gold;
     player.economy.level = level;
     player.economy.xp = xp;
-    impl_->refresh_masks(static_cast<std::size_t>(player_id));
-    return true;
-}
-
-bool TFTEngine::set_shop_offer_for_testing(
-    std::int32_t player_id, std::int32_t slot,
-    const std::string& champion_api_name
-) {
-    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
-    impl_->ensure_open();
-    if (player_id < 0 || static_cast<std::size_t>(player_id) >= kPlayersPerLobby ||
-        slot < 0 || static_cast<std::size_t>(slot) >= kShopSlots)
-        return false;
-    const auto* definition = impl_->catalog->find_by_api_name(champion_api_name);
-    if (!definition) return false;
-    auto& player = impl_->player_envs[static_cast<std::size_t>(player_id)];
-    auto unit = impl_->unit_factory->create(definition->internal_id);
-    if (!player.shop->set_offer_for_testing(slot, std::move(unit))) return false;
     impl_->refresh_masks(static_cast<std::size_t>(player_id));
     return true;
 }
@@ -7083,11 +10521,24 @@ bool TFTEngine::set_player_alive_for_testing(
 
     const auto index = static_cast<std::size_t>(player_id);
     auto& player = impl_->player_envs[index].info;
+    if (player.alive && !alive) {
+        // Keep test-fixture eliminations consistent with the real native
+        // elimination path so terminal StepResults still contain all ranks.
+        player.placement = impl_->alive_players;
+        if (std::find(impl_->ranking.begin(), impl_->ranking.end(), player_id) ==
+            impl_->ranking.end()) {
+            impl_->ranking.push_back(player_id);
+        }
+    } else if (!player.alive && alive) {
+        player.placement.reset();
+        impl_->ranking.erase(
+            std::remove(impl_->ranking.begin(), impl_->ranking.end(), player_id),
+            impl_->ranking.end());
+    }
     player.alive = alive;
     player.eliminated = !alive;
     if (!alive) {
         player.hp = 0.0f;
-        player.placement.reset();
         impl_->round_finished[index] = true;
     } else if (player.hp <= 0.0f) {
         player.hp = 100.0f;
@@ -7095,8 +10546,7 @@ bool TFTEngine::set_player_alive_for_testing(
 
     impl_->alive_players = 0;
     for (const auto& env : impl_->player_envs) {
-            const auto& candidate = env.info;
-        if (candidate.alive) ++impl_->alive_players;
+        if (env.info.alive) ++impl_->alive_players;
     }
     for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
         impl_->refresh_masks(i);
@@ -7259,6 +10709,32 @@ bool TFTEngine::is_core_trait(std::int32_t player_id, const std::string& trait) 
             definition->traits.end()) return true;
     }
     return false;
+}
+
+StrategicProfileCaptureMetrics TFTEngine::get_strategic_profile_capture_metrics() const {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    return impl_->strategic_profile_capture_metrics;
+}
+
+void TFTEngine::reset_strategic_profile_capture_metrics() {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    impl_->strategic_profile_capture_metrics = {};
+}
+
+void TFTEngine::set_strategic_profile_metrics_enabled(bool enabled) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    impl_->strategic_profile_metrics_enabled = enabled;
+    if (!enabled) impl_->strategic_profile_capture_metrics = {};
+}
+
+void TFTEngine::set_anti_loop_metrics_enabled(bool enabled) {
+    if (!impl_) throw std::runtime_error("TFTEngine nao possui estado interno.");
+    impl_->ensure_open();
+    for (auto& player : impl_->player_envs)
+        player.anti_loop.set_metrics_enabled(enabled);
 }
 
 std::array<AntiLoopMetrics, kPlayersPerLobby>
@@ -7469,6 +10945,16 @@ void TFTEngine::close() noexcept {
     }
 
     impl_->closed = true;
+    for (auto& player : impl_->player_envs) player.anti_loop.reset();
+    impl_->temporal_history.clear();
+    impl_->temporal_event_sequence = 0;
+    impl_->temporal_history_truncated = false;
+    impl_->latest_board_action_event_ids.fill(std::string{});
+    impl_->latest_economic_action_event_ids.fill(std::string{});
+    impl_->latest_board_action_sequences.fill(0);
+    impl_->latest_economic_action_sequences.fill(0);
+    impl_->latest_board_action_rounds.fill(0);
+    impl_->latest_economic_action_rounds.fill(0);
 }
 
 } // namespace tft

@@ -1,6 +1,7 @@
 """Regression tests for observation/action-mask snapshot correlation."""
 
 import copy
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 import pytest
@@ -9,26 +10,12 @@ import cpp_lobby_env
 
 
 def make_masks(marker):
-    keys = {
-        "type_mask": (9,),
-        "shop_mask": (5,),
-        "bench_source_mask": (9,),
-        "board_target_mask": (28,),
-        "board_source_mask": (28,),
-        "board_move_target_masks": (28, 28),
-        "bench_move_source_mask": (9,),
-        "bench_to_board_target_masks": (9, 28),
-        "item_inventory_mask": (9,),
-        "item_component_first_mask": (10,),
-        "item_component_pair_masks": (10, 10),
-        "item_target_mask": (37,),
-    }
-    masks = []
-    for player in range(8):
-        item = {key: np.zeros(shape, dtype=np.bool_) for key, shape in keys.items()}
-        item["type_mask"][marker] = True
-        masks.append(item)
-    return masks
+    packed = np.zeros(
+        (8, cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH),
+        dtype=np.bool_,
+    )
+    packed[:, marker] = True
+    return packed
 
 
 class FakeNativeLobby:
@@ -44,7 +31,7 @@ class FakeNativeLobby:
     def _native_state_snapshot(self):
         return {
             "contract_id": "tft.native-state-snapshot",
-            "contract_version": 6,
+            "contract_version": 8,
             "board_geometry_id": "tft.board-grid.rectangular-4x7",
             "board_geometry_version": 1,
             "board_rows": 4,
@@ -101,7 +88,7 @@ class FakeNativeLobby:
                     "board_trait_coherence_score": 0.0,
                     "strategic_state": {
                         "contract_id": "tft.strategic-owner-observation",
-                        "contract_version": 3,
+                        "contract_version": 4,
                         "source_namespace": "tft.engine.strategic-owners",
                         "producer": "TFTEngine::get_audit_snapshot",
                         "episode_id": self.episode_id,
@@ -112,6 +99,31 @@ class FakeNativeLobby:
                         "active_composition_valid": False,
                         "active_composition_id": "",
                         "active_composition_version": 0,
+                        "composition_target_level_valid": False,
+                        "composition_target_level_evidence_current": False,
+                        "composition_target_level_composition_id": "",
+                        "composition_target_level": 0,
+                        "composition_target_level_previous": 0,
+                        "composition_target_level_revision_reason": "",
+                        "composition_target_level_plan_version": 0,
+                        "composition_target_level_composition_version": 0,
+                        "composition_target_level_selected_round": 0,
+                        "composition_target_level_reason": "",
+                        "composition_target_level_provenance": "native.composition-target-level.v1",
+                        "composition_target_level_evidence": {
+                            "available_mask": 0,
+                            "round": 0,
+                            "stage": 0,
+                            "current_level": 0,
+                            "gold": 0,
+                            "hp": 0.0,
+                            "board_strength": 0.0,
+                            "main_carry_cost": 0,
+                            "main_carry_available": False,
+                            "available_target_units": 0,
+                            "target_unit_count": 0,
+                            "target_unit_cost_total": 0,
+                        },
                         "active_source_sequence": 0,
                         "active_unit_ids": [],
                         "active_core_unit_ids": [],
@@ -190,7 +202,7 @@ class FakeNativeLobby:
         self.decision_sequence += 1
         self.round = 3
         self.player_decision_sequences = [value + 1 for value in self.player_decision_sequences]
-        return {
+        result = {
             "observations": np.full((8, 4), 2, dtype=np.float32),
             "rewards": np.zeros(8, dtype=np.float32),
             "action_rewards": np.zeros(8, dtype=np.float32),
@@ -198,6 +210,11 @@ class FakeNativeLobby:
             "placement_rewards": np.zeros(8, dtype=np.float32),
             "dones": np.zeros(8, dtype=np.bool_),
             "action_masks": make_masks(2),
+            "action_context_contract_id": "tft.engine.action-context",
+            "action_context_contract_version": 1,
+            "action_mask_contract_id": "tft.action-masks.packed",
+            "action_mask_contract_version": 1,
+            "action_mask_layout": "type,shop,bench_source,board_target,board_source,board_move_target,bench_move_source,bench_to_board_target,item_inventory,item_component_first,item_component_pair,item_target",
             "engine_instance_id": f"fake-engine-{id(self)}",
             "episode_id": self.episode_id,
             "decision_sequence": self.decision_sequence,
@@ -220,8 +237,150 @@ class FakeNativeLobby:
                 }
                 for player_id in range(8)
             ],
+            "action_outcome_events": [
+                {
+                    "contract_id": "tft.engine.action-outcome-event",
+                    "contract_version": 1,
+                    "event_id": f"fake-engine-{id(self)}/episode/{self.episode_id}/decision/{self.decision_sequence - 1}/player/{player_id}/action",
+                    "engine_instance_id": f"fake-engine-{id(self)}",
+                    "episode_id": self.episode_id,
+                    "player_id": player_id,
+                    "source_player_decision_sequence": self.player_decision_sequences[player_id] - 1,
+                    "outcome_player_decision_sequence": self.player_decision_sequences[player_id],
+                    "event_sequence": player_id,
+                    "action_type": 6,
+                    "action_family": "pass",
+                    "requested_action": [6, 0, 0, 0, 0, 0],
+                    "normalized_action": [6, 0, 0, 0, 0, 0],
+                    "effective_action": [6, 0, 0, 0, 0, 0],
+                    "mask_permitted": True,
+                    "preflight_accepted": True,
+                    "handler_applied": True,
+                    "decision_advanced": True,
+                    "execution_status": "applied",
+                    "status_reason": "applied",
+                    "status_detail": "",
+                    "action_efficiency_contract_id": "tft.ppo.action-efficiency",
+                    "action_efficiency_contract_version": 1,
+                    "action_efficiency_evidence_available": False,
+                    "action_efficiency_prior_repeats": 0,
+                    "action_efficiency_reward": 0.0,
+                    "unit_progression_contract_id": "tft.ppo.unit-progression-native",
+                    "unit_progression_contract_version": 1,
+                    "unit_progression_evidence_available": False,
+                    "unit_progression_champion_id": -1,
+                    "unit_progression_copies_before_by_star": [0, 0, 0, 0],
+                    "unit_progression_copies_after_by_star": [0, 0, 0, 0],
+                    "unit_progression_progress_before": 0.0,
+                    "unit_progression_progress_after": 0.0,
+                    "unit_progression_progress_delta": 0.0,
+                    "unit_progression_pair_formed": False,
+                    "unit_progression_pair_broken": False,
+                    "unit_progression_upgrade_completed": False,
+                    "unit_progression_upgraded_unit_removed": False,
+                    "unit_progression_sale_restricted": False,
+                    "unit_progression_bench_capacity_relieved": False,
+                    "unit_progression_sale_context_multiplier": 1.0,
+                    "unit_progression_reward": 0.0,
+                    "candidate_unit_uuids": [],
+                    "affected_unit_uuids": [],
+                    "catalog_champion_id": -1,
+                    "item_action_kind": "",
+                    "item_id": "",
+                    "first_component_id": "",
+                    "second_component_id": "",
+                    "gold_before": 0,
+                    "gold_after": 0,
+                    "gold_delta": 0,
+                    "xp_before": 0,
+                    "xp_after": 0,
+                    "level_before": 5,
+                    "level_after": 5,
+                    "action_cost": 0,
+                    "sale_proceeds": 0,
+                    "auto_merge": False,
+                    "strategic_coherence_contract_id": "tft.ppo.strategic-coherence",
+                    "strategic_coherence_contract_version": 1,
+                    "strategic_coherence_evidence_available": False,
+                    "strategic_traits_before": [],
+                    "strategic_traits_after": [],
+                    "strategic_board_changed": False,
+                    "strategic_unproductive_pivot_confirmed": False,
+                    "strategic_nonviable_persistence_confirmed": False,
+                    "strategic_gold_before": -1,
+                    "strategic_gold_after": -1,
+                    "strategic_level_before": -1,
+                    "strategic_level_after": -1,
+                    "strategic_hp_before": float("nan"),
+                    "strategic_hp_after": float("nan"),
+                    "strategic_stage": 0,
+                    "strategic_equipped_item_count": -1,
+                    "strategic_upgraded_unit_count": -1,
+                    "strategic_actionable_trait_alternatives_before": -1,
+                    "strategic_actionable_trait_alternatives_after": -1,
+                    "strategic_coherence_continuity": 0.0,
+                    "strategic_coherence_justified_pivot": 0.0,
+                    "strategic_coherence_unproductive_pivot": 0.0,
+                    "strategic_coherence_nonviable_persistence": 0.0,
+                    "strategic_coherence_reward": 0.0,
+                    "item_assignment_contract_id": "tft.ppo.item-assignment",
+                    "item_assignment_contract_version": 1,
+                    "item_assignment_evidence_available": False,
+                    "item_assignment_reward": 0.0,
+                    "item_assignment_immediate_strength": 0.0,
+                    "item_assignment_composition_fit": 0.0,
+                    "item_assignment_role_alignment": 0.0,
+                    "item_assignment_stage": 1,
+                }
+                for player_id in range(8)
+            ],
+            "temporal_events": [
+                {
+                    "contract_id": "tft.engine.temporal-event",
+                    "contract_version": 1,
+                    "event_id": f"fake-engine-{id(self)}/episode/{self.episode_id}/decision/{self.decision_sequence - 1}/player/{player_id}/action",
+                    "event_type": "action_outcome",
+                    "scope": "player",
+                    "engine_instance_id": f"fake-engine-{id(self)}",
+                    "episode_id": self.episode_id,
+                    "global_sequence": player_id + 1,
+                    "player_sequence": self.player_decision_sequences[player_id] - 1,
+                    "player_id": player_id,
+                    "round": 3,
+                    "stage": 2,
+                    "causal_event_id": "",
+                    "source_player_decision_sequence": self.player_decision_sequences[player_id] - 1,
+                    "observed_player_decision_sequence": self.player_decision_sequences[player_id],
+                    "fact_source": "tft.engine.action-outcome-event",
+                    "unit_uuid": "",
+                    "related_unit_uuid": "",
+                    "resource": "gold",
+                    "delta": 0,
+                    "value_before": 0,
+                    "value_after": 0,
+                    "delayed": False,
+                }
+                for player_id in range(8)
+            ],
             "events": [],
         }
+        result["action_context"] = {
+            "contract_id": "tft.engine.action-context",
+            "contract_version": 1,
+            "engine_instance_id": result["engine_instance_id"],
+            "episode_id": result["episode_id"],
+            "decision_sequence": result["decision_sequence"],
+            "player_decision_sequences": result["player_decision_sequences"],
+            "action_mask_contract_id": result["action_mask_contract_id"],
+            "action_mask_contract_version": result["action_mask_contract_version"],
+            "action_mask_layout": result["action_mask_layout"],
+            "action_masks": result["action_masks"],
+            "native_state_snapshot": result["native_state_snapshot"],
+            "action_traces": result["action_traces"],
+            "action_outcome_events": result["action_outcome_events"],
+            "temporal_events": result["temporal_events"],
+        }
+        return result
 
     def get_action_masks(self):
         self.mask_reads += 1
@@ -230,6 +389,44 @@ class FakeNativeLobby:
 
     def close(self):
         pass
+
+
+def test_packed_native_action_masks_expand_as_detached_viewer_masks():
+    layout = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT
+    width = cpp_lobby_env.CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH
+    packed = np.zeros((8, width), dtype=np.bool_)
+    expected = []
+    for player_index in range(8):
+        offset = 0
+        row = {}
+        for key, shape in layout:
+            size = int(np.prod(shape))
+            view = packed[player_index, offset:offset + size].reshape(shape)
+            view.flat[player_index % view.size] = True
+            row[key] = view.copy()
+            offset += size
+        expected.append(row)
+
+    normalized = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(packed)
+    assert len(normalized) == 8
+    for player_index, player in enumerate(normalized):
+        for key, _shape in layout:
+            assert np.array_equal(player[key], expected[player_index][key])
+            assert not np.shares_memory(player[key], packed)
+
+    detached = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(packed)
+    assert not np.shares_memory(detached[0]["type_mask"], packed)
+
+
+def test_packed_native_action_masks_reject_invalid_shape_or_dtype():
+    with pytest.raises(RuntimeError, match="Buffer compacto de action masks inválido"):
+        cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(
+            np.zeros((8, 1279), dtype=np.bool_)
+        )
+    with pytest.raises(RuntimeError, match="Buffer compacto de action masks inválido"):
+        cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(
+            np.zeros((8, 1280), dtype=np.uint8)
+        )
 
 
 def test_wrapper_rejects_duplicate_unit_instance_uuid_across_active_owners():
@@ -300,7 +497,7 @@ def test_wrapper_rejects_invalid_unit_trait_membership():
 
 def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7, enable_reward_audit=True)
 
     try:
         observations = lobby.reset()
@@ -317,7 +514,7 @@ def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert metadata["player_decision_sequences"] == [1] * 8
         strategic = metadata["native_state_snapshot"]["players"][0]["strategic_state"]
         assert strategic["contract_id"] == "tft.strategic-owner-observation"
-        assert strategic["contract_version"] == 3
+        assert strategic["contract_version"] == 4
         assert strategic["player_decision_sequence"] == 1
         assert strategic["strategic_context_sequence"] == 0
         assert strategic["active_composition_valid"] is False
@@ -349,7 +546,7 @@ def test_reset_masks_are_taken_from_same_native_snapshot(monkeypatch):
 
 def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7, enable_reward_audit=True)
 
     try:
         lobby.reset()
@@ -363,17 +560,28 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
         assert done is False
         assert all(mask["type_mask"][2] for mask in masks)
         assert all(not mask["type_mask"][8] for mask in masks)
-        assert len(info["action_trace"]) == 8
+        assert len(info["action_traces"]) == 8
         assert len(info["action_outcome_events"]) == 8
-        assert info["action_outcome_events"][0]["contract_id"] == "tft.reward-action-outcome.v1"
-        assert info["action_outcome_events"][0]["action"]["family"] == "pass"
-        assert info["action_outcome_events"][0]["source_decision"]["snapshot_sequence"] == 1
-        assert info["action_outcome_events"][0]["outcome_snapshot"]["snapshot_sequence"] == 2
-        assert info["action_outcome_events"][0]["reward"] is None
-        assert info["reward_audit"]["contract_id"] == "tft.ppo.reward-audit.v1"
+        assert info["action_outcome_events"][0]["contract_id"] == "tft.engine.action-outcome-event"
+        assert info["action_outcome_events"][0]["action_family"] == "pass"
+        assert info["action_outcome_events"][0]["source_player_decision_sequence"] == 1
+        assert info["action_outcome_events"][0]["outcome_player_decision_sequence"] == 2
+        assert info["reward_audit"]["player_rewards"][0]["action_decision"]["event"] == info["action_outcome_events"][0]
+        assert info["reward_audit"]["contract_id"] == "tft.ppo.reward-audit.v6"
         assert info["reward_audit"]["decision_sequence"] == 2
         assert info["reward_audit"]["player_rewards"][0]["components"] == {
-            "action": 0.0, "combat": 0.0, "placement": 0.0, "total": 0.0,
+            "action": 0.0,
+            "board_quality": 0.0,
+            "economic": 0.0,
+            "strategic_coherence": 0.0,
+            "opportunity_cost": 0.0,
+            "acquisition": 0.0,
+            "unit_progression": 0.0,
+            "item_assignment": 0.0,
+            "action_efficiency": 0.0,
+            "placement": 0.0,
+            "combat": 0.0,
+            "total": 0.0,
         }
         assert info["reward_audit"]["player_rewards"][0]["action_decision"]["trace"] == {
             "player_id": 0,
@@ -382,20 +590,20 @@ def test_step_masks_are_taken_from_same_native_snapshot(monkeypatch):
             "handler_applied": True,
             "status_reason": "applied",
         }
-        assert info["action_trace"][0] == {
+        assert info["action_traces"][0] == {
             "player_id": 0,
             "requested_action": [6, 0, 0, 0, 0, 0],
             "effective_action": [6, 0, 0, 0, 0, 0],
             "handler_applied": True,
             "status_reason": "applied",
         }
-        metadata = info["decision_snapshot"]
+        metadata = info["next_snapshot"]
         assert metadata["engine_instance_id"] == f"fake-engine-{id(lobby._engine)}"
         assert metadata["episode_id"] == 1
         assert metadata["decision_sequence"] == 2
         assert metadata["player_decision_sequences"] == [2] * 8
         assert metadata["native_state_snapshot"]["snapshot_sequence"] == 2
-        assert lobby.get_snapshot_metadata() == info["decision_snapshot"]
+        assert lobby.get_snapshot_metadata() == info["next_snapshot"]
         assert lobby._engine.mask_reads == 0
     finally:
         lobby.close()
@@ -522,109 +730,6 @@ def test_failed_reset_invalidates_previous_snapshot_and_masks(monkeypatch):
             lobby.get_snapshot_metadata()
     finally:
         lobby.close()
-
-
-def test_player_liveness_exposes_latest_wrapper_state(monkeypatch):
-    monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=7)
-
-    try:
-        lobby.reset()
-        assert lobby.get_player_liveness() == [True] * 8
-
-        lobby._players[3].alive = False
-        assert lobby.get_player_liveness() == [True, True, True, False, True, True, True, True]
-    finally:
-        lobby.close()
-
-
-class _VectorStepEnv:
-    def __init__(self, *, fail_step=False):
-        self.fail_step = fail_step
-        self.step_calls = 0
-        self.reset_calls = 0
-        self.players = [type("Player", (), {"alive": True})() for _ in range(8)]
-
-    def reset(self):
-        self.reset_calls += 1
-        return np.zeros((8, 3), dtype=np.float32)
-
-    def step(self, _actions):
-        self.step_calls += 1
-        if self.fail_step:
-            raise ValueError("synthetic step failure")
-        return (
-            np.zeros((8, 3), dtype=np.float32),
-            np.zeros(8, dtype=np.float32),
-            False,
-            {},
-        )
-
-
-def test_vector_env_fails_closed_after_partial_step_and_recovers_on_full_reset():
-    from vector_lobby_env import LobbyVectorEnv
-
-    first = _VectorStepEnv()
-    second = _VectorStepEnv(fail_step=True)
-    vector = LobbyVectorEnv([lambda: first, lambda: second])
-
-    with pytest.raises(RuntimeError, match="estado das lobbies"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    assert first.step_calls == 1
-    assert second.step_calls == 1
-
-    with pytest.raises(RuntimeError, match="estado inconsistente"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    second.fail_step = False
-    observations = vector.reset()
-    assert observations.shape == (2, 8, 3)
-    assert first.reset_calls == 1
-    assert second.reset_calls == 1
-
-    result = vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-    assert result[0].shape == (2, 8, 3)
-
-
-
-class _VectorResetShapeEnv:
-    def __init__(self, observation_shape):
-        self.observation_shape = observation_shape
-        self.players = [type("Player", (), {"alive": True})() for _ in range(8)]
-
-    def reset(self):
-        return np.zeros(self.observation_shape, dtype=np.float32)
-
-    def step(self, _actions):
-        return (
-            np.zeros(self.observation_shape, dtype=np.float32),
-            np.zeros(8, dtype=np.float32),
-            False,
-            {},
-        )
-
-
-def test_vector_reset_stays_poisoned_when_observation_batch_cannot_be_stacked():
-    from vector_lobby_env import LobbyVectorEnv
-    first = _VectorResetShapeEnv((8, 3))
-    second = _VectorResetShapeEnv((8, 4))
-    vector = LobbyVectorEnv([lambda: first, lambda: second])
-
-    with pytest.raises(ValueError):
-        vector.reset()
-
-    with pytest.raises(RuntimeError, match="estado inconsistente"):
-        vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-
-    # Once all environments can produce a compatible reset batch, the vector
-    # may recover and accept a new step.
-    second.observation_shape = (8, 3)
-    observations = vector.reset()
-    assert observations.shape == (2, 8, 3)
-
-    result = vector.step([np.zeros((8, 6)), np.zeros((8, 6))])
-    assert result[0].shape == (2, 8, 3)
 
 
 def test_wrapper_rejects_structured_snapshot_with_mismatched_sequence():
@@ -971,6 +1076,38 @@ def test_wrapper_rejects_invalid_strategic_context_sequence():
 
 
 
+def test_wrapper_defers_native_semantic_feature_validation_but_keeps_fixture_guard():
+    native = FakeNativeLobby()
+    snapshot = native._native_state_snapshot()
+    snapshot["players"][0]["item_recipe_features"] = [[0.0] * 16 for _ in range(100)]
+    identity = {
+        "engine_instance_id": f"fake-engine-{id(native)}",
+        "episode_id": 0,
+        "decision_sequence": 0,
+        "player_decision_sequences": [0] * 8,
+    }
+
+    # Dict-backed fixtures keep the complete defensive validation path.
+    with pytest.raises(RuntimeError, match="item_recipe_features com shape/valores inválidos"):
+        cpp_lobby_env.CppTFTLobbyWrapper._copy_native_state_snapshot(snapshot, identity)
+
+    class Handle:
+        def to_dict(self):
+            return snapshot
+
+        def keys(self):
+            return snapshot.keys()
+
+        def combat_events(self, field):
+            return snapshot[field]
+
+    native_view = cpp_lobby_env._NativeSnapshotMapping(Handle())
+    validated = cpp_lobby_env.CppTFTLobbyWrapper._copy_native_state_snapshot(
+        native_view, identity
+    )
+    assert validated is native_view
+
+
 def test_wrapper_retains_python_owned_native_snapshot_without_deepcopy():
     native = FakeNativeLobby()
     snapshot = native._native_state_snapshot()
@@ -988,36 +1125,17 @@ def test_wrapper_retains_python_owned_native_snapshot_without_deepcopy():
     assert validated is snapshot
 
 
-def test_wrapper_normalizes_owned_native_masks_without_copying_arrays():
-    masks = make_masks(3)
-
-    normalized = cpp_lobby_env.CppTFTLobbyWrapper._copy_action_masks(masks)
-
-    assert normalized is not masks
-    assert normalized[0] is not masks[0]
-    for key, original in masks[0].items():
-        assert normalized[0][key] is original
-        assert normalized[0][key].dtype == np.bool_
-
-    # Public reads remain detached from the wrapper's cached mask arrays.
-    wrapper = object.__new__(cpp_lobby_env.CppTFTLobbyWrapper)
-    wrapper._last_action_masks = normalized
-    exposed = wrapper.get_action_masks()
-    exposed[0]["type_mask"][3] = False
-    assert wrapper._last_action_masks[0]["type_mask"][3]
-
-
 
 def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkeypatch):
     monkeypatch.setattr(cpp_lobby_env, "_NativeTFTLobby", FakeNativeLobby)
-    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=11)
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=11, enable_reward_audit=True)
 
     try:
         lobby.reset()
         _, _, _, first_info = lobby.step(
             [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         )
-        first_snapshot = first_info["decision_snapshot"]
+        first_snapshot = first_info["next_snapshot"]
         first_snapshot["native_state_snapshot"]["players"][0]["board"].clear()
 
         retained = lobby.get_snapshot_metadata()
@@ -1028,9 +1146,9 @@ def test_published_step_snapshot_isolated_and_source_survives_later_steps(monkey
             [[6, 0, 0, 0, 0, 0] for _ in range(8)]
         )
         second_event = second_info["action_outcome_events"][0]
-        assert second_event["source_decision"]["snapshot_sequence"] == 2
-        assert second_event["outcome_snapshot"]["snapshot_sequence"] == 3
-        assert second_info["decision_snapshot"]["decision_sequence"] == 3
+        assert second_event["source_player_decision_sequence"] == 2
+        assert second_event["outcome_player_decision_sequence"] == 3
+        assert second_info["next_snapshot"]["decision_sequence"] == 3
         assert second_info["reward_audit"]["decision_sequence"] == 3
     finally:
         lobby.close()
@@ -1065,7 +1183,9 @@ def test_native_snapshot_mapping_defers_combat_event_materialization():
     assert handle.event_calls == []
 
     clone = copy.deepcopy(snapshot)
-    clone["players"][0]["board"].clear()
+    assert clone is snapshot
+    with pytest.raises(TypeError, match="immutable"):
+        clone["players"][0]["board"].clear()
     assert snapshot["players"][0]["board"] == [1, 2, 3]
     assert handle.base_calls == 1
 
@@ -1075,6 +1195,115 @@ def test_native_snapshot_mapping_defers_combat_event_materialization():
     assert handle.event_calls == [
         "combat_damage_events", "combat_attack_events"
     ]
+
+
+
+
+def _snapshot_value_mismatch(left, right, path="snapshot"):
+    """Return first differing snapshot path, treating arrays and lists as data."""
+    if isinstance(left, np.ndarray) or isinstance(right, np.ndarray):
+        try:
+            if np.array_equal(np.asarray(left), np.asarray(right), equal_nan=True):
+                return None
+        except (TypeError, ValueError):
+            pass
+        return path
+    if isinstance(left, Mapping) and isinstance(right, Mapping):
+        if left.keys() != right.keys():
+            return path + ".keys"
+        for key in left:
+            mismatch = _snapshot_value_mismatch(left[key], right[key], path + "." + str(key))
+            if mismatch is not None:
+                return mismatch
+        return None
+    if (
+        isinstance(left, Sequence)
+        and isinstance(right, Sequence)
+        and not isinstance(left, (str, bytes))
+        and not isinstance(right, (str, bytes))
+    ):
+        if len(left) != len(right):
+            return path + ".length"
+        for index, pair in enumerate(zip(left, right)):
+            mismatch = _snapshot_value_mismatch(pair[0], pair[1], path + "[" + str(index) + "]")
+            if mismatch is not None:
+                return mismatch
+        return None
+    try:
+        return None if bool(left == right) else path
+    except (TypeError, ValueError):
+        return path
+
+
+def test_native_snapshot_handle_caches_frozen_ownership_view(monkeypatch):
+    from immutable_snapshot import FrozenDict, FrozenList
+
+    player_calls = []
+    original_load = cpp_lobby_env._NativeSnapshotPlayers._load_player
+
+    def tracked_load(self, index):
+        player_calls.append(index)
+        return original_load(self, index)
+
+    monkeypatch.setattr(
+        cpp_lobby_env._NativeSnapshotPlayers, "_load_player", tracked_load
+    )
+
+    lobby = cpp_lobby_env.CppTFTLobbyWrapper(seed=53)
+    try:
+        lobby.reset()
+        original_view = lobby._last_snapshot_metadata["native_state_snapshot"]
+        # Reset validates the complete snapshot and therefore loads all players.
+        # Start a fresh measurement for the independent adapter's lazy access.
+        player_calls.clear()
+        native_view = cpp_lobby_env._NativeSnapshotMapping(original_view._handle)
+        native_snapshot = native_view._base_dict()
+        assert isinstance(native_view, __import__("collections.abc").abc.Mapping)
+        assert isinstance(native_snapshot, FrozenDict)
+        native_players = native_view["players"]
+        assert len(native_players) == 8
+        assert player_calls == []
+        with pytest.raises(IndexError, match="player index out of range"):
+            native_players[8]
+
+        first_player = native_players[0]
+        assert isinstance(first_player, FrozenDict)
+        assert isinstance(first_player["board"], FrozenList)
+        assert player_calls == [0]
+        assert native_players[0] is first_player
+        assert player_calls == [0]
+
+        public_snapshot = lobby.get_audit_snapshot()
+        # The lazy training handle intentionally omits per-player action masks;
+        # they are published through the dedicated packed-mask API.
+        public_players = [
+            {key: value for key, value in player.items() if key != "action_masks"}
+            for player in public_snapshot["players"]
+        ]
+        public_projection = {
+            key: public_snapshot[key] for key in native_view
+        }
+        public_projection["players"] = public_players
+        mismatch = _snapshot_value_mismatch(
+            {key: native_view[key] for key in native_view}, public_projection
+        )
+        assert mismatch is None, f"native/public snapshot mismatch at {mismatch}"
+        mismatch = _snapshot_value_mismatch(list(native_players), public_players)
+        assert mismatch is None, f"native/public player mismatch at {mismatch}"
+        assert player_calls == list(range(8))
+
+        # The public native handle remains a complete snapshot API; only the
+        # dedicated envelope path omits players for the training adapter.
+        complete_native_snapshot = native_view._handle.to_dict()
+        assert len(complete_native_snapshot["players"]) == 8
+        assert "players" not in native_view._handle.to_envelope_dict()
+
+        with pytest.raises(TypeError, match="immutable"):
+            native_snapshot["round"] = -1
+        with pytest.raises(TypeError, match="immutable"):
+            first_player["board"].append({})
+    finally:
+        lobby.close()
 
 
 
@@ -1106,38 +1335,124 @@ def test_native_binding_pins_snapshot_and_defers_unused_combat_rows():
         assert "combat_damage_events" in full_audit
         assert "combat_attack_events" in full_audit
         assert "combat_death_events" in full_audit
-        assert info["decision_snapshot"]["decision_sequence"] > source_sequence
+        assert info["next_snapshot"]["decision_sequence"] > source_sequence
     finally:
         lobby.close()
 
 
 
-def test_training_action_masks_borrow_read_only_snapshot_buffers(monkeypatch):
+def test_packed_training_mask_api_borrows_single_read_only_buffer(monkeypatch):
     monkeypatch.delenv("TFT_ABLATE_ITEM_ACTIONS", raising=False)
     wrapper = cpp_lobby_env.CppTFTLobbyWrapper.__new__(
         cpp_lobby_env.CppTFTLobbyWrapper
     )
-    wrapper._last_action_masks = make_masks(2)
+    packed = np.zeros((8, 1280), dtype=np.bool_)
+    packed[:, 0] = True
+    wrapper._last_action_masks = packed
 
-    borrowed = wrapper.get_action_masks_for_training()
-    original_type_mask = wrapper._last_action_masks[0]["type_mask"]
+    borrowed = wrapper.get_packed_action_masks_for_training()
+    assert borrowed is packed
+    assert borrowed.shape == (8, 1280)
+    assert borrowed.dtype == np.bool_
+    assert not borrowed.flags.writeable
 
-    assert borrowed[0]["type_mask"] is original_type_mask
-    assert not borrowed[0]["type_mask"].flags.writeable
 
-    detached = wrapper.get_action_masks()
-    for key in borrowed[0]:
-        np.testing.assert_array_equal(
-            borrowed[0][key], detached[0][key]
-        )
+def test_packed_training_mask_api_applies_item_ablation_without_mutating_source(monkeypatch):
+    monkeypatch.setenv("TFT_ABLATE_ITEM_ACTIONS", "1")
+    wrapper = cpp_lobby_env.CppTFTLobbyWrapper.__new__(
+        cpp_lobby_env.CppTFTLobbyWrapper
+    )
+    packed = np.zeros((8, 1280), dtype=np.bool_)
+    packed[:, 0] = True
+    packed[:, 7] = True
+    packed[:, 8] = True
+    wrapper._last_action_masks = packed
 
-    # The public API remains detached and safe for mutable consumers.
-    assert detached[0]["type_mask"] is not original_type_mask
-    detached[0]["type_mask"][2] = False
-    assert original_type_mask[2]
+    borrowed = wrapper.get_packed_action_masks_for_training()
+    assert borrowed is not packed
+    assert not borrowed[:, 7:9].any()
+    assert packed[:, 7:9].all()
 
-    # A later decision replaces the wrapper's reference without overwriting
-    # buffers retained by a consumer of the previous decision.
-    wrapper._last_action_masks = make_masks(3)
-    assert borrowed[0]["type_mask"][2]
-    assert wrapper.get_action_masks_for_training()[0]["type_mask"][3]
+
+
+def test_native_frozen_views_cache_only_nested_values_and_use_single_lookup():
+    scalar = 42
+    nested_dict = {"value": 7}
+    nested_list = [1, {"leaf": True}]
+    view = cpp_lobby_env._NativeFrozenDict({
+        "scalar": scalar,
+        "nested_dict": nested_dict,
+        "nested_list": nested_list,
+    })
+
+    assert view["scalar"] == scalar
+    assert view.get("scalar") == scalar
+    assert "scalar" not in view._view_cache
+    assert view.get("missing", "fallback") == "fallback"
+    assert "missing" not in view._view_cache
+
+    first_dict = view["nested_dict"]
+    assert first_dict is view["nested_dict"]
+    assert first_dict is view.get("nested_dict")
+    assert "nested_dict" in view._view_cache
+    assert first_dict["value"] == 7
+    with pytest.raises(TypeError, match="immutable"):
+        first_dict["value"] = 8
+
+    first_list = view["nested_list"]
+    assert first_list is view["nested_list"]
+    assert first_list[0] == 1
+    assert 0 not in first_list._view_cache
+    nested_child = first_list[1]
+    assert nested_child is first_list[1]
+    assert 1 in first_list._view_cache
+    with pytest.raises(TypeError, match="immutable"):
+        nested_child["leaf"] = False
+    with pytest.raises(TypeError, match="immutable"):
+        first_list.append(2)
+
+
+def test_native_frozen_list_does_not_cache_scalar_elements():
+    view = cpp_lobby_env._NativeFrozenList([None, False, 3, 2.5, "text", {"x": 1}])
+
+    assert list(view[:5]) == [None, False, 3, 2.5, "text"]
+    assert view._view_cache == {}
+    assert view[5] is view[5]
+    assert set(view._view_cache) == {5}
+
+
+def test_native_item_feature_views_are_readonly_and_pin_snapshot_after_wrapper_release():
+    import gc
+
+    wrapper = cpp_lobby_env.CppTFTLobbyWrapper(seed=572)
+    wrapper.reset()
+    snapshot = wrapper._last_snapshot_metadata["native_state_snapshot"]
+    player = snapshot["players"][0]
+    expected_shapes = {
+        "item_component_features": (10,),
+        "item_inventory_features": (9, 17),
+        "item_recipe_features": (100, 17),
+        "item_inventory_target_fit": (9, 37),
+        "item_recipe_target_fit": (100, 37),
+        "pending_anvil_option_features": (9, 11),
+    }
+    retained = {}
+    for field, shape in expected_shapes.items():
+        value = player[field]
+        assert isinstance(value, np.ndarray)
+        assert value.dtype == np.float32
+        assert value.shape == shape
+        assert value.flags.c_contiguous
+        assert not value.flags.writeable
+        retained[field] = value
+
+    del player, snapshot
+    wrapper.close()
+    del wrapper
+    gc.collect()
+
+    for field, value in retained.items():
+        assert value.shape == expected_shapes[field]
+        assert value.dtype == np.float32
+        assert not value.flags.writeable
+        assert np.isfinite(value).all()

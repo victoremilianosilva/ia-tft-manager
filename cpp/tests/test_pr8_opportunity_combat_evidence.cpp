@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -26,7 +27,7 @@ int main() {
     reroll.uncertainty = 0.4;
     reroll.available = true;
     reroll.identity_valid = true;
-    // Value components are already net of these costs; they are audit metadata.
+    // Explicit cost components are subtracted once by the producer.
     reroll.direct_economy_cost = 2.0;
     reroll.interest_cost = 1.0;
     auto opportunity = producer.evaluate("buy-xp", {reroll}, 2, "shared_utility.v1", identity);
@@ -34,6 +35,11 @@ int main() {
     assert(std::abs(opportunity.cost - 2.0) < 1e-9);
     assert(opportunity.sacrificed_candidate_id == "reroll");
     assert(opportunity.horizon_rounds == 2);
+    assert(std::abs(opportunity.gross_value - 5.0) < 1e-9);
+    assert(std::abs(opportunity.direct_economy_cost - 2.0) < 1e-9);
+    assert(std::abs(opportunity.interest_cost - 1.0) < 1e-9);
+    assert(std::abs(opportunity.net_value - 2.0) < 1e-9);
+    assert(std::abs(opportunity.risk_adjusted_value - 1.2) < 1e-9);
     assert(!producer.evaluate("buy-xp", {}, 2, "shared_utility.v1", identity).available);
     assert(!producer.evaluate("buy-xp", {reroll}, 3, "shared_utility.v1", identity).available);
     assert(!producer.evaluate("buy-xp", {reroll}, 2, "different_utility.v1", identity).available);
@@ -56,6 +62,31 @@ int main() {
     assert(risk_adjusted.sacrificed_candidate_id == "lower-uncertainty");
     assert(std::abs(risk_adjusted.cost - 1.0) < 1e-9);
 
+    // Each factual value dimension contributes to the same declared utility
+    // basis, while economic costs are subtracted exactly once.
+    const auto evaluate_dimension = [&](const std::string& candidate_id,
+        double progression, double unit, double upgrade, double liquidity,
+        double direct_cost, double interest_cost, double prior_cost) {
+        auto candidate = reroll;
+        candidate.candidate_id = candidate_id;
+        candidate.marginal_strategic_value = 0.0;
+        candidate.progression_value = progression;
+        candidate.unit_value = unit;
+        candidate.upgrade_value = upgrade;
+        candidate.liquidity_value = liquidity;
+        candidate.direct_economy_cost = direct_cost;
+        candidate.interest_cost = interest_cost;
+        candidate.prior_opportunity_cost = prior_cost;
+        candidate.uncertainty = 0.0;
+        return producer.evaluate("buy-xp", {candidate}, 2,
+            "shared_utility.v1", identity);
+    };
+    assert(std::abs(evaluate_dimension("progression", 2.0, 0, 0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("unit", 0, 2.0, 0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("upgrade", 0, 0, 2.0, 0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("flexibility", 0, 0, 0, 2.0, 0, 0, 0).cost - 2.0) < 1e-9);
+    assert(std::abs(evaluate_dimension("net-costs", 5.0, 0, 0, 0, 1.0, 1.0, 1.0).cost - 2.0) < 1e-9);
+
     auto no_confidence = reroll;
     no_confidence.candidate_id = "no-confidence";
     no_confidence.uncertainty = 1.0;
@@ -63,6 +94,72 @@ int main() {
 
     reroll.identity_valid = false;
     assert(!producer.evaluate("buy-xp", {reroll}, 2, "shared_utility.v1", identity).available);
+
+    // A candidate from another decision sequence/round is stale even when its
+    // producer marks the row as internally valid.
+    auto stale_sequence = reroll;
+    stale_sequence.identity_valid = true;
+    stale_sequence.identity.sequence += 1;
+    assert(!producer.evaluate("buy-xp", {stale_sequence}, 2,
+        "shared_utility.v1", identity).available);
+    auto stale_round = reroll;
+    stale_round.identity_valid = true;
+    stale_round.identity.round += 1;
+    assert(!producer.evaluate("buy-xp", {stale_round}, 2,
+        "shared_utility.v1", identity).available);
+
+    // Candidate identity must be unique within one competing-alternative set.
+    auto duplicate_candidate = reroll;
+    duplicate_candidate.identity_valid = true;
+    const auto duplicate_result = producer.evaluate(
+        "buy-xp", {duplicate_candidate, duplicate_candidate}, 2,
+        "shared_utility.v1", identity);
+    assert(!duplicate_result.available);
+    assert(duplicate_result.reason == "duplicate_competing_candidate_identity");
+
+    // Non-finite values cannot become an apparently attractive opportunity.
+    auto non_finite_value = reroll;
+    non_finite_value.identity_valid = true;
+    non_finite_value.marginal_strategic_value =
+        std::numeric_limits<double>::infinity();
+    assert(!producer.evaluate("buy-xp", {non_finite_value}, 2,
+        "shared_utility.v1", identity).available);
+
+    // Finite components whose sum overflows must also be rejected.
+    auto overflowed_value = reroll;
+    overflowed_value.identity_valid = true;
+    overflowed_value.marginal_strategic_value =
+        std::numeric_limits<double>::max();
+    overflowed_value.progression_value =
+        std::numeric_limits<double>::max();
+    assert(!producer.evaluate("buy-xp", {overflowed_value}, 2,
+        "shared_utility.v1", identity).available);
+
+    // Fully consumed or negative net alternatives are neutral.
+    auto fully_consumed = reroll;
+    fully_consumed.identity_valid = true;
+    fully_consumed.marginal_strategic_value = 1.0;
+    fully_consumed.upgrade_value = 0.0;
+    fully_consumed.direct_economy_cost = 0.5;
+    fully_consumed.interest_cost = 0.5;
+    assert(!producer.evaluate("buy-xp", {fully_consumed}, 2,
+        "shared_utility.v1", identity).available);
+
+    auto negative_direct_cost = reroll;
+    negative_direct_cost.identity_valid = true;
+    negative_direct_cost.direct_economy_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_direct_cost}, 2,
+        "shared_utility.v1", identity).available);
+    auto negative_interest_cost = reroll;
+    negative_interest_cost.identity_valid = true;
+    negative_interest_cost.interest_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_interest_cost}, 2,
+        "shared_utility.v1", identity).available);
+    auto negative_prior_cost = reroll;
+    negative_prior_cost.identity_valid = true;
+    negative_prior_cost.prior_opportunity_cost = -1.0;
+    assert(!producer.evaluate("buy-xp", {negative_prior_cost}, 2,
+        "shared_utility.v1", identity).available);
 
     combat_evidence::CombatSnapshot snapshot;
     snapshot.match_id = 7; snapshot.player_id = 0; snapshot.opponent_id = 1;

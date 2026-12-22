@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -61,6 +63,29 @@ inline PveLootOutcome roll_set18_pve_loot(unsigned stage, Rng& rng) {
 // additional copy of each before stages 2, 3 and 4.
 class Set18ComponentPool {
 public:
+    struct Snapshot {
+        static constexpr std::uint32_t kVersion = 1;
+        std::uint32_t version{kVersion};
+        std::vector<std::string> components;
+    };
+
+    [[nodiscard]] Snapshot capture_snapshot() const {
+        return Snapshot{Snapshot::kVersion, components_};
+    }
+
+    [[nodiscard]] static bool validate_snapshot(const Snapshot& snapshot) noexcept {
+        if (snapshot.version != Snapshot::kVersion) return false;
+        return std::all_of(snapshot.components.begin(), snapshot.components.end(),
+            [](const std::string& id) { return !id.empty(); });
+    }
+
+    bool restore_snapshot(const Snapshot& snapshot) {
+        if (!validate_snapshot(snapshot)) return false;
+        auto candidate = snapshot.components;
+        components_.swap(candidate);
+        return true;
+    }
+
     void initialize(const std::vector<std::string>& component_ids) {
         if (component_ids.size() != 8)
             throw std::invalid_argument("Set 18 requires exactly eight basic components");

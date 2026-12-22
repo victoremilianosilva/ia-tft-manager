@@ -56,6 +56,29 @@ void board_reposition_requires_improved_role_fit_and_exact_mask() {
     assert(proposal.reason.find("carry_backline_and_protection_fit") != std::string::npos);
 }
 
+void carry_prefers_a_destination_with_adjacent_frontline_support() {
+    auto s = snapshot();
+    s.board_ids[0] = 42;
+    s.board_ids[20] = 91; // frontline at row 2, column 6
+    s.composition_units.push_back({42, StrategicPositionRole::MainCarry, 1000});
+    s.composition_units.push_back({91, StrategicPositionRole::Frontline, 100});
+    s.masks.type_mask[static_cast<std::size_t>(decision::ActionType::MOVE_BOARD)] = decision::MASK_ENABLED;
+    s.masks.board_source_mask[0] = decision::MASK_ENABLED;
+    s.masks.board_move_target_masks[0 * decision::BOARD_SIZE + 23] = decision::MASK_ENABLED;
+    s.masks.board_move_target_masks[0 * decision::BOARD_SIZE + 27] = decision::MASK_ENABLED;
+
+    const auto proposal = StrategicPositionPlanner{}.plan(s);
+    assert(proposal.available());
+    assert(proposal.target_board_slot == 27); // adjacent to the frontline at slot 20
+    assert(proposal.current_adjacent_frontline_support_count == 0);
+    assert(proposal.target_adjacent_frontline_support_count == 1);
+    const auto json = proposal.to_json();
+    assert(json["positioning_evidence"]["classification"] == "structural_positioning_only");
+    assert(json["positioning_evidence"]["enemy_threat_map"] == "unavailable");
+    assert(json["positioning_evidence"]["attack_range"] == "unavailable");
+    assert(json["positioning_evidence"]["phase_context"] == "unavailable");
+}
+
 void no_proposal_when_legality_mask_is_disabled() {
     auto s = snapshot();
     s.bench_ids[1] = 77;
@@ -125,6 +148,7 @@ void audit_contains_identity_and_shadow_proposal() {
 int main() {
     deploy_from_bench_uses_exact_conditioned_mask_and_role();
     board_reposition_requires_improved_role_fit_and_exact_mask();
+    carry_prefers_a_destination_with_adjacent_frontline_support();
     no_proposal_when_legality_mask_is_disabled();
     duplicate_champion_instances_are_never_guessed();
     invalid_or_unversioned_snapshot_is_rejected();

@@ -1,10 +1,8 @@
 import math
+from collections.abc import Mapping
 
 import torch
 import torch.nn.functional as F
-from torch.utils.tensorboard import SummaryWriter
-
-
 def exponential_schedule_value(progress, initial, final, decay_rate=2.0):
     """Exponential decay normalized to reach `initial` at 0 and `final` at 1."""
     values = (progress, initial, final, decay_rate)
@@ -25,7 +23,7 @@ class PPOTrainer:
         self,
         policy,
         optimizer,
-        writer,
+        writer=None,
         clip_coef=0.2,
         ent_coef=0.02,
         vf_coef=0.5,
@@ -81,12 +79,8 @@ class PPOTrainer:
         if float(ent_coef) < 0.0:
             raise ValueError("ent_coef deve ser >= 0.")
 
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
+        # Legacy `writer` argument is accepted but intentionally ignored.
 
-        self.writer = writer
-        self.update_step = 0
 
     # =================================================================
     # PPO LOSS
@@ -102,6 +96,11 @@ class PPOTrainer:
         returns,
         masks,
         semantic_state=None,
+        validate_semantic_finite=True,
+        recurrent_state=None,
+        episode_start=None,
+        loss_mask=None,
+        hierarchical_decision=None,
     ):
         """
         Calcula a loss PPO de um mini-batch.
@@ -116,16 +115,29 @@ class PPOTrainer:
         # POLICY EVALUATION
         # ============================================================
 
-        (
-            new_logprob,
-            entropy,
-            new_values
-        ) = self.policy.evaluate_actions(
-            obs,
-            actions,
-            masks=masks,
-            semantic_state=semantic_state,
-        )
+        evaluation_kwargs = {
+            "masks": masks,
+            "semantic_state": semantic_state,
+            "validate_semantic_finite": validate_semantic_finite,
+            "recurrent_state": recurrent_state,
+            "episode_start": episode_start,
+            "return_recurrent_state": obs.ndim == 3,
+        }
+        if hierarchical_decision is not None:
+            evaluation_kwargs["return_recurrent_features"] = True
+            # Strategy selection occurs before concrete action sampling at a
+            # valid boundary. Replay the resulting active strategy exactly.
+            evaluation_kwargs["active_strategies"] = hierarchical_decision.get(
+                "active_strategies"
+            )
+            evaluation_kwargs["active_composition_features"] = hierarchical_decision.get(
+                "active_composition_features"
+            )
+            evaluation_kwargs["active_target_levels"] = hierarchical_decision.get(
+                "active_target_levels"
+            )
+        evaluated = self.policy.evaluate_actions(obs, actions, **evaluation_kwargs)
+        new_logprob, entropy, new_values = evaluated[:3]
 
         # ============================================================
         # GARANTIR SHAPES
@@ -141,6 +153,17 @@ class PPOTrainer:
 
         new_logprob = new_logprob.reshape(-1)
         entropy = entropy.reshape(-1)
+        if loss_mask is not None:
+            selected = loss_mask.reshape(-1).to(dtype=torch.bool)
+            if not selected.any():
+                raise ValueError("Recurrent PPO minibatch contains no optimization-valid rows")
+            new_values = new_values[selected]
+            old_values = old_values[selected]
+            old_logprobs = old_logprobs[selected]
+            advantages = advantages[selected]
+            returns = returns[selected]
+            new_logprob = new_logprob[selected]
+            entropy = entropy[selected]
 
         # ============================================================
         # PPO RATIO
@@ -220,52 +243,120 @@ class PPOTrainer:
             + self.vf_coef * v_loss
         )
 
-        # ============================================================
-        # METRICS
-        # ============================================================
+        # Strategic decisions are sparse events on the same recurrent timeline.
+        # Their advantages are normalized independently by RolloutBuffer and
+        # their PPO ratio/entropy are reduced only over decision-valid rows.
+        strategy_approx_kl = torch.zeros((), dtype=loss.dtype, device=loss.device)
+        if hierarchical_decision is not None:
+            decision_valid = hierarchical_decision.get("strategy_decision_valid")
+            if not isinstance(decision_valid, torch.Tensor):
+                raise TypeError("hierarchical decision minibatch requires a tensor decision mask")
+            decision_valid = decision_valid.to(dtype=torch.bool)
+            if bool(decision_valid.any()):
+                evaluator = getattr(self.policy, "evaluate_strategy_actions", None)
+                if not callable(evaluator):
+                    raise RuntimeError(
+                        "Rollout contains strategic decisions, but policy does not implement "
+                        "evaluate_strategy_actions; add the PPO strategic head before optimizing them."
+                    )
+                strategic_recurrent_features = (
+                    evaluated[4] if len(evaluated) > 4 else None
+                )
+                strategic = evaluator(
+                    obs,
+                    hierarchical_decision["strategy_actions"],
+                    hierarchical_decision["strategy_masks"],
+                    decision_valid=decision_valid,
+                    previous_strategies=hierarchical_decision["previous_strategies"],
+                    composition_plan_versions=hierarchical_decision["composition_plan_versions"],
+                    target_levels=hierarchical_decision["target_levels"],
+                    composition_plan_identities=hierarchical_decision["composition_plan_identities"],
+                    semantic_state=semantic_state,
+                    recurrent_state=recurrent_state,
+                    episode_start=episode_start,
+                    recurrent_features=strategic_recurrent_features,
+                    strategy_context=hierarchical_decision.get("strategy_context"),
+                    composition_actions=hierarchical_decision.get("composition_actions"),
+                    composition_decision_valid=hierarchical_decision.get("composition_decision_valid"),
+                    target_level_actions=hierarchical_decision.get("target_level_actions"),
+                    target_level_decision_valid=hierarchical_decision.get("target_level_decision_valid"),
+                    target_level_masks=hierarchical_decision.get("target_level_masks"),
+                    active_composition_features=hierarchical_decision.get("active_composition_features"),
+                )
+                if not isinstance(strategic, Mapping):
+                    raise TypeError("evaluate_strategy_actions must return a mapping")
+                new_strategy_logprobs = strategic.get("logprobs")
+                strategy_entropy = strategic.get("entropy")
+                expected_shape = tuple(decision_valid.shape)
+                if (
+                    not isinstance(new_strategy_logprobs, torch.Tensor)
+                    or tuple(new_strategy_logprobs.shape) != expected_shape
+                    or not isinstance(strategy_entropy, torch.Tensor)
+                    or tuple(strategy_entropy.shape) != expected_shape
+                ):
+                    raise ValueError(
+                        "Strategic policy evaluation must return [time, agents] logprobs and entropy."
+                    )
+                old_strategy_logprobs = (
+                    hierarchical_decision["strategy_logprobs"]
+                    + hierarchical_decision.get(
+                        "composition_logprobs",
+                        torch.zeros_like(hierarchical_decision["strategy_logprobs"]),
+                    )
+                    + hierarchical_decision.get(
+                        "target_level_logprobs",
+                        torch.zeros_like(hierarchical_decision["strategy_logprobs"]),
+                    )
+                )
+                strategy_advantages = hierarchical_decision["strategy_advantages"]
+                if (
+                    tuple(old_strategy_logprobs.shape) != expected_shape
+                    or tuple(strategy_advantages.shape) != expected_shape
+                ):
+                    raise ValueError("Strategic PPO targets are not aligned with decision rows.")
 
+                selected_old = old_strategy_logprobs[decision_valid]
+                selected_new = new_strategy_logprobs[decision_valid]
+                selected_advantages = strategy_advantages[decision_valid]
+                selected_entropy = strategy_entropy[decision_valid]
+                strategy_logratio = selected_new - selected_old
+                strategy_ratio = strategy_logratio.exp()
+                strategy_pg_loss = torch.maximum(
+                    -selected_advantages * strategy_ratio,
+                    -selected_advantages * torch.clamp(
+                        strategy_ratio, 1.0 - self.clip_coef, 1.0 + self.clip_coef
+                    ),
+                ).mean()
+                strategy_entropy_loss = selected_entropy.mean()
+                loss = loss + strategy_pg_loss - self.ent_coef * strategy_entropy_loss
+                with torch.no_grad():
+                    strategy_approx_kl = (
+                        (strategy_ratio - 1.0) - strategy_logratio
+                    ).mean().clamp_min(0.0)
+
+                # A policy may expose a dedicated strategic value estimate.
+                # When absent, the existing shared critic/value loss remains
+                # authoritative; no duplicate value objective is introduced.
+                strategy_values = strategic.get("values")
+                if strategy_values is not None:
+                    if not isinstance(strategy_values, torch.Tensor) or tuple(strategy_values.shape) != expected_shape:
+                        raise ValueError("Optional strategic values must match the decision timeline.")
+                    strategy_returns = hierarchical_decision["strategy_returns"]
+                    if tuple(strategy_returns.shape) != expected_shape:
+                        raise ValueError("Strategic returns are not aligned with decision rows.")
+                    selected_values = strategy_values[decision_valid]
+                    selected_returns = strategy_returns[decision_valid]
+                    strategy_value_loss = 0.5 * (selected_returns - selected_values).pow(2).mean()
+                    loss = loss + self.vf_coef * strategy_value_loss
+
+        # Approximate KL combines the independent action and strategic policy
+        # distributions so early stopping protects both heads.
         with torch.no_grad():
-
-            # --------------------------------------------------------
-            # Approximate KL
-            # --------------------------------------------------------
-
-            # Estimador não negativo: E[(r - 1) - log(r)].
-            # Mais estável que mean(old_logprob - new_logprob), que pode
-            # ficar negativo por ruído amostral e mascarar divergência.
             approx_kl = (
                 (ratio - 1.0) - logratio
-            ).mean().clamp_min(0.0)
+            ).mean().clamp_min(0.0) + strategy_approx_kl
 
-            # --------------------------------------------------------
-            # Clip fraction
-            # --------------------------------------------------------
-
-            clip_fraction = (
-                (
-                    torch.abs(
-                        ratio - 1.0
-                    ) > self.clip_coef
-                )
-                .float()
-                .mean()
-            )
-
-            # --------------------------------------------------------
-            # Ratio médio
-            # --------------------------------------------------------
-
-            batch_ratio = ratio.mean()
-
-        return (
-            loss,
-            pg_loss.detach(),
-            v_loss.detach(),
-            entropy_loss.detach(),
-            approx_kl.detach(),
-            clip_fraction.detach(),
-            batch_ratio.detach()
-        )
+        return loss, approx_kl
 
     # =================================================================
     # UPDATE
@@ -311,32 +402,10 @@ class PPOTrainer:
         # ============================================================
 
         rollout.normalize_advantages()
-
         # ============================================================
-        # MÉTRICAS
-        # ============================================================
-
-        mean_loss = 0.0
-        mean_pg = 0.0
-        mean_v = 0.0
-        mean_entropy = 0.0
-        mean_kl = 0.0
-        mean_clipfrac = 0.0
-        mean_ratio = 0.0
-        max_kl = 0.0
-        early_stop_kl = 0.0
-        early_stop_triggered = False
-        epochs_started = 0
-
-        total_batches = 0
-        attempted_batches = 0
         optimizer_steps = 0
-        grad_norm_sum = 0.0
-        grad_norm_max = 0.0
-
         stop_early = False
 
-        # ============================================================
         # PPO EPOCHS
         # ============================================================
 
@@ -344,28 +413,17 @@ class PPOTrainer:
 
             if stop_early:
                 break
-            epochs_started = epoch + 1
 
-            for batch in rollout.get_batches(
+            for batch in rollout.get_recurrent_batches(
                 batch_size=batch_size,
-                normalize_advantages=False,
-                include_metadata=False,
+                sequence_length=16,
             ):
-                attempted_batches += 1
 
                 # ====================================================
                 # COMPUTE LOSS
                 # ====================================================
 
-                (
-                    loss,
-                    pg_loss,
-                    v_loss,
-                    entropy_loss,
-                    approx_kl,
-                    clip_fraction,
-                    batch_ratio
-                ) = self.compute_loss(
+                loss, approx_kl = self.compute_loss(
 
                     batch["obs"],
                     batch["actions"],
@@ -378,9 +436,29 @@ class PPOTrainer:
 
                     batch["masks"],
                     semantic_state=batch["semantic_state"],
+                    validate_semantic_finite=False,
+                    recurrent_state=batch["recurrent_state"],
+                    episode_start=batch["episode_start"],
+                    loss_mask=batch["loss_mask"],
+                    hierarchical_decision={
+                        name: batch[name]
+                        for name in (
+                            "strategy_actions", "strategy_logprobs", "strategy_masks",
+                            "strategy_context", "strategy_decision_valid", "active_strategies",
+                            "previous_strategies", "composition_plan_identities",
+                            "composition_plan_versions",
+                            "target_levels", "plan_transition", "strategy_transition",
+                            "strategy_advantages", "strategy_returns",
+                            "composition_actions", "composition_logprobs",
+                            "composition_logits", "composition_probabilities",
+                            "composition_decision_valid", "active_composition_features",
+                            "target_level_actions", "target_level_logprobs", "target_level_logits",
+                            "target_level_probabilities", "target_level_masks",
+                            "target_level_decision_valid", "active_target_levels",
+                        )
+                    },
                 )
 
-                max_kl = max(max_kl, float(approx_kl.item()))
 
                 # ====================================================
                 # KL EARLY STOP — ANTES DO OPTIMIZER STEP
@@ -389,8 +467,6 @@ class PPOTrainer:
                 # A checagem ocorre após avaliar a policy atual e antes do backward.
                 if self.target_kl is not None and approx_kl.item() > self.target_kl:
                     stop_early = True
-                    early_stop_triggered = True
-                    early_stop_kl = float(approx_kl.item())
                     print(
                         f"🛑 PPO Early Stop | KL={approx_kl.item():.5f} "
                         f"> {self.target_kl:.5f}; minibatch ignorado"
@@ -429,186 +505,15 @@ class PPOTrainer:
                     self.policy.parameters(),
                     self.max_grad_norm,
                 )
-                grad_norm_value = float(grad_norm.detach().item())
-                grad_norm_sum += grad_norm_value
-                grad_norm_max = max(grad_norm_max, grad_norm_value)
 
                 self.optimizer.step()
                 optimizer_steps += 1
 
                 # ====================================================
-                # MÉTRICAS
-                # ====================================================
 
-                mean_loss += loss.item()
-                mean_pg += pg_loss.item()
-                mean_v += v_loss.item()
-                mean_entropy += entropy_loss.item()
-                mean_kl += approx_kl.item()
-                mean_clipfrac += clip_fraction.item()
-
-                # ====================================================
-                # CORREÇÃO:
-                #
-                # O valor retornado pelo batch agora é chamado
-                # batch_ratio, enquanto mean_ratio continua sendo
-                # apenas o acumulador.
-                # ====================================================
-
-                mean_ratio += batch_ratio.item()
-
-                total_batches += 1
-
-
-        # ============================================================
-        # TENSORBOARD
-        # ============================================================
-
-        if total_batches > 0:
-
-            mean_loss /= total_batches
-            mean_pg /= total_batches
-            mean_v /= total_batches
-            mean_entropy /= total_batches
-            mean_kl /= total_batches
-            mean_clipfrac /= total_batches
-            mean_ratio /= total_batches
-
-            # --------------------------------------------------------
-            # LOSS
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "loss/total",
-                mean_loss,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/policy",
-                mean_pg,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/value",
-                mean_v,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "loss/entropy",
-                mean_entropy,
-                self.update_step
-            )
-
-            # --------------------------------------------------------
-            # PPO
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "ppo/approx_kl",
-                mean_kl,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/clip_fraction",
-                mean_clipfrac,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "ppo/mean_ratio",
-                mean_ratio,
-                self.update_step
-            )
-
-            self.writer.add_scalar("ppo/approx_kl_max", max_kl, self.update_step)
-            if self.target_kl is not None:
-                self.writer.add_scalar("ppo/target_kl", float(self.target_kl), self.update_step)
-            self.writer.add_scalar("ppo/attempted_batches", attempted_batches, self.update_step)
-            self.writer.add_scalar("ppo/optimizer_steps", optimizer_steps, self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_mean", grad_norm_sum / max(1, optimizer_steps), self.update_step)
-            self.writer.add_scalar("ppo/grad_norm_max", grad_norm_max, self.update_step)
-            self.writer.add_scalar("ppo/early_stop_rate", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop", float(early_stop_triggered), self.update_step)
-            self.writer.add_scalar("ppo/early_stop_kl", early_stop_kl, self.update_step)
-            self.writer.add_scalar("ppo/batches_processed", total_batches, self.update_step)
-            self.writer.add_scalar("ppo/epochs_started", epochs_started, self.update_step)
-
-            # --------------------------------------------------------
-            # SELF-PLAY / ROLLOUT
-            # --------------------------------------------------------
-
-            valid_mask = rollout.valid[:rollout.ptr]
-
-            valid_rewards = (
-                rollout.rewards[:rollout.ptr][valid_mask]
-            )
-
-            valid_dones = (
-                rollout.dones[:rollout.ptr][valid_mask]
-            )
-
-            valid_transitions = int(
-                valid_mask.sum().item()
-            )
-
-            self.writer.add_scalar(
-                "rollout/num_agents",
-                rollout.num_envs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/transitions",
-                valid_transitions,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_reward",
-                valid_rewards.mean().item(),
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "rollout/mean_done",
-                valid_dones.mean().item(),
-                self.update_step
-            )
-
-            # --------------------------------------------------------
-            # TRAINING
-            # --------------------------------------------------------
-
-            self.writer.add_scalar(
-                "training/epochs",
-                epochs,
-                self.update_step
-            )
-
-            self.writer.add_scalar(
-                "training/batch_size",
-                batch_size,
-                self.update_step
-            )
 
         # ============================================================
         # UPDATE COUNTER
         # ============================================================
 
-        self.update_step += 1
-        return {
-            "approx_kl_mean": mean_kl,
-            "approx_kl_max": max_kl,
-            "early_stop": early_stop_triggered,
-            "early_stop_kl": early_stop_kl,
-            "batches_processed": total_batches,
-            "attempted_batches": attempted_batches,
-            "optimizer_steps": optimizer_steps,
-            "grad_norm_mean": grad_norm_sum / max(1, optimizer_steps),
-            "grad_norm_max": grad_norm_max,
-            "epochs_started": epochs_started,
-        }
+        return {"optimizer_steps": optimizer_steps}

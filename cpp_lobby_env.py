@@ -4,23 +4,24 @@ The wrapper intentionally contains no game rules. The C++ lobby owns the
 match state, the eight player environments, action execution, combat,
 rewards, the neutral observation carrier and masks. The observation array is
 only a [players, 1] batch/device carrier; PPO decision features must be built
-from the correlated native semantic-v7 snapshot. Python keeps only the
+from the correlated native semantic-state v9 projection. Python keeps only the
 interface expected by LobbyVectorEnv/Trainer.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import SimpleNamespace
 import copy
+import json
 import os
 import sys
 
 import numpy as np
 
+from engine_contracts import PLAYERS_PER_LOBBY
+
 from decision_identity import build_player_identity_envelopes
-from reward_audit import RewardAuditLedger
-from reward_outcome_producers import build_action_outcome_events
+from immutable_snapshot import FrozenDict, FrozenList, freeze_snapshot
 
 _REPO_ROOT = Path(__file__).resolve().parent
 # CMake builds may live at the repository root (build/) or under cpp/.
@@ -40,7 +41,14 @@ for _build_dir in reversed(_CPP_BUILD_DIRS):
         sys.path.insert(0, str(_build_dir))
 
 try:
-    from tft_engine import TFTLobby as _NativeTFTLobby
+    import tft_engine as _native_engine
+    _NativeTFTLobby = _native_engine.TFTLobby
+    _NativeLobbyBatchManager = _native_engine.LobbyBatchManager
+    _NativeSemanticCatalog = _native_engine.NativeSemanticCatalog
+    # Older native binaries remain importable for read-only audit tooling, but
+    # Trainer refuses to start unless the exact PPO strategy catalog is present.
+    PPO_STRATEGY_CONTRACT_ID = getattr(_native_engine, "PPO_STRATEGY_CONTRACT_ID", None)
+    PPO_STRATEGY_CHOICES = getattr(_native_engine, "PPO_STRATEGY_CHOICES", ())
 except ImportError as exc:
     raise ImportError(
         "Não foi possível importar tft_engine. "
@@ -48,7 +56,160 @@ except ImportError as exc:
     ) from exc
 
 
-class _NativeSnapshotMapping(dict):
+class _NativeFrozenDict(FrozenDict):
+    """Shallow, recursively read-only view over one native-owned record."""
+
+    def __init__(self, values=()):
+        dict.__init__(self)
+        self._view_cache = {}
+        source = values.items() if isinstance(values, Mapping) else values
+        for key, value in source:
+            dict.__setitem__(self, key, value)
+
+    def __getitem__(self, key):
+        value = dict.__getitem__(self, key)
+        if _is_native_snapshot_scalar(value):
+            return value
+        cached = self._view_cache.get(key, _MISSING_NATIVE_VIEW)
+        if cached is not _MISSING_NATIVE_VIEW:
+            return cached
+        wrapped = _wrap_native_snapshot_value(value)
+        self._view_cache[key] = wrapped
+        return wrapped
+
+    def get(self, key, default=None):
+        try:
+            value = dict.__getitem__(self, key)
+        except KeyError:
+            return default
+        if _is_native_snapshot_scalar(value):
+            return value
+        cached = self._view_cache.get(key, _MISSING_NATIVE_VIEW)
+        if cached is not _MISSING_NATIVE_VIEW:
+            return cached
+        wrapped = _wrap_native_snapshot_value(value)
+        self._view_cache[key] = wrapped
+        return wrapped
+
+    def items(self):
+        return ((key, self[key]) for key in dict.__iter__(self))
+
+    def values(self):
+        return (self[key] for key in dict.__iter__(self))
+
+    def copy(self):
+        return {key: self[key] for key in dict.__iter__(self)}
+
+    def __deepcopy__(self, memo):
+        memo[id(self)] = self
+        return self
+
+
+class _NativeFrozenList(FrozenList):
+    """Shallow, recursively read-only list view over native-owned values."""
+
+    def __init__(self, values=()):
+        list.__init__(self)
+        self._view_cache = {}
+        for value in values:
+            list.append(self, value)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[position] for position in range(*index.indices(len(self)))]
+        if index < 0:
+            index += len(self)
+        if index < 0 or index >= len(self):
+            raise IndexError("native snapshot sequence index out of range")
+        value = list.__getitem__(self, index)
+        if _is_native_snapshot_scalar(value):
+            return value
+        cached = self._view_cache.get(index, _MISSING_NATIVE_VIEW)
+        if cached is not _MISSING_NATIVE_VIEW:
+            return cached
+        wrapped = _wrap_native_snapshot_value(value)
+        self._view_cache[index] = wrapped
+        return wrapped
+
+    def __iter__(self):
+        for index in range(len(self)):
+            yield self[index]
+
+    def __eq__(self, other):
+        if isinstance(other, Sequence) and not isinstance(other, (str, bytes)):
+            return list(self) == list(other)
+        return NotImplemented
+
+    def __deepcopy__(self, memo):
+        memo[id(self)] = self
+        return self
+
+
+_MISSING_NATIVE_VIEW = object()
+
+
+def _is_native_snapshot_scalar(value):
+    # Scalar leaves are immutable already; caching them only adds hash-table
+    # traffic and retains thousands of values during semantic projection.
+    return value is None or isinstance(value, (str, bytes, int, float, bool))
+
+
+def _wrap_native_snapshot_value(value):
+    if isinstance(value, (_NativeFrozenDict, _NativeFrozenList)):
+        return value
+    if isinstance(value, Mapping):
+        return _NativeFrozenDict(value)
+    if isinstance(value, list):
+        return _NativeFrozenList(value)
+    if isinstance(value, tuple):
+        return tuple(_wrap_native_snapshot_value(item) for item in value)
+    return value
+
+
+class _NativeSnapshotPlayers(Sequence):
+    """Lazy immutable sequence of player records owned by one native handle."""
+
+    def __init__(self, handle):
+        self._handle = handle
+        self._cache = {}
+
+    def __len__(self):
+        return int(self._handle.player_count())
+
+    def _load_player(self, index):
+        # C++ returns a fresh value tree from the pinned const snapshot. The
+        # shallow wrappers make it recursively read-only without a second
+        # recursive Python copy/freeze pass.
+        return _NativeFrozenDict(self._handle.player(index))
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[position] for position in range(*index.indices(len(self)))]
+        index = int(index)
+        size = len(self)
+        if index < 0:
+            index += size
+        if index < 0 or index >= size:
+            raise IndexError("native snapshot player index out of range")
+        if index not in self._cache:
+            self._cache[index] = self._load_player(index)
+        return self._cache[index]
+
+    def __iter__(self):
+        for index in range(len(self)):
+            yield self[index]
+
+    def __eq__(self, other):
+        if isinstance(other, Sequence) and not isinstance(other, (str, bytes)):
+            return list(self) == list(other)
+        return NotImplemented
+
+    def __deepcopy__(self, memo):
+        memo[id(self)] = self
+        return self
+
+
+class _NativeSnapshotMapping(Mapping):
     """Read-only mapping over one pinned native snapshot.
 
     The large combat event lists are converted to Python only when requested.
@@ -66,16 +227,30 @@ class _NativeSnapshotMapping(dict):
         self._handle = handle
         self._base = None
         self._combat_cache = {}
+        self._players = None
 
     def _base_dict(self):
         if self._base is None:
-            self._base = self._handle.to_dict()
+            # Native handles materialize only envelope-level fields here;
+            # player subtrees are fetched independently on first access.
+            # Python fixture handles retain the legacy complete-dictionary path.
+            envelope = getattr(self._handle, "to_envelope_dict", None)
+            native_snapshot = envelope() if callable(envelope) else self._handle.to_dict()
+            self._base = (
+                native_snapshot
+                if isinstance(native_snapshot, FrozenDict)
+                else freeze_snapshot(native_snapshot)
+            )
         return self._base
 
     def __getitem__(self, key):
+        if key == "players" and callable(getattr(self._handle, "player", None)):
+            if self._players is None:
+                self._players = _NativeSnapshotPlayers(self._handle)
+            return self._players
         if key in self._COMBAT_FIELDS:
             if key not in self._combat_cache:
-                self._combat_cache[key] = self._handle.combat_events(key)
+                self._combat_cache[key] = freeze_snapshot(self._handle.combat_events(key))
             return self._combat_cache[key]
         return self._base_dict()[key]
 
@@ -106,25 +281,33 @@ class _NativeSnapshotMapping(dict):
     def copy(self):
         return {key: self[key] for key in self}
 
+    def _immutable(self, *_args, **_kwargs):
+        raise TypeError("native audit snapshot is immutable")
+
+    __setitem__ = _immutable
+    __delitem__ = _immutable
+    clear = _immutable
+    pop = _immutable
+    popitem = _immutable
+    setdefault = _immutable
+    update = _immutable
+    __ior__ = _immutable
+
     def __deepcopy__(self, memo):
-        clone = type(self)(self._handle)
-        memo[id(self)] = clone
-        # Reuse the already materialized base through a Python-level defensive
-        # copy; do not ask C++ to rebuild the same large player tree a second time.
-        if self._base is not None:
-            clone._base = copy.deepcopy(self._base, memo)
-        if self._combat_cache:
-            clone._combat_cache = copy.deepcopy(self._combat_cache, memo)
-        return clone
+        # The handle pins a const native value and all Python materializations
+        # are recursively frozen, so copying the mapping would only duplicate
+        # immutable audit evidence.
+        memo[id(self)] = self
+        return self
 
 
 class CppTFTLobbyWrapper:
     """Python adapter around one native C++ lobby containing eight players."""
 
-    PLAYERS_PER_LOBBY = 8
+    PLAYERS_PER_LOBBY = PLAYERS_PER_LOBBY
     ACTION_COMPONENTS = 6
 
-    def __init__(self, seed: int | None = None, catalog_path: str | None = None, item_catalog_path: str | None = None):
+    def __init__(self, seed: int | None = None, catalog_path: str | None = None, item_catalog_path: str | None = None, *, native_engine=None, enable_reward_audit: bool = False):
         native_seed = 0 if seed is None else int(seed)
         # Default to the catalog generated by scripts/generate_item_catalog.py.
         # Callers can still supply an explicit set catalog or test fixture.
@@ -133,19 +316,39 @@ class CppTFTLobbyWrapper:
             if item_catalog_path
             else _REPO_ROOT / "data" / "itens.json"
         )
-        self._engine = _NativeTFTLobby(
-            native_seed,
-            "" if catalog_path is None else str(catalog_path),
-            str(resolved_item_catalog),
-        )
-        self._last_dones = np.zeros(self.PLAYERS_PER_LOBBY, dtype=np.bool_)
+        self._owns_engine = native_engine is None
+        if native_engine is not None:
+            self._engine = native_engine
+        else:
+            # A globally exported marker must never turn on diagnostic capture
+            # in a training Engine. Only Viewer callers opt in through the
+            # dedicated reward-audit flag, and the marker is scoped to native
+            # construction because the Engine snapshots its diagnostic mode.
+            previous_viewer_marker = os.environ.get("TFT_VIEWER_DIAGNOSTICS")
+            if enable_reward_audit:
+                os.environ["TFT_VIEWER_DIAGNOSTICS"] = "1"
+            else:
+                os.environ.pop("TFT_VIEWER_DIAGNOSTICS", None)
+            try:
+                self._engine = _NativeTFTLobby(
+                    native_seed,
+                    "" if catalog_path is None else str(catalog_path),
+                    str(resolved_item_catalog),
+                )
+            finally:
+                if previous_viewer_marker is None:
+                    os.environ.pop("TFT_VIEWER_DIAGNOSTICS", None)
+                else:
+                    os.environ["TFT_VIEWER_DIAGNOSTICS"] = previous_viewer_marker
         self._last_action_masks = None
         self._last_snapshot_metadata = None
-        self._reward_audit_ledger = RewardAuditLedger()
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
+        self._reward_audit_ledger = None
+        if enable_reward_audit:
+            # Full reward decomposition/provenance audit is cold-path Viewer
+            # instrumentation. Training consumes the native reward arrays and
+            # action events directly, without building per-step audit records.
+            from reward_audit import RewardAuditLedger
+            self._reward_audit_ledger = RewardAuditLedger()
         self._closed = False
 
     def grant_item_component(self, player_id: int, component_id: str) -> bool:
@@ -155,11 +358,6 @@ class CppTFTLobbyWrapper:
     def grant_completed_item(self, player_id: int, item_id: str) -> bool:
         """Forward a completed-item armory/loot event into the native player state."""
         return bool(self._engine.grant_completed_item(int(player_id), str(item_id)))
-
-    @property
-    def players(self):
-        """Compatibility view used by LobbyVectorEnv; state remains in C++."""
-        return self._players
 
     @staticmethod
     def _normalize_action(action):
@@ -197,33 +395,82 @@ class CppTFTLobbyWrapper:
             raise ValueError("Cada ação deve conter exatamente 6 componentes.")
         return [int(value) for value in values]
 
+    _PACKED_ACTION_MASK_LAYOUT = (
+        ("type_mask", (9,)),
+        ("shop_mask", (5,)),
+        ("bench_source_mask", (9,)),
+        ("board_target_mask", (28,)),
+        ("board_source_mask", (28,)),
+        ("board_move_target_masks", (28, 28)),
+        ("bench_move_source_mask", (9,)),
+        ("bench_to_board_target_masks", (9, 28)),
+        ("item_inventory_mask", (9,)),
+        ("item_component_first_mask", (10,)),
+        ("item_component_pair_masks", (10, 10)),
+        ("item_target_mask", (37,)),
+    )
+    _PACKED_ACTION_MASK_WIDTH = 1280
+
     @staticmethod
-    def _copy_action_masks(masks, *, detach_arrays=False):
-        """Normalize native masks; detach buffers only when exposing them publicly."""
-        if masks is None or len(masks) != CppTFTLobbyWrapper.PLAYERS_PER_LOBBY:
-            raise RuntimeError("Snapshot nativo sem as oito action masks esperadas.")
-        return [
-            {
-                key: (
-                    np.asarray(value, dtype=np.bool_).copy()
-                    if detach_arrays
-                    else np.asarray(value, dtype=np.bool_)
-                )
-                for key, value in player.items()
-            }
-            for player in masks
-        ]
+    def _copy_action_masks(packed):
+        """Materialize detached viewer masks from the canonical packed native buffer."""
+        if not isinstance(packed, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected_shape = (
+            CppTFTLobbyWrapper.PLAYERS_PER_LOBBY,
+            CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH,
+        )
+        if packed.dtype != np.bool_ or packed.shape != expected_shape:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
+            )
+        owned = packed.copy()
+        normalized = []
+        for player_index in range(CppTFTLobbyWrapper.PLAYERS_PER_LOBBY):
+            offset = 0
+            player_masks = {}
+            for key, shape in CppTFTLobbyWrapper._PACKED_ACTION_MASK_LAYOUT:
+                width = int(np.prod(shape))
+                player_masks[key] = owned[player_index, offset:offset + width].reshape(shape)
+                offset += width
+            if offset != CppTFTLobbyWrapper._PACKED_ACTION_MASK_WIDTH:
+                raise RuntimeError("Layout compacto de action masks incompatível.")
+            normalized.append(player_masks)
+        return normalized
+
+    @classmethod
+    def _as_native_snapshot_mapping(cls, value):
+        if value is None:
+            raise RuntimeError("Snapshot nativo ausente.")
+        if isinstance(value, Mapping):
+            return value
+        return _NativeSnapshotMapping(value)
+
+    @classmethod
+    def _copy_snapshot_metadata(cls, metadata):
+        if not isinstance(metadata, Mapping):
+            raise RuntimeError("Metadados do snapshot nativo inválidos.")
+        copied = dict(metadata)
+        native_snapshot = cls._as_native_snapshot_mapping(
+            copied.get("native_state_snapshot")
+        )
+        copied["native_state_snapshot"] = cls._copy_native_state_snapshot(
+            native_snapshot, copied
+        )
+        return copied
 
     @classmethod
     def _copy_native_state_snapshot(cls, value, expected_identity):
         if not isinstance(value, Mapping):
             raise RuntimeError("Snapshot nativo estruturado ausente ou inválido.")
         version = value.get("contract_version")
+        expected_snapshot_version = 8
         if (
             value.get("contract_id") != "tft.native-state-snapshot"
             or isinstance(version, bool)
             or not isinstance(version, int)
-            or version != 6
+            or version != expected_snapshot_version
         ):
             raise RuntimeError("Versão/identidade do contrato de snapshot estruturado incompatível.")
         geometry_version = value.get("board_geometry_version")
@@ -323,6 +570,73 @@ class CppTFTLobbyWrapper:
             "engine_instance_id", "episode_id", "snapshot_sequence",
             "player_decision_sequence",
         }
+        temporal_contract_id = value.get("temporal_contract_id")
+        temporal_contract_version = value.get("temporal_contract_version")
+        temporal_retention = value.get("temporal_retention_events")
+        temporal_complete = value.get("temporal_history_complete")
+        temporal_rows = value.get("temporal_events")
+        if temporal_contract_id is not None:
+            if (
+                temporal_contract_id != "tft.engine.temporal-history"
+                or isinstance(temporal_contract_version, bool) or temporal_contract_version != 1
+                or isinstance(temporal_retention, bool) or temporal_retention != 256
+                or not isinstance(temporal_complete, bool)
+                or not isinstance(temporal_rows, Sequence)
+                or isinstance(temporal_rows, (str, bytes))
+                or len(temporal_rows) > temporal_retention
+            ):
+                raise RuntimeError("Snapshot estruturado contém contrato temporal inválido.")
+            previous_temporal_sequence = 0
+            seen_temporal_ids = set()
+            for row in temporal_rows:
+                if not isinstance(row, Mapping):
+                    raise RuntimeError("Snapshot estruturado contém TemporalEvent inválido.")
+                sequence = row.get("global_sequence")
+                player_id = row.get("player_id")
+                if (
+                    row.get("contract_id") != "tft.engine.temporal-event"
+                    or row.get("contract_version") != 1
+                    or row.get("engine_instance_id") != value.get("engine_instance_id")
+                    or row.get("episode_id") != value.get("episode_id")
+                    or not isinstance(row.get("event_id"), str) or not row["event_id"].strip()
+                    or isinstance(sequence, bool) or not isinstance(sequence, int)
+                    or sequence <= previous_temporal_sequence
+                    or row.get("scope") not in ("player", "lobby")
+                    or isinstance(player_id, bool) or not isinstance(player_id, int)
+                    or (row.get("scope") == "player" and not 0 <= player_id < cls.PLAYERS_PER_LOBBY)
+                    or (row.get("scope") == "lobby" and player_id != -1)
+                    or not isinstance(row.get("delayed"), bool)
+                ):
+                    raise RuntimeError("TemporalEvent possui identidade/ordenação/owner inválido.")
+                if row["event_id"] in seen_temporal_ids:
+                    raise RuntimeError("Snapshot temporal contém event_id duplicado.")
+                seen_temporal_ids.add(row["event_id"])
+                previous_temporal_sequence = sequence
+                causal_id = row.get("causal_event_id", "")
+                if causal_id:
+                    source_sequence = row.get("source_player_decision_sequence")
+                    observed_sequence = row.get("observed_player_decision_sequence")
+                    if (
+                        not isinstance(causal_id, str)
+                        or isinstance(source_sequence, bool) or not isinstance(source_sequence, int)
+                        or isinstance(observed_sequence, bool) or not isinstance(observed_sequence, int)
+                        or source_sequence >= observed_sequence
+                    ):
+                        raise RuntimeError("TemporalEvent possui referência causal inválida.")
+            anchor_rows = value.get("temporal_causal_anchor_ids")
+            if not isinstance(anchor_rows, Sequence) or isinstance(anchor_rows, (str, bytes)) or len(anchor_rows) != cls.PLAYERS_PER_LOBBY:
+                raise RuntimeError("Snapshot temporal sem causal anchors por jogador.")
+            for player_id, anchors in enumerate(anchor_rows):
+                if not isinstance(anchors, Sequence) or isinstance(anchors, (str, bytes)) or len(anchors) != 2:
+                    raise RuntimeError(f"Causal anchors inválidos para jogador {player_id}.")
+                for anchor in anchors:
+                    if (
+                        anchor and not isinstance(anchor, str)
+                    ) or (
+                        temporal_complete and anchor and anchor not in seen_temporal_ids
+                    ):
+                        raise RuntimeError(f"Causal anchor inválido para jogador {player_id}.")
+
         parent_combat_sequence = value.get("combat_sequence")
         if (
             isinstance(parent_combat_sequence, bool)
@@ -408,7 +722,7 @@ class CppTFTLobbyWrapper:
                         )
 
         players = value.get("players")
-        if not isinstance(players, list) or len(players) != cls.PLAYERS_PER_LOBBY:
+        if not isinstance(players, Sequence) or len(players) != cls.PLAYERS_PER_LOBBY:
             raise RuntimeError("Snapshot estruturado não contém exatamente oito jogadores.")
         expected_slots = {"board": 28, "bench": 9, "shop": 5}
         # Unit UUID is scoped by Engine/episode/player. One active copy may
@@ -416,6 +730,47 @@ class CppTFTLobbyWrapper:
         seen_unit_uuids = set()
         for player_id, player in enumerate(players):
             actual_player_id = player.get("player_id") if isinstance(player, dict) else None
+            anti_loop = player.get("anti_loop_history") if isinstance(player, Mapping) else None
+            if temporal_contract_id is not None:
+                if (
+                    not isinstance(anti_loop, Mapping)
+                    or anti_loop.get("contract_id") != "tft.engine.anti-loop-history"
+                    or anti_loop.get("contract_version") != 1
+                ):
+                    raise RuntimeError(f"Jogador {player_id} sem contrato tipado de histórico anti-loop.")
+                aligned_history = (
+                    ("state_visit_hashes", "state_visit_counts", "state_visit_rounds", "state_visit_repeated"),
+                )
+                for fields in aligned_history:
+                    lengths = [len(anti_loop.get(field, ())) for field in fields
+                               if isinstance(anti_loop.get(field), Sequence)]
+                    if len(lengths) != len(fields) or len(set(lengths)) != 1:
+                        raise RuntimeError(f"Histórico anti-loop desalinhado para jogador {player_id}.")
+                for field, limit in (("position_history_hashes", 20), ("move_history", 20), ("blocked_moves", 10), ("state_visit_hashes", 96)):
+                    rows = anti_loop.get(field)
+                    if not isinstance(rows, Sequence) or len(rows) > limit:
+                        raise RuntimeError(f"Histórico anti-loop excede limite em {field} para jogador {player_id}.")
+                positions = anti_loop.get("position_history")
+                position_hashes = anti_loop.get("position_history_hashes")
+                if (
+                    not isinstance(positions, Sequence) or isinstance(positions, (str, bytes))
+                    or not isinstance(position_hashes, Sequence)
+                    or len(positions) != len(position_hashes) or len(positions) > 20
+                ):
+                    raise RuntimeError(f"Anti-loop position history inválido para jogador {player_id}.")
+                for position, fingerprint in zip(positions, position_hashes):
+                    if not isinstance(position, Mapping):
+                        raise RuntimeError(f"Anti-loop position record inválido para jogador {player_id}.")
+                    board_identities = position.get("board_unit_identities")
+                    bench_identities = position.get("bench_unit_identities")
+                    if (
+                        not isinstance(board_identities, Sequence) or len(board_identities) != expected_slots["board"]
+                        or not isinstance(bench_identities, Sequence) or len(bench_identities) != expected_slots["bench"]
+                        or position.get("fingerprint") != fingerprint
+                    ):
+                        raise RuntimeError(f"Anti-loop position identity layout inválido para jogador {player_id}.")
+                    if any(not isinstance(identity, str) for identity in (*board_identities, *bench_identities)):
+                        raise RuntimeError(f"Anti-loop position identity inválida para jogador {player_id}.")
             if (
                 isinstance(actual_player_id, bool)
                 or not isinstance(actual_player_id, int)
@@ -506,21 +861,28 @@ class CppTFTLobbyWrapper:
                 values = player.get(field)
                 if not isinstance(values, list) or any(not isinstance(item, str) for item in values):
                     raise RuntimeError(f"Campo estruturado {field} inválido para jogador {player_id}.")
-            semantic_item_shapes = {
-                "item_component_features": (10,),
-                "item_inventory_features": (9, 17),
-                "item_recipe_features": (100, 17),
-                "item_inventory_target_fit": (9, 37),
-                "item_recipe_target_fit": (100, 37),
-                "pending_anvil_option_features": (9, 11),
-            }
-            for field, expected_shape in semantic_item_shapes.items():
-                try:
-                    values = np.asarray(player.get(field), dtype=np.float32)
-                except (TypeError, ValueError) as exc:
-                    raise RuntimeError(f"Snapshot estruturado contém {field} inválido.") from exc
-                if values.shape != expected_shape or not np.isfinite(values).all():
-                    raise RuntimeError(f"Snapshot estruturado contém {field} com shape/valores inválidos.")
+            # Dict-backed fixtures have no native producer boundary, so keep
+            # their defensive Python validation here. For a pinned native
+            # snapshot, the semantic projection is the single authority for
+            # item-feature shape, finiteness and [0, 1] checks before PPO use.
+            # Avoid allocating six temporary NumPy arrays here only to repeat
+            # those checks during project_native_player_state().
+            if not isinstance(value, _NativeSnapshotMapping):
+                semantic_item_shapes = {
+                    "item_component_features": (10,),
+                    "item_inventory_features": (9, 17),
+                    "item_recipe_features": (100, 17),
+                    "item_inventory_target_fit": (9, 37),
+                    "item_recipe_target_fit": (100, 37),
+                    "pending_anvil_option_features": (9, 11),
+                }
+                for field, expected_shape in semantic_item_shapes.items():
+                    try:
+                        values = np.asarray(player.get(field), dtype=np.float32)
+                    except (TypeError, ValueError) as exc:
+                        raise RuntimeError(f"Snapshot estruturado contém {field} inválido.") from exc
+                    if values.shape != expected_shape or not np.isfinite(values).all():
+                        raise RuntimeError(f"Snapshot estruturado contém {field} com shape/valores inválidos.")
             for field in ("item_component_counts", "item_inventory_counts"):
                 rows = player.get(field)
                 if not isinstance(rows, list): raise RuntimeError(f"Snapshot estruturado sem {field}.")
@@ -570,7 +932,7 @@ class CppTFTLobbyWrapper:
                 strategic.get("contract_id") != "tft.strategic-owner-observation"
                 or isinstance(strategic_version, bool)
                 or not isinstance(strategic_version, int)
-                or strategic_version != 3
+                or strategic_version != 4
                 or strategic.get("producer") != "TFTEngine::get_audit_snapshot"
                 or strategic.get("source_namespace") != "tft.engine.strategic-owners"
             ):
@@ -592,11 +954,77 @@ class CppTFTLobbyWrapper:
             ):
                 raise RuntimeError("Strategic owner snapshot inválido em strategic_context_sequence.")
             valid_fields = (
-                "active_composition_valid", "direction_valid",
+                "active_composition_valid", "composition_target_level_valid",
+                "composition_target_level_evidence_current", "direction_valid",
                 "pivot_candidate_valid", "opportunity_cost_available",
             )
             if any(not isinstance(strategic.get(field), bool) for field in valid_fields):
                 raise RuntimeError("Validade dos strategic owners deve ser booleana.")
+            target_level_valid = strategic["composition_target_level_valid"]
+            target_level_evidence_current = strategic["composition_target_level_evidence_current"]
+            target_level = strategic.get("composition_target_level")
+            target_level_previous = strategic.get("composition_target_level_previous")
+            target_level_revision_reason = strategic.get("composition_target_level_revision_reason")
+            target_level_plan_version = strategic.get("composition_target_level_plan_version")
+            target_level_composition_version = strategic.get("composition_target_level_composition_version")
+            target_level_selected_round = strategic.get("composition_target_level_selected_round")
+            target_level_composition_id = strategic.get("composition_target_level_composition_id")
+            target_level_reason = strategic.get("composition_target_level_reason")
+            target_level_provenance = strategic.get("composition_target_level_provenance")
+            target_level_evidence = strategic.get("composition_target_level_evidence")
+            if (
+                isinstance(target_level, bool) or not isinstance(target_level, int)
+                or isinstance(target_level_previous, bool) or not isinstance(target_level_previous, int)
+                or not isinstance(target_level_revision_reason, str)
+                or isinstance(target_level_plan_version, bool) or not isinstance(target_level_plan_version, int)
+                or isinstance(target_level_composition_version, bool) or not isinstance(target_level_composition_version, int)
+                or isinstance(target_level_selected_round, bool) or not isinstance(target_level_selected_round, int)
+                or not isinstance(target_level_composition_id, str)
+                or not isinstance(target_level_reason, str)
+                or not isinstance(target_level_provenance, str)
+                or not isinstance(target_level_evidence, dict)
+            ):
+                raise RuntimeError("Plano de target level possui campos inválidos.")
+            evidence_mask = target_level_evidence.get("available_mask")
+            if (
+                isinstance(evidence_mask, bool) or not isinstance(evidence_mask, int)
+                or evidence_mask < 0 or evidence_mask & ~2047
+            ):
+                raise RuntimeError("Máscara de evidências do target level inválida.")
+            if target_level_previous > 0 and not target_level_revision_reason:
+                raise RuntimeError("Revisão do target level sem justificativa.")
+            if target_level_valid and target_level_previous > 0 and target_level_previous == target_level:
+                raise RuntimeError("Revisão do target level não alterou o nível.")
+            if target_level_valid:
+                if (
+                    not strategic["active_composition_valid"]
+                    or not 1 <= target_level <= 10
+                    or target_level_plan_version <= 0
+                    or target_level_composition_version != strategic.get("active_composition_version")
+                    or target_level_composition_id != strategic.get("active_composition_id")
+                    or target_level_selected_round <= 0
+                    or target_level_selected_round > value.get("round", 0)
+                    or not target_level_reason
+                    or target_level_provenance != "native.composition-target-level.v1"
+                ):
+                    raise RuntimeError("Plano de target level inválido ou desacoplado da composição ativa.")
+                if target_level_evidence_current:
+                    if (
+                        evidence_mask != 2047
+                        or target_level_evidence.get("round") != value.get("round")
+                        or target_level_evidence.get("stage") != value.get("stage")
+                        or target_level_evidence.get("current_level") != player.get("level")
+                        or target_level_evidence.get("gold") != player.get("gold")
+                        or abs(float(target_level_evidence.get("hp", -1.0)) - float(player.get("hp", -2.0))) > 1e-6
+                        or not target_level_evidence.get("main_carry_available")
+                        or not 1 <= target_level_evidence.get("main_carry_cost", 0) <= 5
+                        or target_level_evidence.get("target_unit_count", 0) <= 0
+                        or target_level_evidence.get("available_target_units", 0) > target_level_evidence.get("target_unit_count", 0)
+                        or target_level_evidence.get("target_unit_cost_total", 0) <= 0
+                    ):
+                        raise RuntimeError("Evidências atuais do target level não correspondem ao snapshot.")
+            elif target_level != 0 or target_level_evidence_current:
+                raise RuntimeError("Target level indisponível não pode publicar um valor ou evidência atual.")
             def validate_ids(field):
                 ids = strategic.get(field)
                 if (
@@ -773,23 +1201,18 @@ class CppTFTLobbyWrapper:
             sequences.append(int(value))
         return sequences
 
-    def reset(self, seed: int | None = None):
+    def _consume_reset_result(self, result, *, build_identity_envelopes=True, return_observations=True):
+        """Synchronize wrapper state; native batches may defer expanded identity envelopes."""
         # Invalidate the previous pair before asking native code for a new
         # snapshot. If reset raises, callers must not reuse old observations'
         # masks or identity as though they belonged to the attempted reset.
         self._last_action_masks = None
         self._last_snapshot_metadata = None
-        result = self._engine.reset(seed)
         native_snapshot = result.get("native_state_snapshot")
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
             native_snapshot = _NativeSnapshotMapping(native_snapshot)
             result["native_state_snapshot"] = native_snapshot
-        self._last_dones.fill(False)
-        self._players = [
-            SimpleNamespace(player_id=i, alive=True, eliminated=False)
-            for i in range(self.PLAYERS_PER_LOBBY)
-        ]
-        self._last_action_masks = self._copy_action_masks(result.get("action_masks"))
+        self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
             "episode_id": int(result["episode_id"]),
@@ -799,19 +1222,34 @@ class CppTFTLobbyWrapper:
             "stage": 1,
             "snapshot_kind": "reset",
         }
-        self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
-            self._last_snapshot_metadata
-        )
+        if build_identity_envelopes:
+            self._last_snapshot_metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                self._last_snapshot_metadata
+            )
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
-        self._reward_audit_ledger.reset(
-            self._last_snapshot_metadata["engine_instance_id"],
-            self._last_snapshot_metadata["episode_id"],
-        )
-        return np.asarray(result["observations"], dtype=np.float32)
+        if self._reward_audit_ledger is not None:
+            self._reward_audit_ledger.reset(
+                self._last_snapshot_metadata["engine_instance_id"],
+                self._last_snapshot_metadata["episode_id"],
+            )
+        if return_observations:
+            return np.asarray(result["observations"], dtype=np.float32)
+        return None
 
-    def step(self, actions, *, timer_enabled: bool = False, timer_expired: bool = False):
+    def _invalidate_current_snapshot(self):
+        """Prevent consumers from reusing masks/metadata after a reset attempt."""
+        self._last_action_masks = None
+        self._last_snapshot_metadata = None
+
+    def reset(self, seed: int | None = None, *, return_observations: bool = True):
+        self._invalidate_current_snapshot()
+        return self._consume_reset_result(
+            self._engine.reset(seed), return_observations=return_observations,
+        )
+
+    def _prepare_batch_step(self, actions):
         """Execute one lobby action batch, optionally gated by a wall-clock preparation timer."""
         if len(actions) != self.PLAYERS_PER_LOBBY:
             raise ValueError(
@@ -829,11 +1267,16 @@ class CppTFTLobbyWrapper:
         source_decision_snapshot = self._last_snapshot_metadata
         self._last_action_masks = None
         self._last_snapshot_metadata = None
-        result = self._engine.step(
-            native_actions,
-            bool(timer_enabled),
-            bool(timer_expired),
-        )
+        return native_actions, source_decision_snapshot
+
+    def _prepare_batch_step_array(self):
+        """Invalidate wrapper-local revision state for a contiguous native action batch."""
+        source_decision_snapshot = self._last_snapshot_metadata
+        self._last_action_masks = None
+        self._last_snapshot_metadata = None
+        return source_decision_snapshot
+
+    def _consume_step_result(self, result, source_decision_snapshot):
         native_snapshot = result.get("native_state_snapshot")
         if native_snapshot is not None and not isinstance(native_snapshot, Mapping):
             native_snapshot = _NativeSnapshotMapping(native_snapshot)
@@ -841,8 +1284,7 @@ class CppTFTLobbyWrapper:
 
         observations = np.asarray(result["observations"], dtype=np.float32)
         rewards = np.asarray(result["rewards"], dtype=np.float32)
-        self._last_dones = np.asarray(result["dones"], dtype=np.bool_)
-        self._last_action_masks = self._copy_action_masks(result.get("action_masks"))
+        self._last_action_masks = self._validate_action_masks_payload(result.get("action_masks"))
         self._last_snapshot_metadata = {
             "engine_instance_id": str(result["engine_instance_id"]),
             "episode_id": int(result["episode_id"]),
@@ -858,16 +1300,6 @@ class CppTFTLobbyWrapper:
         self._last_snapshot_metadata["native_state_snapshot"] = self._copy_native_state_snapshot(
             result.get("native_state_snapshot"), self._last_snapshot_metadata
         )
-        player_info = result.get("players", [])
-        self._players = [
-            SimpleNamespace(
-                player_id=int(player.get("player_id", idx)),
-                alive=bool(player.get("alive", False)),
-                eliminated=bool(player.get("eliminated", False)),
-            )
-            for idx, player in enumerate(player_info)
-        ]
-
         # Reward component arrays are mandatory for the audit contract. Falling
         # back to the combined reward would fabricate component provenance.
         if not all(key in result for key in (
@@ -878,47 +1310,195 @@ class CppTFTLobbyWrapper:
                 "Native StepResult sem os componentes/proveniência exigidos "
                 "pelo RewardAuditLedger."
             )
+        player_info = result["players"]
+        if not isinstance(player_info, (list, tuple)) or len(player_info) != self.PLAYERS_PER_LOBBY:
+            raise RuntimeError("Native StepResult deve fornecer os oito estados factuais dos jogadores.")
         action_rewards = np.asarray(result["action_rewards"], dtype=np.float32)
         combat_rewards = np.asarray(result["combat_rewards"], dtype=np.float32)
         placement_rewards = np.asarray(result["placement_rewards"], dtype=np.float32)
-        action_traces = [dict(item) for item in result["action_traces"]]
-        if not isinstance(source_decision_snapshot, dict) or not isinstance(
-            source_decision_snapshot.get("native_state_snapshot"), dict
+        action_traces = result["action_traces"]
+        if not isinstance(source_decision_snapshot, Mapping) or not isinstance(
+            source_decision_snapshot.get("native_state_snapshot"), Mapping
         ):
             raise RuntimeError(
                 "Não há snapshot nativo pré-ação para atribuir consequências factuais."
             )
-        action_outcome_events = build_action_outcome_events(
-            before_snapshot=source_decision_snapshot["native_state_snapshot"],
-            after_snapshot=self._last_snapshot_metadata["native_state_snapshot"],
-            action_traces=action_traces,
+        # The Engine emits factual outcomes at the action handler boundary.
+        # Production must not reconstruct them by diffing generic snapshots.
+        action_outcome_events = result.get("action_outcome_events")
+        if not isinstance(action_outcome_events, (list, tuple)) or len(action_outcome_events) != self.PLAYERS_PER_LOBBY:
+            raise RuntimeError("Native StepResult sem os oito ActionOutcomeEvent esperados.")
+        for player_id, event in enumerate(action_outcome_events):
+            if not isinstance(event, Mapping):
+                raise RuntimeError(f"ActionOutcomeEvent inválido para player_id={player_id}.")
+            if (
+                event.get("contract_id") != "tft.engine.action-outcome-event"
+                or int(event.get("contract_version", 0)) != 1
+                or event.get("engine_instance_id") != self._last_snapshot_metadata["engine_instance_id"]
+                or int(event.get("episode_id", -1)) != self._last_snapshot_metadata["episode_id"]
+                or int(event.get("player_id", -1)) != player_id
+                or int(event.get("outcome_player_decision_sequence", -1)) != self._last_snapshot_metadata["player_decision_sequences"][player_id]
+            ):
+                raise RuntimeError(f"ActionOutcomeEvent sem identidade/sequência alinhada para player_id={player_id}.")
+        temporal_events = result.get("temporal_events")
+        if not isinstance(temporal_events, (list, tuple)):
+            raise RuntimeError("Native StepResult sem o fluxo temporal incremental.")
+        previous_temporal_sequence = 0
+        temporal_ids = set()
+        for event in temporal_events:
+            if not isinstance(event, Mapping):
+                raise RuntimeError("TemporalEvent nativo inválido.")
+            sequence = event.get("global_sequence")
+            if (
+                event.get("contract_id") != "tft.engine.temporal-event"
+                or event.get("contract_version") != 1
+                or event.get("engine_instance_id") != self._last_snapshot_metadata["engine_instance_id"]
+                or event.get("episode_id") != self._last_snapshot_metadata["episode_id"]
+                or not isinstance(event.get("event_id"), str) or not event["event_id"].strip()
+                or not isinstance(event.get("event_type"), str) or not event["event_type"].strip()
+                or isinstance(sequence, bool) or not isinstance(sequence, int)
+                or sequence <= previous_temporal_sequence
+                or event.get("scope") not in ("player", "lobby")
+                or isinstance(event.get("player_id"), bool)
+                or not isinstance(event.get("player_id"), int)
+                or (event.get("scope") == "player" and not 0 <= event["player_id"] < self.PLAYERS_PER_LOBBY)
+                or (event.get("scope") == "lobby" and event["player_id"] != -1)
+                or not isinstance(event.get("delayed"), bool)
+            ):
+                raise RuntimeError("TemporalEvent possui contrato, identidade ou ordenação inválidos.")
+            if event["event_id"] in temporal_ids:
+                raise RuntimeError("TemporalEvent duplicado no mesmo StepResult.")
+            temporal_ids.add(event["event_id"])
+            previous_temporal_sequence = sequence
+            if event["delayed"] and event.get("causal_event_id"):
+                source_sequence = event.get("source_player_decision_sequence")
+                observed_sequence = event.get("observed_player_decision_sequence")
+                if (
+                    isinstance(source_sequence, bool) or not isinstance(source_sequence, int)
+                    or isinstance(observed_sequence, bool) or not isinstance(observed_sequence, int)
+                    or source_sequence >= observed_sequence
+                ):
+                    raise RuntimeError("TemporalEvent atrasado possui referência causal sem sequência válida.")
+        retained_snapshot = self._last_snapshot_metadata.get("native_state_snapshot")
+        retained_temporal_rows = (
+            retained_snapshot.get("temporal_events", [])
+            if isinstance(retained_snapshot, Mapping) else []
         )
-        reward_audit = self._reward_audit_ledger.build_record(
-            rewards=rewards,
-            action_rewards=action_rewards,
-            combat_rewards=combat_rewards,
-            placement_rewards=placement_rewards,
-            action_traces=action_traces,
-            players=player_info,
-            decision_snapshot=self._last_snapshot_metadata,
-            source_decision_snapshot=source_decision_snapshot,
+        retained_temporal_ids = {
+            event.get("event_id") for event in retained_temporal_rows
+            if isinstance(event, Mapping)
+        }
+        temporal_complete = bool(
+            retained_snapshot.get("temporal_history_complete", True)
+            if isinstance(retained_snapshot, Mapping) else True
         )
+        for event in temporal_events:
+            causal_id = event.get("causal_event_id")
+            if causal_id and causal_id not in retained_temporal_ids and temporal_complete:
+                raise RuntimeError("TemporalEvent referencia causa ausente do histórico retido da Engine.")
+        action_temporal_ids = {
+            event["event_id"] for event in temporal_events
+            if event.get("event_type") == "action_outcome"
+        }
+        expected_action_ids = {event["event_id"] for event in action_outcome_events}
+        if not expected_action_ids.issubset(action_temporal_ids):
+            raise RuntimeError("Temporal history não contém os ActionOutcomeEvent da transição.")
+        reward_audit = None
+        if self._reward_audit_ledger is not None:
+            reward_audit = self._reward_audit_ledger.build_record(
+                rewards=rewards,
+                action_rewards=action_rewards,
+                combat_rewards=combat_rewards,
+                placement_rewards=placement_rewards,
+                action_traces=action_traces,
+                action_outcome_events=action_outcome_events,
+                players=player_info,
+                decision_snapshot=self._last_snapshot_metadata,
+                source_decision_snapshot=source_decision_snapshot,
+            )
+        action_context = result.get("action_context")
+        if not isinstance(action_context, Mapping):
+            raise RuntimeError("Native StepResult sem o ActionContext produzido pela Engine.")
+        if (
+            action_context.get("contract_id") != "tft.engine.action-context"
+            or action_context.get("contract_version") != 1
+            or action_context.get("engine_instance_id") != self._last_snapshot_metadata["engine_instance_id"]
+            or action_context.get("episode_id") != self._last_snapshot_metadata["episode_id"]
+            or action_context.get("decision_sequence") != self._last_snapshot_metadata["decision_sequence"]
+            or action_context.get("player_decision_sequences") != self._last_snapshot_metadata["player_decision_sequences"]
+            or action_context.get("action_traces") is not result.get("action_traces")
+            or action_context.get("action_outcome_events") is not action_outcome_events
+            or action_context.get("temporal_events") is not temporal_events
+        ):
+            raise RuntimeError("Native ActionContext diverge do StepResult ou possui identidade incompatível.")
+        combat_snapshots = []
+        for raw_event in result.get("events", []):
+            if not isinstance(raw_event, str) or not raw_event.startswith("COMBAT_SNAPSHOT_V2:"):
+                continue
+            try:
+                combat_snapshot = json.loads(raw_event[len("COMBAT_SNAPSHOT_V2:"):])
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise RuntimeError("Combat snapshot nativo malformado no StepResult.") from exc
+            if not isinstance(combat_snapshot, Mapping):
+                raise RuntimeError("Combat snapshot nativo não é um objeto.")
+            combat_snapshots.append(dict(combat_snapshot))
         info = {
             "players": player_info,
-            "action_trace": action_traces,
-            "decision_snapshot": copy.deepcopy(self._last_snapshot_metadata),
+            "combat_snapshots": combat_snapshots,
+            "action_context": action_context,
+            "rollout_action_context": result.get("rollout_action_context"),
+            "action_traces": action_traces,
+            "next_snapshot": copy.deepcopy(self._last_snapshot_metadata),
             "round": int(result.get("round", 0)),
             "stage": int(result.get("stage", 1)),
-            "finished": bool(result.get("lobby_done", False)),
             "lobby_done": bool(result.get("lobby_done", False)),
             "events": list(result.get("events", [])),
             "action_rewards": action_rewards,
             "combat_rewards": combat_rewards,
             "placement_rewards": placement_rewards,
-            "reward_audit": reward_audit,
             "action_outcome_events": action_outcome_events,
+            "temporal_events": temporal_events,
         }
+        if reward_audit is not None:
+            info["reward_audit"] = reward_audit
         return observations, rewards, bool(result.get("lobby_done", False)), info
+
+    def step(self, actions, *, timer_enabled: bool = False, timer_expired: bool = False):
+        native_actions, source_snapshot = self._prepare_batch_step(actions)
+        try:
+            result = self._engine.step(native_actions, bool(timer_enabled), bool(timer_expired))
+        except ValueError as error:
+            # Native step preflight is atomic. Only attach rejection reports if
+            # the Engine confirms no decision sequence advanced.
+            try:
+                current_sequence = int(self._engine.get_audit_snapshot()["snapshot_sequence"])
+                source_sequence = int(source_snapshot["decision_sequence"])
+                if current_sequence == source_sequence:
+                    preflight_events = self._engine.validate_actions(native_actions)
+                    rejected = [event for event in preflight_events if not event.get("preflight_accepted", False)]
+                    if rejected:
+                        error.action_context = {
+                            "contract_id": "tft.engine.action-context",
+                            "contract_version": 1,
+                            "engine_instance_id": str(preflight_events[0]["engine_instance_id"]),
+                            "episode_id": int(preflight_events[0]["episode_id"]),
+                            "action_mask_contract_id": "tft.action-masks.packed",
+                            "action_mask_contract_version": 1,
+                            "events": [dict(event) for event in preflight_events],
+                            "rejected": True,
+                            "decision_advanced": False,
+                        }
+                        error.args = (
+                            "Native action preflight rejected the entire batch: " + "; ".join(
+                                f"player {event['player_id']}: {event.get('status_detail') or event['status_reason']}"
+                                for event in rejected
+                            ),
+                        )
+            except Exception:
+                # Preserve the original native exception if diagnostics fail.
+                pass
+            raise
+        return self._consume_step_result(result, source_snapshot)
 
     def adapt_opgg_compositions(self, catalog):
         """Map OP.GG unit keys through the native engine's loaded catalog."""
@@ -930,22 +1510,31 @@ class CppTFTLobbyWrapper:
         """Return apiName -> internal_id from the catalog loaded by native C++."""
         return dict(self._engine.get_champion_id_map())
 
-    def _get_action_masks(self, *, detach_arrays):
+    @classmethod
+    def _validate_action_masks_payload(cls, masks):
+        """Validate the native mask boundary without expanding packed buffers."""
+        if not isinstance(masks, np.ndarray):
+            raise TypeError("Action masks must arrive as the packed native NumPy carrier.")
+        expected = (cls.PLAYERS_PER_LOBBY, cls._PACKED_ACTION_MASK_WIDTH)
+        if masks.dtype != np.bool_ or masks.shape != expected:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={masks.dtype}, shape={masks.shape}, esperado bool{expected}."
+            )
+        masks.flags.writeable = False
+        return masks
+
+    def get_action_masks(self):
+        """Return detached named masks for Viewer and explicit inspection."""
         if self._last_action_masks is None:
             raise RuntimeError("Execute reset() antes de solicitar action masks.")
 
-        masks = self._copy_action_masks(
-            self._last_action_masks, detach_arrays=detach_arrays
-        )
+        masks = self._copy_action_masks(self._last_action_masks)
         if os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
             # Evaluation-only ablation: suppress item equip/transfer and craft
-            # actions. Copy only the type mask that is actually modified.
+            # actions in the detached viewer masks.
             for player_idx, player_masks in enumerate(masks):
-                type_mask = (
-                    player_masks["type_mask"]
-                    if detach_arrays
-                    else player_masks["type_mask"].copy()
-                )
+                type_mask = player_masks["type_mask"]
                 legal_types = np.flatnonzero(type_mask)
                 mandatory_anvil_choice = (
                     len(legal_types) == 1 and int(legal_types[0]) == 7
@@ -961,35 +1550,58 @@ class CppTFTLobbyWrapper:
                     )
                 player_masks["type_mask"] = type_mask
 
-        if not detach_arrays:
-            # The pybind arrays are Python-owned snapshots. Keep their buffers
-            # alive through the returned references and forbid consumer mutation;
-            # a later step replaces the wrapper's references, never overwrites
-            # these arrays.
-            for player_masks in masks:
-                for value in player_masks.values():
-                    value.flags.writeable = False
         return masks
 
-    def get_action_masks(self):
-        """Return detached masks for callers that may retain or mutate them."""
-        return self._get_action_masks(detach_arrays=True)
+    def get_packed_action_masks_for_training(self, *, apply_ablation=True):
+        """Borrow the native contiguous mask carrier without reconstructing player mappings."""
+        if self._last_action_masks is None:
+            raise RuntimeError("Execute reset() antes de solicitar action masks.")
+        packed = self._last_action_masks
+        if not isinstance(packed, np.ndarray):
+            raise TypeError("Training action masks must arrive from NativeDecisionBatch as a packed array.")
 
-    def get_action_masks_for_training(self):
-        """Borrow immutable masks for the Trainer; no per-player buffer copies."""
-        return self._get_action_masks(detach_arrays=False)
+        expected_shape = (
+            self.PLAYERS_PER_LOBBY,
+            self._PACKED_ACTION_MASK_WIDTH,
+        )
+        if packed.dtype != np.bool_ or packed.shape != expected_shape:
+            raise RuntimeError(
+                "Buffer compacto de action masks inválido: "
+                f"dtype={packed.dtype}, shape={packed.shape}, esperado bool{expected_shape}."
+            )
+
+        if apply_ablation and os.environ.get("TFT_ABLATE_ITEM_ACTIONS") == "1":
+            # The first nine packed values are the type mask. Copy only when
+            # this explicit evaluation ablation changes those values.
+            packed = packed.copy()
+            type_masks = packed[:, :9]
+            legal_counts = type_masks.sum(axis=1)
+            mandatory_anvil = (legal_counts == 1) & type_masks[:, 7]
+            type_masks[:, 7] &= mandatory_anvil
+            type_masks[:, 8] = False
+            if not type_masks.any(axis=1).all():
+                raise RuntimeError(
+                    "A ablação de ações de item removeu todas as ações legais "
+                    "do snapshot nativo; nenhuma ação substituta será inventada."
+                )
+
+        packed.flags.writeable = False
+        return packed
 
     def get_snapshot_metadata(self):
         """Return non-neural metadata for the exact observation/mask snapshot."""
         if self._last_snapshot_metadata is None:
             raise RuntimeError("Execute reset() antes de solicitar snapshot metadata.")
-        return copy.deepcopy(self._last_snapshot_metadata)
-
-    def get_player_liveness(self):
-        """Return authoritative per-player alive flags from the latest native result."""
-        if len(self._players) != self.PLAYERS_PER_LOBBY:
-            raise RuntimeError("Estado de jogadores incompleto; execute reset().")
-        return [bool(player.alive) for player in self._players]
+        metadata = self._last_snapshot_metadata
+        if "player_identity_envelopes" not in metadata:
+            # Native PPO already owns authoritative identities in its typed
+            # sidecar. Materialize compatibility envelopes only for callers
+            # explicitly requesting the expanded wrapper metadata API.
+            metadata = dict(metadata)
+            metadata["player_identity_envelopes"] = build_player_identity_envelopes(
+                metadata
+            )
+        return copy.deepcopy(metadata)
 
     def get_anti_loop_metrics(self):
         return dict(self._engine.get_anti_loop_metrics())
@@ -997,7 +1609,8 @@ class CppTFTLobbyWrapper:
 
     def close(self):
         if not self._closed:
-            self._engine.close()
+            if self._owns_engine:
+                self._engine.close()
             self._closed = True
 
     def get_public_state(self):
@@ -1007,8 +1620,20 @@ class CppTFTLobbyWrapper:
     def get_composition_diagnostics_jsonl(self):
         return list(self._engine.get_composition_diagnostics_jsonl())
 
+    def clear_composition_diagnostics(self):
+        self._engine.clear_composition_diagnostics()
+
+    def get_strategic_direction_pivot_audit_records(self):
+        return list(self._engine.get_strategic_direction_pivot_audit_records())
+
+    def clear_strategic_direction_pivot_audit_records(self):
+        self._engine.clear_strategic_direction_pivot_audit_records()
+
+    def drain_strategic_direction_pivot_audit_records(self):
+        return list(self._engine.drain_strategic_direction_pivot_audit_records())
+
     def set_strategic_direction_pivot_audit_path(self, path):
-        """Configure the session-local unified strategic Shadow JSONL sidecar."""
+        """Enable the in-memory strategic Shadow recorder drained into session SQLite."""
         self._engine.set_strategic_direction_pivot_audit_path(str(path))
 
     def get_audit_snapshot(self):

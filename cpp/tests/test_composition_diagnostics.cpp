@@ -29,6 +29,22 @@ int main() {
     first.write_jsonl(stream);
     assert(!stream.str().empty() && stream.str().back() == '\n');
 
+    CompositionDiagnosticRecorder no_active_recorder;
+    UnitPrioritySnapshot no_active_priorities;
+    LineupPlan no_active_lineup;
+    no_active_lineup.status = "not_evaluated";
+    no_active_lineup.status_reason = "no_active_composition";
+    CompositionActionEvaluation no_active_actions;
+    no_active_actions.status = "not_evaluated";
+    no_active_actions.status_reason = "no_active_composition";
+    const auto no_active_snapshot = no_active_recorder.capture(
+        1, std::nullopt, proposal, no_active_priorities, no_active_lineup,
+        evidence, no_active_actions);
+    assert(!no_active_snapshot.stale);
+    assert(no_active_snapshot.availability_status == "not_evaluated");
+    assert(no_active_snapshot.availability_reason == "no_active_composition");
+    assert(no_active_snapshot.to_json()["availability_status"] == "not_evaluated");
+
     CompositionCandidate candidate;
     candidate.composition_id = "comp-a"; candidate.set_id = "TFT18";
     candidate.target_board_size = 1; candidate.units = {{10, UnitRole::MainCarry, true, 80}};

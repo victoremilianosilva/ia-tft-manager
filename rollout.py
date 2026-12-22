@@ -1,18 +1,24 @@
-from collections.abc import Sequence
-import copy
+from collections.abc import Mapping, Sequence
+from math import prod
 
-from decision_identity import validate_player_identity_envelope
-
+import numpy as np
 import torch
 
-from action_contract import (
-    MASK_SHAPES,
-    MASK_SNAPSHOT_HASH_ALGORITHM,
-    ACTION_CONTRACT_ID, ACTION_CONTRACT_VERSION, ACTION_CONTRACT_HASH,
-    MASK_CONTRACT_ID, MASK_CONTRACT_VERSION, MASK_CONTRACT_HASH,
-    hash_mask_row,
+from engine_contracts import PLAYERS_PER_LOBBY
+from action_contract import MASK_SHAPES
+
+from semantic_observation import (
+    SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, SEMANTIC_TRAIT_SLOTS,
+    SEMANTIC_STATE_CONTRACT_ID, semantic_item_state_tensors,
 )
-from semantic_observation import SEMANTIC_NUMERIC_DIM, SEMANTIC_ENTITY_SLOTS, semantic_item_state_tensors
+from hierarchical_rollout_contract import (
+    HIERARCHICAL_ROLLOUT_CONTRACT_ID,
+    HIERARCHICAL_ROLLOUT_CONTRACT_VERSION,
+    STRATEGY_CHOICES,
+    UNKNOWN_STRATEGY,
+    UNKNOWN_PLAN_VERSION,
+    UNKNOWN_TARGET_LEVEL,
+)
 
 
 class RolloutBuffer:
@@ -82,12 +88,9 @@ class RolloutBuffer:
         obs_dim,
         action_dim,
         device,
-        mask_shapes=None,
-        semantic_numeric_dim=SEMANTIC_NUMERIC_DIM,
-        semantic_entity_slots=SEMANTIC_ENTITY_SLOTS,
-        require_semantic_state=False,
+        recurrent_hidden_size=512,
     ):
-        self.device = device
+        self.device = torch.device(device)
 
         self.num_steps = int(num_steps)
 
@@ -110,22 +113,30 @@ class RolloutBuffer:
 
         self.num_envs = int(num_envs)
 
-        self.obs_dim = int(obs_dim)
+        if isinstance(obs_dim, bool) or int(obs_dim) != 1 or obs_dim != 1:
+            raise ValueError("Native PPO RolloutBuffer observations must use the [batch, 1] carrier.")
+        self.obs_dim = 1
         self.action_dim = int(action_dim)
-        self.semantic_numeric_dim = int(semantic_numeric_dim)
-        self.semantic_entity_slots = int(semantic_entity_slots)
-        self.require_semantic_state = bool(require_semantic_state)
-        if self.semantic_numeric_dim <= 0 or self.semantic_entity_slots <= 0:
-            raise ValueError("semantic projection dimensions must be positive")
+        self.recurrent_hidden_size = int(recurrent_hidden_size)
+        if self.recurrent_hidden_size <= 0:
+            raise ValueError("recurrent_hidden_size must be > 0")
+        self.semantic_numeric_dim = SEMANTIC_NUMERIC_DIM
+        self.semantic_entity_slots = SEMANTIC_ENTITY_SLOTS
 
         self.total_transitions = (
             self.num_steps * self.num_envs
         )
 
         self.ptr = 0
-        # Compact per-transition sidecar. Each row owns one decision/result/next
-        # record; equal result/next envelopes share one owned object.
-        self._metadata_records = [None for _ in range(self.num_steps)]
+        self._recurrent_chunk_cache = {}
+        # Native transitions retain one lobby-level sidecar with pinned C++
+        # owners; no per-player snapshot dictionaries or deepcopy are created.
+        self._native_metadata_records = [None for _ in range(self.num_steps)]
+        # Source action event IDs map to the exact PPO row that produced them.
+        self._temporal_source_indices = {}
+        # Each populated row maps to its latest strategy boundary without GPU scalar reads.
+        self._strategy_source_indices = {}
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
 
         # ============================================================
         # DADOS PRINCIPAIS
@@ -199,12 +210,14 @@ class RolloutBuffer:
         )
 
         self.values = torch.zeros(
-            (
-                self.num_steps,
-                self.num_envs
-            ),
-            dtype=torch.float32,
-            device=self.device
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        # Detached pre-decision state for exact recurrent PPO replay.
+        self.recurrent_states = torch.zeros(
+            (self.num_steps, self.num_envs, self.recurrent_hidden_size), dtype=torch.float32, device=self.device
+        )
+        self.episode_starts = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.bool, device=self.device
         )
 
         self.semantic_numeric = torch.zeros(
@@ -217,6 +230,23 @@ class RolloutBuffer:
             dtype=torch.long,
             device=self.device,
         )
+        self.semantic_trait_ids = torch.zeros(
+            (self.num_steps, self.num_envs, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS),
+            dtype=torch.long,
+            device=self.device,
+        )
+        self.composition_candidate_features = torch.zeros(
+            (self.num_steps, self.num_envs, 32, 16),
+            dtype=torch.float32, device=self.device,
+        )
+        self.composition_candidate_mask = torch.zeros(
+            (self.num_steps, self.num_envs, 32),
+            dtype=torch.bool, device=self.device,
+        )
+        self.composition_candidate_identities = [
+            [[None for _ in range(32)] for _ in range(self.num_envs)]
+            for _ in range(self.num_steps)
+        ]
 
         # ============================================================
         # GAE / RETURNS
@@ -246,28 +276,563 @@ class RolloutBuffer:
             device=self.device,
         )
         self.optimization_valid = torch.zeros_like(self.trajectory_valid)
-        # Backwards-compatible alias for historical PPO batch eligibility.
-        self.valid = self.optimization_valid
+
+        # Hierarchical decisions are sparse strategic events attached to the
+        # ordinary per-player action timeline. Strategy masks/log-probabilities
+        # are populated only at strategic decision rows; active strategy and
+        # composition-plan context are retained on every action row.
+        self.strategy_actions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_STRATEGY,
+            dtype=torch.long, device=self.device,
+        )
+        self.strategy_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_logits = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.float32, device=self.device,
+        )
+        self.strategy_probabilities = torch.zeros_like(self.strategy_logits)
+        self.strategy_masks = torch.zeros(
+            (self.num_steps, self.num_envs, len(STRATEGY_CHOICES)),
+            dtype=torch.bool, device=self.device,
+        )
+        self.strategy_context = torch.zeros(
+            (self.num_steps, self.num_envs, 2), dtype=torch.float32, device=self.device
+        )
+        self.strategy_novelty = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.strategy_boundary_reason = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.long, device=self.device
+        )
+        self.strategy_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.composition_actions = torch.full(
+            (self.num_steps, self.num_envs), -1, dtype=torch.long, device=self.device
+        )
+        self.composition_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.composition_logits = torch.zeros(
+            (self.num_steps, self.num_envs, 32), dtype=torch.float32, device=self.device
+        )
+        self.composition_probabilities = torch.zeros_like(self.composition_logits)
+        self.composition_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_composition_features = torch.zeros(
+            (self.num_steps, self.num_envs, 16), dtype=torch.float32, device=self.device
+        )
+        self.target_level_actions = torch.full(
+            (self.num_steps, self.num_envs), -1, dtype=torch.long, device=self.device
+        )
+        self.target_level_logprobs = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        self.target_level_logits = torch.zeros(
+            (self.num_steps, self.num_envs, 10), dtype=torch.float32, device=self.device
+        )
+        self.target_level_probabilities = torch.zeros_like(self.target_level_logits)
+        self.target_level_masks = torch.zeros(
+            (self.num_steps, self.num_envs, 10), dtype=torch.bool, device=self.device
+        )
+        self.target_level_decision_valid = torch.zeros_like(self.trajectory_valid)
+        self.active_target_levels = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_TARGET_LEVEL,
+            dtype=torch.long, device=self.device,
+        )
+        self.active_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
+        self.previous_strategies = torch.full_like(
+            self.strategy_actions, UNKNOWN_STRATEGY
+        )
+        self.composition_plan_versions = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_PLAN_VERSION,
+            dtype=torch.long, device=self.device,
+        )
+        self.target_levels = torch.full(
+            (self.num_steps, self.num_envs), UNKNOWN_TARGET_LEVEL,
+            dtype=torch.long, device=self.device,
+        )
+        self.plan_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_transition = torch.zeros_like(self.trajectory_valid)
+        self.strategy_advantages = torch.zeros(
+            (self.num_steps, self.num_envs), dtype=torch.float32, device=self.device
+        )
+        # Strategic-only reward ownership is separate from concrete action reward.
+        # Delayed strategic-coherence credit is transferred here exactly once.
+        self.strategy_rewards = torch.zeros_like(self.strategy_advantages)
+        self.strategy_returns = torch.zeros_like(self.strategy_advantages)
+        self.composition_plan_identities = [
+            [None for _ in range(self.num_envs)] for _ in range(self.num_steps)
+        ]
+        self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
 
         # ============================================================
-        # ACTION MASKS
+        # PACKED ACTION MASKS
         # ============================================================
+        # Keep every action mask in one bool carrier. Named masks are views
+        # over this storage and are materialized only as lightweight views
+        # when the policy/minibatch interface requests them.
+        self._mask_shapes = {
+            name: tuple(shape) for name, shape in MASK_SHAPES.items()
+        }
+        self._mask_offsets = {}
+        mask_width = 0
+        for name, shape in self._mask_shapes.items():
+            width = prod(shape)
+            self._mask_offsets[name] = (mask_width, width)
+            mask_width += width
 
-        self.masks = {}
+        self._mask_buffer = torch.zeros(
+            (self.num_steps, self.num_envs, mask_width),
+            dtype=torch.bool,
+            device=self.device,
+        )
 
-        if mask_shapes is not None:
+    @property
+    def masks(self):
+        """Named, zero-copy views over the single packed action-mask carrier."""
+        return {
+            name: self._mask_buffer[
+                ..., offset:offset + width
+            ].view(self.num_steps, self.num_envs, *self._mask_shapes[name])
+            for name, (offset, width) in self._mask_offsets.items()
+        }
 
-            for name, shape in mask_shapes.items():
+    def _store_hierarchical_decision(self, payload, episode_start):
+        self.strategy_rewards[self.ptr].zero_()
+        present = payload is not None
+        if (
+            self._hierarchical_metadata_present is not None
+            and self._hierarchical_metadata_present != present
+        ):
+            raise ValueError("A rollout cannot mix action-only and hierarchical decision rows.")
 
-                self.masks[name] = torch.zeros(
-                    (
-                        self.num_steps,
-                        self.num_envs,
-                        *shape
-                    ),
-                    dtype=torch.bool,
-                    device=self.device
+        if not present:
+            if self._hierarchical_metadata_present is None:
+                self._hierarchical_metadata_present = False
+            self.strategy_actions[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.strategy_logprobs[self.ptr].zero_()
+            self.strategy_logits[self.ptr].zero_()
+            self.strategy_probabilities[self.ptr].zero_()
+            self.strategy_masks[self.ptr].zero_()
+            self.strategy_context[self.ptr].zero_()
+            self.strategy_novelty[self.ptr].zero_()
+            self.strategy_boundary_reason[self.ptr].zero_()
+            self.strategy_decision_valid[self.ptr].zero_()
+            self.composition_actions[self.ptr].fill_(-1)
+            self.composition_logprobs[self.ptr].zero_()
+            self.composition_logits[self.ptr].zero_()
+            self.composition_probabilities[self.ptr].zero_()
+            self.composition_decision_valid[self.ptr].zero_()
+            self.active_composition_features[self.ptr].zero_()
+            self.target_level_actions[self.ptr].fill_(-1)
+            self.target_level_logprobs[self.ptr].zero_()
+            self.target_level_logits[self.ptr].zero_()
+            self.target_level_probabilities[self.ptr].zero_()
+            self.target_level_masks[self.ptr].zero_()
+            self.target_level_decision_valid[self.ptr].zero_()
+            self.active_target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
+            self.active_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.previous_strategies[self.ptr].fill_(UNKNOWN_STRATEGY)
+            self.composition_plan_versions[self.ptr].fill_(UNKNOWN_PLAN_VERSION)
+            self.target_levels[self.ptr].fill_(UNKNOWN_TARGET_LEVEL)
+            self.plan_transition[self.ptr].zero_()
+            self.strategy_transition[self.ptr].zero_()
+            self.composition_plan_identities[self.ptr] = [None] * self.num_envs
+            for agent in range(self.num_envs):
+                self._latest_strategy_source_indices[agent] = None
+                self._strategy_source_indices[(self.ptr, agent)] = None
+            return
+
+        if not isinstance(payload, Mapping):
+            raise TypeError("hierarchical_decision must be a mapping.")
+        if (
+            payload.get("contract_id") != HIERARCHICAL_ROLLOUT_CONTRACT_ID
+            or payload.get("contract_version") != HIERARCHICAL_ROLLOUT_CONTRACT_VERSION
+        ):
+            raise ValueError("Unsupported hierarchical rollout decision contract.")
+
+        tensor_fields = {
+            "strategy_actions": (self.strategy_actions, torch.long),
+            "strategy_logprobs": (self.strategy_logprobs, torch.float32),
+            "strategy_logits": (self.strategy_logits, torch.float32),
+            "strategy_probabilities": (self.strategy_probabilities, torch.float32),
+            "strategy_masks": (self.strategy_masks, torch.bool),
+            "strategy_context": (self.strategy_context, torch.float32),
+            "strategy_novelty": (self.strategy_novelty, torch.float32),
+            "strategy_boundary_reason": (self.strategy_boundary_reason, torch.long),
+            "strategy_decision_valid": (self.strategy_decision_valid, torch.bool),
+            "composition_actions": (self.composition_actions, torch.long),
+            "composition_logprobs": (self.composition_logprobs, torch.float32),
+            "composition_logits": (self.composition_logits, torch.float32),
+            "composition_probabilities": (self.composition_probabilities, torch.float32),
+            "composition_decision_valid": (self.composition_decision_valid, torch.bool),
+            "active_composition_features": (self.active_composition_features, torch.float32),
+            "target_level_actions": (self.target_level_actions, torch.long),
+            "target_level_logprobs": (self.target_level_logprobs, torch.float32),
+            "target_level_logits": (self.target_level_logits, torch.float32),
+            "target_level_probabilities": (self.target_level_probabilities, torch.float32),
+            "target_level_masks": (self.target_level_masks, torch.bool),
+            "target_level_decision_valid": (self.target_level_decision_valid, torch.bool),
+            "active_target_levels": (self.active_target_levels, torch.long),
+            "active_strategies": (self.active_strategies, torch.long),
+            "previous_strategies": (self.previous_strategies, torch.long),
+            "composition_plan_versions": (self.composition_plan_versions, torch.long),
+            "target_levels": (self.target_levels, torch.long),
+            "plan_transition": (self.plan_transition, torch.bool),
+            "strategy_transition": (self.strategy_transition, torch.bool),
+        }
+        values = {}
+        for name, (storage, dtype) in tensor_fields.items():
+            optional_fields = {
+                "strategy_context", "strategy_novelty", "strategy_boundary_reason",
+                "strategy_logits", "strategy_probabilities",
+                "composition_logits", "composition_probabilities",
+                "composition_actions", "composition_logprobs", "composition_decision_valid",
+                "active_composition_features", "target_level_actions", "target_level_logprobs",
+                "target_level_logits", "target_level_probabilities", "target_level_masks",
+                "target_level_decision_valid", "active_target_levels",
+            }
+            if name not in payload and name not in optional_fields:
+                raise ValueError(f"hierarchical_decision is missing {name}.")
+            raw_value = payload.get(name)
+            if raw_value is None and name == "strategy_context":
+                raw_value = torch.zeros(
+                    (self.num_envs, 2), dtype=torch.float32, device=self.device
                 )
+            elif raw_value is None and name in {"strategy_logits", "strategy_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, len(STRATEGY_CHOICES)),
+                    dtype=torch.float32, device=self.device,
+                )
+            elif raw_value is None and name in {"composition_logits", "composition_probabilities"}:
+                raw_value = torch.zeros(
+                    (self.num_envs, 32), dtype=torch.float32, device=self.device
+                )
+            elif raw_value is None and name == "composition_actions":
+                raw_value = torch.full(
+                    (self.num_envs,), -1, dtype=torch.long, device=self.device
+                )
+            elif raw_value is None and name == "composition_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "composition_logprobs":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "active_composition_features":
+                raw_value = torch.zeros((self.num_envs, 16), dtype=torch.float32, device=self.device)
+            elif raw_value is None and name in {"target_level_logits", "target_level_probabilities"}:
+                raw_value = torch.zeros((self.num_envs, 10), dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "target_level_masks":
+                raw_value = torch.zeros((self.num_envs, 10), dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "target_level_actions":
+                raw_value = torch.full((self.num_envs,), -1, dtype=torch.long, device=self.device)
+            elif raw_value is None and name == "target_level_logprobs":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "target_level_decision_valid":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+            elif raw_value is None and name == "active_target_levels":
+                raw_value = torch.full((self.num_envs,), UNKNOWN_TARGET_LEVEL, dtype=torch.long, device=self.device)
+            elif raw_value is None and name == "strategy_novelty":
+                raw_value = torch.zeros(self.num_envs, dtype=torch.float32, device=self.device)
+            elif raw_value is None and name == "strategy_boundary_reason":
+                raw_value = self._to_tensor(
+                    payload["strategy_decision_valid"], dtype=torch.long
+                )
+            value = self._to_tensor(raw_value, dtype=dtype)
+            expected_shape = (self.num_envs, *storage.shape[2:])
+            if tuple(value.shape) != expected_shape:
+                raise ValueError(
+                    f"hierarchical_decision.{name} must have shape {expected_shape}; "
+                    f"received {tuple(value.shape)}."
+                )
+            values[name] = value
+        # Validate the compact per-agent sidecar with one device-to-host
+        # synchronization, rather than synchronizing once per field/player.
+        validation_columns = [
+            values["strategy_actions"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_logprobs"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_masks"].to(dtype=torch.float64),
+            values["strategy_decision_valid"].to(dtype=torch.float64).unsqueeze(1),
+            values["active_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["previous_strategies"].to(dtype=torch.float64).unsqueeze(1),
+            values["composition_plan_versions"].to(dtype=torch.float64).unsqueeze(1),
+            values["target_levels"].to(dtype=torch.float64).unsqueeze(1),
+            values["plan_transition"].to(dtype=torch.float64).unsqueeze(1),
+            values["strategy_transition"].to(dtype=torch.float64).unsqueeze(1),
+            self.optimization_valid[self.ptr].to(dtype=torch.float64).unsqueeze(1),
+            episode_start.to(dtype=torch.float64).unsqueeze(1),
+        ]
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_columns = [
+                self.active_strategies[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.composition_plan_versions[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+                self.target_levels[self.ptr - 1].to(dtype=torch.float64).unsqueeze(1),
+            ]
+        else:
+            previous_columns = [
+                torch.full((self.num_envs, 1), UNKNOWN_STRATEGY, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_PLAN_VERSION, dtype=torch.float64, device=self.device),
+                torch.full((self.num_envs, 1), UNKNOWN_TARGET_LEVEL, dtype=torch.float64, device=self.device),
+            ]
+        packed = torch.cat(
+            validation_columns + previous_columns
+            + [
+                values["strategy_context"].to(dtype=torch.float64),
+                values["strategy_boundary_reason"].to(dtype=torch.float64).unsqueeze(1),
+                values["strategy_novelty"].to(dtype=torch.float64).unsqueeze(1),
+            ],
+            dim=1,
+        ).detach().cpu().numpy()
+        if (
+            not np.isfinite(packed[:, 19:21]).all()
+            or np.any((packed[:, 19] < 0.0) | (packed[:, 19] > 2.0))
+            or np.any((packed[:, 20] < -1.0) | (packed[:, 20] > 1.0))
+        ):
+            raise ValueError("hierarchical strategy_context must contain bounded finite age/outcome values.")
+        if not np.isfinite(packed[:, 22]).all() or np.any(packed[:, 22] < 0.0):
+            raise ValueError("hierarchical strategy novelty must be finite and non-negative.")
+
+        strategy_actions = packed[:, 0].astype(np.int64)
+        strategy_logprobs = packed[:, 1]
+        strategy_masks = packed[:, 2:2 + len(STRATEGY_CHOICES)] > 0.5
+        decision_valid = packed[:, 7] > 0.5
+        active_strategies = packed[:, 8].astype(np.int64)
+        previous_strategies = packed[:, 9].astype(np.int64)
+        plan_versions = packed[:, 10].astype(np.int64)
+        target_levels = packed[:, 11].astype(np.int64)
+        plan_transition = packed[:, 12] > 0.5
+        strategy_transition = packed[:, 13] > 0.5
+        boundary_reasons = packed[:, 21].astype(np.int64)
+        if np.any(packed[:, 21] != boundary_reasons):
+            raise ValueError("strategy_boundary_reason must contain integer reason codes.")
+        optimization_valid = packed[:, 14] > 0.5
+        episode_start_np = packed[:, 15] > 0.5
+        previous_active = packed[:, 16].astype(np.int64)
+        previous_versions = packed[:, 17].astype(np.int64)
+        previous_targets = packed[:, 18].astype(np.int64)
+
+        if not np.isfinite(strategy_logprobs).all():
+            raise ValueError("hierarchical strategy log-probabilities must be finite.")
+        strategy_logits = values["strategy_logits"].detach().cpu().numpy()
+        strategy_probabilities = values["strategy_probabilities"].detach().cpu().numpy()
+        diagnostics_present = (
+            "strategy_logits" in payload and payload.get("strategy_logits") is not None
+            and "strategy_probabilities" in payload
+            and payload.get("strategy_probabilities") is not None
+        )
+        if not np.isfinite(strategy_logits).all() or not np.isfinite(strategy_probabilities).all():
+            raise ValueError("strategy decision diagnostics must contain finite logits/probabilities.")
+        if diagnostics_present:
+            if np.any(strategy_probabilities < 0.0) or np.any(strategy_probabilities > 1.0):
+                raise ValueError("strategy probabilities must be in [0, 1].")
+            selected_decision_rows = np.flatnonzero(decision_valid)
+            if selected_decision_rows.size:
+                probability_sums = strategy_probabilities[selected_decision_rows].sum(axis=1)
+                if not np.allclose(probability_sums, 1.0, rtol=1e-5, atol=1e-6):
+                    raise ValueError("Each strategic decision must retain a normalized probability distribution.")
+                selected_action_probs = strategy_probabilities[
+                    selected_decision_rows, strategy_actions[selected_decision_rows]
+                ]
+                if np.any(selected_action_probs <= 0.0):
+                    raise ValueError("Selected strategy must have positive recorded probability.")
+            non_decision_probability_rows = np.flatnonzero(~decision_valid)
+            if non_decision_probability_rows.size and np.any(
+                strategy_probabilities[non_decision_probability_rows] != 0.0
+            ):
+                raise ValueError("Non-decision rows must not carry strategy probabilities.");
+        if np.any(decision_valid & ~optimization_valid):
+            raise ValueError("Strategic decisions must belong to optimization-valid rollout rows.")
+        if np.any((strategy_actions < UNKNOWN_STRATEGY) | (strategy_actions >= len(STRATEGY_CHOICES))):
+            raise ValueError("strategy_actions contains an unsupported strategy index.")
+        if np.any((active_strategies < UNKNOWN_STRATEGY) | (active_strategies >= len(STRATEGY_CHOICES))):
+            raise ValueError("active_strategies contains an unsupported strategy index.")
+        if np.any((previous_strategies < UNKNOWN_STRATEGY) | (previous_strategies >= len(STRATEGY_CHOICES))):
+            raise ValueError("previous_strategies contains an unsupported strategy index.")
+        if np.any(plan_versions < UNKNOWN_PLAN_VERSION):
+            raise ValueError("composition plan versions must be >= -1.")
+        if np.any((target_levels != UNKNOWN_TARGET_LEVEL) & ((target_levels < 1) | (target_levels > 10))):
+            raise ValueError("target_levels must be unknown (-1) or between 1 and 10.")
+        if np.any((boundary_reasons < 0) | (boundary_reasons > 7)):
+            raise ValueError("strategy_boundary_reason contains an unsupported reason code.")
+        if np.any(decision_valid != (boundary_reasons > 0)):
+            raise ValueError("strategy_boundary_reason must exactly identify strategic decision rows.")
+        if np.any(strategy_transition & ~decision_valid):
+            raise ValueError("strategy_transition requires a valid strategic decision.")
+        if np.any(strategy_transition != (previous_strategies != active_strategies)):
+            raise ValueError("strategy_transition must exactly mark pre-decision to active-strategy changes.")
+        if np.any(~decision_valid & (previous_strategies != active_strategies)):
+            raise ValueError("Active strategy may change only on a valid strategic decision row.")
+
+        selected_rows = np.flatnonzero(decision_valid)
+        has_decisions = bool(selected_rows.size)
+        if has_decisions:
+            selected_actions = strategy_actions[selected_rows]
+            if np.any(selected_actions < 0) or np.any(selected_actions >= len(STRATEGY_CHOICES)):
+                raise ValueError("Every strategic decision must select a supported strategy.")
+            if not strategy_masks[selected_rows, selected_actions].all():
+                raise ValueError("Every strategic action must be enabled by its strategy mask.")
+            if not strategy_masks[selected_rows].any(axis=1).all():
+                raise ValueError("A valid strategic decision must have at least one available strategy.")
+            if not np.array_equal(active_strategies[selected_rows], selected_actions):
+                raise ValueError("active_strategies must equal the selected strategy on decision rows.")
+
+        non_decision_rows = np.flatnonzero(~decision_valid)
+        if non_decision_rows.size:
+            if np.any(strategy_actions[non_decision_rows] != UNKNOWN_STRATEGY):
+                raise ValueError("Non-decision rows must use the unknown strategy-action sentinel.")
+            if np.any(strategy_logprobs[non_decision_rows] != 0):
+                raise ValueError("Non-decision rows must not carry a strategy log-probability.")
+            if strategy_masks[non_decision_rows].any():
+                raise ValueError("Strategy masks are only valid on strategic decision rows.")
+
+        if not torch.isfinite(values["active_composition_features"]).all():
+            raise ValueError("Active composition features must be finite.")
+        if not torch.isfinite(values["target_level_logprobs"]).all() or not torch.isfinite(values["target_level_logits"]).all() or not torch.isfinite(values["target_level_probabilities"]).all():
+            raise ValueError("Target-level policy diagnostics must be finite.")
+        composition_actions = values["composition_actions"].detach().cpu().numpy()
+        composition_logprobs = values["composition_logprobs"].detach().cpu().numpy()
+        composition_decision_valid = values["composition_decision_valid"].detach().cpu().numpy()
+        composition_logits = values["composition_logits"].detach().cpu().numpy()
+        composition_probabilities = values["composition_probabilities"].detach().cpu().numpy()
+        if np.any(composition_decision_valid & ~decision_valid):
+            raise ValueError("Composition decisions must occur at a valid strategic decision boundary.")
+        if not np.isfinite(composition_logprobs).all():
+            raise ValueError("Composition decision log-probabilities must be finite.")
+        if not np.isfinite(composition_logits).all() or not np.isfinite(composition_probabilities).all():
+            raise ValueError("Composition decision diagnostics must be finite.")
+        selected_composition_rows = np.flatnonzero(composition_decision_valid)
+        if selected_composition_rows.size:
+            selected_composition_actions = composition_actions[selected_composition_rows]
+            if np.any((selected_composition_actions < 0) | (selected_composition_actions >= 32)):
+                raise ValueError("Composition action index is outside the candidate sidecar.")
+            legal_candidates = self.composition_candidate_mask[self.ptr][selected_composition_rows].detach().cpu().numpy()
+            if not legal_candidates[np.arange(selected_composition_rows.size), selected_composition_actions].all():
+                raise ValueError("Selected composition candidate is blocked by its stored mask.")
+            selected_probabilities = composition_probabilities[
+                selected_composition_rows, selected_composition_actions
+            ]
+            if np.any(selected_probabilities <= 0.0):
+                raise ValueError("Selected composition candidate must have positive recorded probability.")
+            if not np.allclose(
+                composition_probabilities[selected_composition_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Composition candidate probabilities must be normalized.")
+        non_composition_rows = np.flatnonzero(~composition_decision_valid)
+        if non_composition_rows.size and (
+            np.any(composition_actions[non_composition_rows] != -1)
+            or np.any(composition_logprobs[non_composition_rows] != 0.0)
+            or np.any(composition_probabilities[non_composition_rows] != 0.0)
+        ):
+            raise ValueError("Non-decision rows must not carry composition policy payloads.")
+
+        target_level_actions = values["target_level_actions"].detach().cpu().numpy()
+        target_level_logprobs = values["target_level_logprobs"].detach().cpu().numpy()
+        target_level_decision_valid = values["target_level_decision_valid"].detach().cpu().numpy()
+        target_level_probabilities = values["target_level_probabilities"].detach().cpu().numpy()
+        target_level_masks = values["target_level_masks"].detach().cpu().numpy()
+        active_target_levels = values["active_target_levels"].detach().cpu().numpy()
+        if np.any(target_level_decision_valid & ~decision_valid):
+            raise ValueError("Target-level decisions must occur at a valid strategic decision boundary.")
+        if np.any((active_target_levels != UNKNOWN_TARGET_LEVEL) & ((active_target_levels < 1) | (active_target_levels > 10))):
+            raise ValueError("Active target levels must be unknown (-1) or between 1 and 10.")
+        selected_target_rows = np.flatnonzero(target_level_decision_valid)
+        if selected_target_rows.size:
+            selected_levels = target_level_actions[selected_target_rows]
+            if np.any((selected_levels < 1) | (selected_levels > 10)):
+                raise ValueError("Target-level action must be an integer from 1 through 10.")
+            if not target_level_masks[
+                selected_target_rows, selected_levels - 1
+            ].all():
+                raise ValueError("Selected target level is blocked by its stored legal-level mask.")
+            if not target_level_masks[selected_target_rows].any(axis=1).all():
+                raise ValueError("Every target-level decision must retain at least one legal level.")
+            if np.any(target_level_probabilities[selected_target_rows, selected_levels - 1] <= 0.0):
+                raise ValueError("Selected target level must have positive recorded probability.")
+            if np.any(
+                target_level_probabilities[selected_target_rows][~target_level_masks[selected_target_rows]] != 0.0
+            ):
+                raise ValueError("Illegal target levels must have zero recorded probability.")
+            if not np.allclose(
+                target_level_probabilities[selected_target_rows].sum(axis=1),
+                1.0, rtol=1e-5, atol=1e-6,
+            ):
+                raise ValueError("Target-level probabilities must be normalized.")
+            if not np.array_equal(active_target_levels[selected_target_rows], selected_levels):
+                raise ValueError("Active target levels must equal the selected level on decision rows.")
+        non_target_rows = np.flatnonzero(~target_level_decision_valid)
+        if non_target_rows.size and (
+            np.any(target_level_actions[non_target_rows] != -1)
+            or np.any(target_level_logprobs[non_target_rows] != 0.0)
+            or np.any(target_level_probabilities[non_target_rows] != 0.0)
+            or target_level_masks[non_target_rows].any()
+        ):
+            raise ValueError("Non-decision rows must not carry target-level policy payloads.")
+
+        identities = payload.get("composition_plan_identities")
+        if (
+            not isinstance(identities, Sequence)
+            or isinstance(identities, (str, bytes))
+            or len(identities) != self.num_envs
+        ):
+            raise ValueError("composition_plan_identities must contain one identity per agent.")
+        normalized_identities = []
+        for index, identity in enumerate(identities):
+            if identity is not None and (
+                not isinstance(identity, str)
+                or len(identity) != 64
+                or any(character not in "0123456789abcdef" for character in identity.lower())
+            ):
+                raise ValueError("Composition plan identities must be SHA-256 hex strings or None.")
+            if identity is None and plan_versions[index] != UNKNOWN_PLAN_VERSION:
+                raise ValueError("Missing composition identity requires an unknown plan version.")
+            if identity is not None and plan_versions[index] < 0:
+                raise ValueError("A known composition identity requires a non-negative plan version.")
+            normalized_identities.append(identity.lower() if identity is not None else None)
+
+        if self.ptr > 0 and self._hierarchical_metadata_present:
+            previous_identities = self.composition_plan_identities[self.ptr - 1]
+            for agent in range(self.num_envs):
+                if episode_start_np[agent]:
+                    continue
+                current_plan_changed = (
+                    previous_identities[agent] != normalized_identities[agent]
+                    or previous_versions[agent] != plan_versions[agent]
+                    or previous_targets[agent] != target_levels[agent]
+                )
+                if current_plan_changed and not plan_transition[agent]:
+                    raise ValueError("Composition plan changed without a plan_transition marker.")
+                if plan_transition[agent] and not current_plan_changed:
+                    raise ValueError("plan_transition was set without a composition plan revision.")
+                if (
+                    plan_transition[agent]
+                    and plan_versions[agent] >= 0
+                    and previous_versions[agent] >= 0
+                    and plan_versions[agent] <= previous_versions[agent]
+                ):
+                    raise ValueError("Composition plan revisions must increase the plan version.")
+                if previous_strategies[agent] != previous_active[agent]:
+                    raise ValueError("previous_strategies does not match the preceding active strategy.")
+                strategy_changed = previous_active[agent] != active_strategies[agent]
+                if strategy_changed != strategy_transition[agent]:
+                    raise ValueError("Active strategy changes and strategy_transition markers are inconsistent.")
+                if strategy_changed and not decision_valid[agent]:
+                    raise ValueError("Active strategy may change only on a valid strategic decision row.")
+
+        for name, value in values.items():
+            getattr(self, name)[self.ptr].copy_(value)
+        self.composition_plan_identities[self.ptr] = normalized_identities
+        for agent in range(self.num_envs):
+            if episode_start_np[agent]:
+                self._latest_strategy_source_indices[agent] = None
+            if decision_valid[agent]:
+                self._latest_strategy_source_indices[agent] = (self.ptr, agent)
+            self._strategy_source_indices[(self.ptr, agent)] = self._latest_strategy_source_indices[agent]
+        if has_decisions:
+            self._has_strategic_decisions = True
+        if self._hierarchical_metadata_present is None:
+            self._hierarchical_metadata_present = True
 
     # =================================================================
     # ADD
@@ -282,14 +847,15 @@ class RolloutBuffer:
         dones,
         values,
         masks_dict,
-        valid=None,
-        snapshot_metadata=None,
-        result_snapshot_metadata=None,
-        next_snapshot_metadata=None,
         semantic_state=None,
         trajectory_valid=None,
         optimization_valid=None,
-    ):
+        native_metadata=None,
+        semantic_state_finite_validated=False,
+        recurrent_state=None,
+        episode_start=None,
+        hierarchical_decision=None,
+    ): 
         """
         Adiciona uma transição de todos os agentes.
 
@@ -309,7 +875,7 @@ class RolloutBuffer:
 
         Onde:
 
-            num_agents = num_lobbies * 8
+            num_agents = num_lobbies * PLAYERS_PER_LOBBY
         """
         if self.ptr >= self.num_steps:
             raise RuntimeError(
@@ -318,14 +884,9 @@ class RolloutBuffer:
                 f"num_steps={self.num_steps}"
             )
 
-        if valid is not None and optimization_valid is not None:
-            raise ValueError("Use valid (legado) ou optimization_valid, não ambos.")
         if optimization_valid is None:
-            optimization_valid = valid
-        if optimization_valid is None:
-            optimization_valid = torch.ones(
-                self.num_envs, dtype=torch.bool, device=self.device
-            )
+            optimization_valid = self.optimization_valid[self.ptr]
+            optimization_valid.fill_(True)
         else:
             optimization_valid = self._to_tensor(optimization_valid, dtype=torch.bool)
 
@@ -344,6 +905,7 @@ class RolloutBuffer:
 
         self.trajectory_valid[self.ptr].copy_(trajectory_valid)
         self.optimization_valid[self.ptr].copy_(optimization_valid)
+        self._recurrent_chunk_cache.clear()
 
         # ============================================================
         # CONVERSÃO PARA TENSOR
@@ -391,364 +953,200 @@ class RolloutBuffer:
             dones,
             values
         )
+        native_metadata_present = native_metadata is not None
+        if semantic_state_finite_validated and not native_metadata_present:
+            raise ValueError(
+                "Only native transition carriers may reuse prior semantic finiteness validation."
+            )
 
-        if semantic_state is None:
-            if self.require_semantic_state:
-                raise ValueError("Native PPO rollout requires semantic_state v8 for every transition.")
-            semantic_numeric = torch.zeros(
-                (self.num_envs, self.semantic_numeric_dim),
-                dtype=torch.float32,
-                device=self.device,
-            )
-            semantic_champion_ids = torch.zeros(
-                (self.num_envs, self.semantic_entity_slots),
-                dtype=torch.long,
-                device=self.device,
-            )
-        else:
-            if not isinstance(semantic_state, dict):
-                raise TypeError("semantic_state must be a mapping")
-            semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
-            semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
-            if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
-                raise ValueError("semantic numeric batch has an incompatible shape")
-            if tuple(semantic_champion_ids.shape) != (self.num_envs, self.semantic_entity_slots):
-                raise ValueError("semantic champion ID batch has an incompatible shape")
-            if not torch.isfinite(semantic_numeric).all():
-                raise ValueError("semantic numeric batch contains NaN or infinity")
-            if semantic_champion_ids.numel() and (semantic_champion_ids < 0).any():
-                raise ValueError("semantic champion IDs must be non-negative")
-            item_state = semantic_state.get("items")
-            if not isinstance(item_state, dict):
-                raise ValueError("semantic item/anvil tensors are required for native rollout rows")
-            expected_item_state = semantic_item_state_tensors(semantic_numeric)
-            if set(item_state) != set(expected_item_state):
-                raise ValueError("semantic item/anvil tensor fields do not match the v6 contract")
-            for field, expected_value in expected_item_state.items():
-                provided_value = item_state.get(field)
-                if (
-                    not isinstance(provided_value, torch.Tensor)
-                    or provided_value.dtype != expected_value.dtype
-                    or provided_value.device != expected_value.device
-                    or tuple(provided_value.shape) != tuple(expected_value.shape)
-                    or not torch.equal(provided_value, expected_value)
-                ):
-                    raise ValueError(
-                        f"semantic item/anvil field {field} is not aligned with the numeric projection"
-                    )
+        if (
+            not isinstance(semantic_state, Mapping)
+            or semantic_state.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        ):
+            raise ValueError("Native PPO rollout requires the semantic-state v9 contract.")
+        semantic_numeric = self._to_tensor(semantic_state.get("numeric"), dtype=torch.float32)
+        semantic_champion_ids = self._to_tensor(semantic_state.get("champion_ids"), dtype=torch.long)
+        if tuple(semantic_numeric.shape) != (self.num_envs, self.semantic_numeric_dim):
+            raise ValueError("semantic numeric batch has an incompatible shape")
+        if tuple(semantic_champion_ids.shape) != (self.num_envs, self.semantic_entity_slots):
+            raise ValueError("semantic champion ID batch has an incompatible shape")
+        if not semantic_state_finite_validated and not torch.isfinite(semantic_numeric).all():
+            raise ValueError("semantic numeric batch contains NaN or infinity")
+        if semantic_champion_ids.numel() and (semantic_champion_ids < 0).any():
+            raise ValueError("semantic champion IDs must be non-negative")
+        item_state = semantic_state.get("items")
+        if not isinstance(item_state, Mapping):
+            raise ValueError("semantic item/anvil tensors are required for native rollout rows")
+        semantic_trait_ids = self._to_tensor(item_state.get("trait_ids"), dtype=torch.long)
+        if tuple(semantic_trait_ids.shape) != (self.num_envs, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS):
+            raise ValueError("semantic trait IDs have an incompatible shape")
 
         self.semantic_numeric[self.ptr].copy_(semantic_numeric)
         self.semantic_champion_ids[self.ptr].copy_(semantic_champion_ids)
+        self.semantic_trait_ids[self.ptr].copy_(semantic_trait_ids)
+        raw_candidate_features = semantic_state.get("composition_candidate_features")
+        raw_candidate_mask = semantic_state.get("composition_candidate_mask")
+        if raw_candidate_features is None and raw_candidate_mask is None:
+            # The destination row is already allocated; clear it in place
+            # instead of allocating temporary all-zero carriers every step.
+            self.composition_candidate_features[self.ptr].zero_()
+            self.composition_candidate_mask[self.ptr].zero_()
+            candidate_identities = [[None for _ in range(32)] for _ in range(self.num_envs)]
+            candidate_features = candidate_mask = None
+        else:
+            candidate_features = self._to_tensor(raw_candidate_features, dtype=torch.float32)
+            candidate_mask = self._to_tensor(raw_candidate_mask, dtype=torch.bool)
+            if tuple(candidate_features.shape) != (self.num_envs, 32, 16):
+                raise ValueError("composition candidate features have an incompatible shape")
+            if tuple(candidate_mask.shape) != (self.num_envs, 32):
+                raise ValueError("composition candidate mask has an incompatible shape")
+            if not torch.isfinite(candidate_features).all():
+                raise ValueError("composition candidate features contain NaN or infinity")
+            if bool((candidate_features.masked_select(~candidate_mask.unsqueeze(-1))).abs().gt(0).any()):
+                raise ValueError("Unavailable composition candidate slots must remain zero.")
+            candidate_identities = semantic_state.get("composition_candidate_identities")
+            if (
+                not isinstance(candidate_identities, Sequence)
+                or len(candidate_identities) != self.num_envs
+                or any(not isinstance(row, Sequence) or len(row) != 32 for row in candidate_identities)
+            ):
+                raise ValueError("composition candidate identities are not aligned with rollout agents.")
+        if candidate_features is not None:
+            self.composition_candidate_features[self.ptr].copy_(candidate_features)
+            self.composition_candidate_mask[self.ptr].copy_(candidate_mask)
+        self.composition_candidate_identities[self.ptr] = [
+            list(row) for row in candidate_identities
+        ]
 
-        metadata_groups = (
-            ("snapshot_metadata", snapshot_metadata),
-            ("result_snapshot_metadata", result_snapshot_metadata),
-            ("next_snapshot_metadata", next_snapshot_metadata),
-        )
-        supplied_groups = [value is not None for _, value in metadata_groups]
-        if any(supplied_groups) and not all(supplied_groups):
-            raise ValueError(
-                "Identidade da decisão, resultado e próxima observação devem ser "
-                "armazenadas juntas."
-            )
-
-        if self.ptr > 0:
-            previous_has_identity = self._metadata_records[0] is not None
-            if previous_has_identity != all(supplied_groups):
-                raise ValueError(
-                    "O rollout não pode misturar transições com e sem identidade."
-                )
-
-        normalized_groups = {}
-        if all(supplied_groups):
-            for group_name, group in metadata_groups:
-                if len(group) != self.num_envs:
-                    raise ValueError(
-                        f"{group_name} deve conter uma identidade por agente: "
-                        f"{len(group)} != {self.num_envs}"
-                    )
-                normalized = []
-                for index, metadata in enumerate(group):
-                    if not isinstance(metadata, dict):
-                        raise TypeError(f"{group_name}[{index}] deve ser um dicionário.")
-                    required = (
-                        "engine_instance_id", "episode_id",
-                        "decision_sequence", "player_decision_sequence", "player_id", "lobby_index",
-                    )
-                    missing = [key for key in required if key not in metadata]
-                    if missing:
-                        raise ValueError(
-                            f"{group_name}[{index}] sem campos obrigatórios: {missing}"
-                        )
-                    engine_instance_id = metadata["engine_instance_id"]
-                    if not isinstance(engine_instance_id, str) or not engine_instance_id.strip():
-                        raise ValueError(
-                            f"{group_name}[{index}].engine_instance_id deve ser texto não vazio."
-                        )
-                    for identity_field in ("episode_id", "decision_sequence", "player_id", "lobby_index"):
-                        identity_value = metadata[identity_field]
-                        if (
-                            isinstance(identity_value, bool)
-                            or not isinstance(identity_value, int)
-                            or identity_value < 0
-                        ):
-                            raise ValueError(
-                                f"{group_name}[{index}].{identity_field} deve ser inteiro não negativo."
-                            )
-                    envelope = metadata.get("identity")
-                    if envelope is not None:
-                        try:
-                            validate_player_identity_envelope(
-                                envelope,
-                                engine_instance_id=engine_instance_id,
-                                episode_id=metadata["episode_id"],
-                                snapshot_sequence=metadata["decision_sequence"],
-                                player_decision_sequence=metadata["player_decision_sequence"],
-                                player_id=metadata["player_id"],
-                                round_number=metadata.get("round", 0),
-                            )
-                        except (TypeError, ValueError) as exc:
-                            raise ValueError(
-                                f"{group_name}[{index}].identity inválida: {exc}"
-                            ) from exc
-                    normalized.append(metadata)
-                normalized_groups[group_name] = normalized
-    
-            identity_presence = [
-                metadata.get("identity") is not None
-                for group in normalized_groups.values()
-                for metadata in group
-            ]
-            if any(identity_presence) and not all(identity_presence):
-                raise ValueError(
-                    "O rollout não pode misturar linhas com e sem envelope canônico de identidade."
-                )
-    
-            for index, (decision, result, next_state) in enumerate(zip(
-                normalized_groups["snapshot_metadata"],
-                normalized_groups["result_snapshot_metadata"],
-                normalized_groups["next_snapshot_metadata"],
-            )):
-                if decision["player_id"] != result["player_id"] or decision["player_id"] != next_state["player_id"]:
-                    raise ValueError(f"Identidade de player divergente na transição {index}.")
-                if decision["lobby_index"] != result["lobby_index"] or decision["lobby_index"] != next_state["lobby_index"]:
-                    raise ValueError(f"Identidade de lobby divergente na transição {index}.")
-                if decision["engine_instance_id"] != result["engine_instance_id"] or decision["engine_instance_id"] != next_state["engine_instance_id"]:
-                    raise ValueError(f"Engine divergente na transição {index}.")
-                if decision["episode_id"] != result["episode_id"]:
-                    raise ValueError(f"Episode divergente entre decisão e resultado na transição {index}.")
-                if result["player_decision_sequence"] <= decision["player_decision_sequence"]:
-                    raise ValueError(f"Sequência individual do resultado não avança na transição {index}.")
-                action_trace = result.get("action_trace")
-                if action_trace is None:
-                    raise ValueError(
-                        f"result_snapshot_metadata[{index}].action_trace é obrigatório para transições identificadas."
-                    )
-                if not isinstance(action_trace, dict):
-                    raise TypeError(
-                        f"result_snapshot_metadata[{index}].action_trace deve ser um dicionário."
-                    )
-                trace_player_id = action_trace.get("player_id")
+        if native_metadata_present:
+            if not isinstance(native_metadata, Mapping):
+                raise TypeError("native_metadata must be a mapping.")
+            if (
+                native_metadata.get("contract_id") != "tft.native-rollout-transition"
+                or native_metadata.get("contract_version") != 3
+            ):
+                raise ValueError("Unsupported native rollout transition contract.")
+            if (
+                native_metadata.get("decision_contract_id") != semantic_state.get("contract_id")
+                or native_metadata.get("decision_contract_hash") != semantic_state.get("contract_hash")
+            ):
+                raise ValueError("Native rollout decision contract does not match its semantic-state carrier.")
+            decision_identities = native_metadata.get("decision_identities")
+            decision_hashes = native_metadata.get("decision_hashes")
+            decision_entity_identity = native_metadata.get("decision_entity_identity")
+            next_identities = native_metadata.get("next_identities")
+            next_hashes = native_metadata.get("next_hashes")
+            next_entity_identity = native_metadata.get("next_entity_identity")
+            action_contexts = native_metadata.get("action_contexts")
+            next_context_identities = native_metadata.get("next_context_identities")
+            if self.num_envs % PLAYERS_PER_LOBBY != 0:
+                raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
+            lobby_count = self.num_envs // PLAYERS_PER_LOBBY
+            for name, metadata_rows in (
+                ("decision_identities", decision_identities),
+                ("decision_hashes", decision_hashes),
+                ("decision_entity_identity", decision_entity_identity),
+                ("next_identities", next_identities),
+                ("next_hashes", next_hashes),
+                ("next_entity_identity", next_entity_identity),
+            ):
                 if (
-                    isinstance(trace_player_id, bool)
-                    or not isinstance(trace_player_id, int)
-                    or trace_player_id != decision["player_id"]
+                    not isinstance(metadata_rows, Sequence)
+                    or isinstance(metadata_rows, (str, bytes))
+                    or len(metadata_rows) != self.num_envs
                 ):
-                    raise ValueError(
-                        f"result_snapshot_metadata[{index}].action_trace.player_id "
-                        "não corresponde ao jogador da transição."
-                    )
-                for action_field in ("requested_action", "effective_action"):
-                    action_values = action_trace.get(action_field)
-                    if not isinstance(action_values, (list, tuple)) or len(action_values) != actions.shape[1]:
-                        raise ValueError(
-                            f"result_snapshot_metadata[{index}].action_trace.{action_field} "
-                            f"deve conter {actions.shape[1]} parâmetros."
-                        )
-                    try:
-                        normalized_values = [int(value) for value in action_values]
-                    except (TypeError, ValueError, OverflowError) as exc:
-                        raise ValueError(
-                            f"result_snapshot_metadata[{index}].action_trace.{action_field} "
-                            "deve conter inteiros."
-                        ) from exc
-                    if any(isinstance(value, bool) or int(value) != value for value in action_values):
-                        raise ValueError(
-                            f"result_snapshot_metadata[{index}].action_trace.{action_field} "
-                            "deve conter inteiros sem coerção."
-                        )
-                    if action_field == "requested_action":
-                        stored_action = actions[index].detach().cpu().tolist()
-                        if normalized_values != stored_action:
-                            raise ValueError(
-                                f"Ação PPO diverge da ação solicitada à Engine na transição {index}: "
-                                f"{stored_action} != {normalized_values}."
-                            )
-                if not isinstance(action_trace.get("handler_applied"), bool):
-                    raise ValueError(
-                        f"result_snapshot_metadata[{index}].action_trace.handler_applied deve ser booleano."
-                    )
-                status_reason = action_trace.get("status_reason")
-                if not isinstance(status_reason, str) or not status_reason.strip():
-                    raise ValueError(
-                        f"result_snapshot_metadata[{index}].action_trace.status_reason deve ser texto não vazio."
-                    )
-                if result["decision_sequence"] <= decision["decision_sequence"]:
-                    raise ValueError(f"Sequência do resultado não avança na transição {index}.")
-                if next_state["episode_id"] == result["episode_id"]:
-                    if next_state["decision_sequence"] != result["decision_sequence"]:
-                        raise ValueError(f"Próximo snapshot não corresponde ao resultado na transição {index}.")
-                    if next_state["player_decision_sequence"] != result["player_decision_sequence"]:
-                        raise ValueError(f"Próxima sequência individual não corresponde ao resultado na transição {index}.")
-                elif (
-                    next_state["episode_id"] <= result["episode_id"]
-                    or next_state["decision_sequence"] <= result["decision_sequence"]
-                    or next_state["player_decision_sequence"] <= result["player_decision_sequence"]
-                ):
-                    raise ValueError(f"Auto-reset não avança identidade na transição {index}.")
-    
-                mask_hash = decision.get("mask_snapshot_hash")
-                if not isinstance(mask_hash, str) or len(mask_hash) != 64 or any(
-                    char not in "0123456789abcdef" for char in mask_hash
-                ):
-                    raise ValueError(
-                        f"snapshot_metadata[{index}].mask_snapshot_hash deve ser SHA-256 hexadecimal."
-                    )
-                if decision.get("mask_snapshot_hash_algorithm") != MASK_SNAPSHOT_HASH_ALGORITHM:
-                    raise ValueError(
-                        f"snapshot_metadata[{index}] usa algoritmo de hash de mask desconhecido."
-                    )
-    
-                # Production collection supplies the complete bundle. Recompute
-                # its digest at the storage boundary instead of trusting a
-                # well-formed SHA-256 string detached from the actual tensors.
-                if self.masks:
-                    expected_contract = {
-                        "action_contract_id": ACTION_CONTRACT_ID,
-                        "action_contract_version": ACTION_CONTRACT_VERSION,
-                        "action_contract_hash": ACTION_CONTRACT_HASH,
-                        "mask_contract_id": MASK_CONTRACT_ID,
-                        "mask_contract_version": MASK_CONTRACT_VERSION,
-                        "mask_contract_hash": MASK_CONTRACT_HASH,
-                    }
-                    for field, expected_value in expected_contract.items():
-                        if decision.get(field) != expected_value:
-                            raise ValueError(
-                                f"snapshot_metadata[{index}].{field} ausente ou incompatível."
-                            )
-                    if set(masks_dict) != set(MASK_SHAPES):
-                        raise ValueError(
-                            "Rollout exige exatamente as 12 action masks do contrato v1."
-                        )
-                    for mask_name, mask_shape in MASK_SHAPES.items():
-                        mask_tensor = masks_dict[mask_name]
-                        if not isinstance(mask_tensor, torch.Tensor):
-                            raise TypeError(f"Máscara '{mask_name}' deve ser torch.Tensor.")
-                        if mask_tensor.dtype != torch.bool:
-                            raise TypeError(f"Máscara '{mask_name}' deve usar torch.bool.")
-                        if tuple(mask_tensor.shape) != (self.num_envs, *mask_shape):
-                            raise ValueError(
-                                f"Shape inválido para máscara '{mask_name}' no rollout: "
-                                f"{tuple(mask_tensor.shape)}."
-                            )
-                    actual_mask_hash = hash_mask_row({
-                        name: masks_dict[name][index]
-                        for name in MASK_SHAPES
-                    })
-                    if actual_mask_hash != mask_hash:
-                        raise ValueError(
-                            f"Hash da máscara não corresponde ao conteúdo armazenado "
-                            f"na transição {index}."
-                        )
-    
-            for group_name, group in normalized_groups.items():
-                by_lobby = {}
-                for metadata in group:
-                    key = metadata["lobby_index"]
-                    identity = (
-                        metadata["engine_instance_id"],
-                        metadata["episode_id"],
-                        metadata["decision_sequence"],
-                    )
-                    previous = by_lobby.setdefault(key, identity)
-                    if previous != identity:
-                        raise ValueError(
-                            f"Snapshot inconsistente em {group_name} dentro da lobby {key}."
-                        )
-    
-        # Semantic projection is part of the same decision record, not an
-        # independently shuffled feature batch. Bind every row to its native
-        # snapshot hash and full decision identity before storing it.
-        if all(supplied_groups):
-            decision_metadata = normalized_groups["snapshot_metadata"]
-            if any("semantic_projection_hash" in row for row in decision_metadata):
-                if semantic_state is None:
-                    raise ValueError("Transição identificada exige semantic_state nativo.")
-                semantic_identities = semantic_state.get("identities")
-                semantic_hashes = semantic_state.get("hashes")
-                contract_hash = semantic_state.get("contract_hash")
+                    raise ValueError(f"Native rollout {name} must contain one compact row per agent.")
+            for name, contract_id, contract_hash in (
+                ("decision", native_metadata.get("decision_contract_id"), native_metadata.get("decision_contract_hash")),
+                ("next", native_metadata.get("next_contract_id"), native_metadata.get("next_contract_hash")),
+            ):
                 if (
-                    semantic_state.get("contract_id") != "tft.ppo.semantic-native-state.v8"
+                    contract_id != "tft.ppo.semantic-native-state.v9"
                     or not isinstance(contract_hash, str)
                     or len(contract_hash) != 64
-                    or any(char not in "0123456789abcdef" for char in contract_hash)
+                    or any(character not in "0123456789abcdef" for character in contract_hash.lower())
                 ):
-                    raise ValueError("Semantic state is missing its versioned projection contract identity.")
-                if (
-                    not isinstance(semantic_identities, Sequence)
-                    or len(semantic_identities) != self.num_envs
-                    or not isinstance(semantic_hashes, Sequence)
-                    or len(semantic_hashes) != self.num_envs
-                ):
-                    raise ValueError("Semantic state não contém identidade/hash por transição.")
-                identity_fields = (
-                    "engine_instance_id", "episode_id", "decision_sequence",
-                    "player_decision_sequence", "player_id", "round", "lobby_index",
-                )
-                for index, metadata in enumerate(decision_metadata):
-                    expected_identity = {field: metadata.get(field) for field in identity_fields}
-                    if (
-                        not isinstance(semantic_identities[index], dict)
-                        or dict(semantic_identities[index]) != expected_identity
-                        or metadata.get("semantic_identity") != expected_identity
-                    ):
-                        raise ValueError(
-                            f"Semantic identity diverge do snapshot na transição {index}."
-                        )
-                    digest = semantic_hashes[index]
-                    if (
-                        not isinstance(digest, str)
-                        or len(digest) != 64
-                        or any(char not in "0123456789abcdef" for char in digest)
-                        or digest != metadata.get("semantic_projection_hash")
-                        or metadata.get("semantic_projection_contract_id") != semantic_state.get("contract_id")
-                        or metadata.get("semantic_projection_contract_hash") != semantic_state.get("contract_hash")
-                    ):
-                        raise ValueError(
-                            f"Semantic projection hash/contract diverge do snapshot na transição {index}."
-                        )
+                    raise ValueError(f"Native rollout {name} semantic contract is invalid.")
+            if (
+                not isinstance(decision_identities[0], Mapping)
+                or not isinstance(next_identities[0], Mapping)
+                or not isinstance(decision_entity_identity[0], Mapping)
+                or not isinstance(next_entity_identity[0], Mapping)
+                or not isinstance(decision_hashes[0], str)
+                or not isinstance(next_hashes[0], str)
+                or len(decision_hashes[0]) != 64
+                or len(next_hashes[0]) != 64
+            ):
+                raise ValueError("Native rollout compact identity/hash samples are invalid.")
+            if (
+                isinstance(action_contexts, (str, bytes))
+                or not hasattr(action_contexts, "__len__")
+                or not hasattr(action_contexts, "__getitem__")
+                or len(action_contexts) != lobby_count
+                or isinstance(next_context_identities, (str, bytes))
+                or not hasattr(next_context_identities, "__len__")
+                or not hasattr(next_context_identities, "__getitem__")
+                or len(next_context_identities) != lobby_count
+            ):
+                raise ValueError("Native rollout sidecar must contain one action/next-identity row per lobby.")
+            # Event provenance remains in the native carrier; Python validates the batch contract once.
+            # C++ validates all flattened event buffers and per-lobby offsets.
+            if not callable(getattr(action_contexts, "validate_for_rollout", None)):
+                raise TypeError("Native rollout requires the typed C++ event carrier.")
+            action_contexts.validate_for_rollout()
+            next_identity = next_identities[0]
+            next_context_identity = next_context_identities[0]
+            if not isinstance(next_identity, Mapping):
+                raise TypeError("Native rollout next identity must be a mapping.")
+            # The indexed carrier contains only compact immutable identity;
+            # it does not materialize or retain the full audit snapshot.
+            if not all(hasattr(next_context_identity, field) for field in (
+                "engine_instance_id", "episode_id", "snapshot_sequence", "player_count"
+            )):
+                raise TypeError("Native rollout next decision identity is incomplete.")
+            if next_context_identity.player_count != PLAYERS_PER_LOBBY:
+                raise ValueError("Native rollout next decision identity must describe eight players.")
+            if (
+                next_context_identity.engine_instance_id != next_identity.get("engine_instance_id")
+                or next_context_identity.episode_id != next_identity.get("episode_id")
+                or next_context_identity.snapshot_sequence != next_identity.get("decision_sequence")
+            ):
+                raise ValueError("Native rollout next decision identity does not match its PPO identity.")
+        if self.ptr > 0 and (self._native_metadata_records[0] is not None) != native_metadata_present:
+            raise ValueError("O rollout não pode misturar transições com e sem metadata nativa.")
 
-        if all(supplied_groups):
-            # Intern equal result/next envelopes before ownership transfer so
-            # the redundant payload is never deep-copied in the first place.
-            source_results = normalized_groups["result_snapshot_metadata"]
-            source_next = normalized_groups["next_snapshot_metadata"]
-            for index, (result, next_state) in enumerate(zip(source_results, source_next)):
-                if self._metadata_values_equal(result, next_state):
-                    source_next[index] = result
-
-            # One ownership boundary for the complete transition batch. A
-            # shared deepcopy memo preserves aliases across all three groups.
-            owned_decisions, owned_results, owned_next = copy.deepcopy((
-                normalized_groups["snapshot_metadata"],
-                source_results,
-                source_next,
-            ))
-            self._metadata_records[self.ptr] = list(zip(
-                owned_decisions, owned_results, owned_next
-            ))
-        else:
-            self._metadata_records[self.ptr] = None
+        if native_metadata_present:
+            # Keep compact immutable provenance only. Per-player identity/hash rows
+            # and the indexed action sidecar correlate the transition without
+            # retaining a full next-state AuditSnapshot.
+            # The native producer already supplies the compact rollout-only
+            # context (no masks or full snapshot). Retain its immutable payload
+            # objects directly; rebuilding one Python dict per lobby duplicates
+            # keys/references without adding validation or provenance.
+            # Retain the indexed native carrier directly. It owns only compact
+            # records, avoiding a Python tuple and any full-batch snapshot pin.
+            retained_action_contexts = action_contexts
+            self._native_metadata_records[self.ptr] = {
+                "contract_id": native_metadata["contract_id"],
+                "contract_version": native_metadata["contract_version"],
+                "decision_identities": decision_identities,
+                "decision_hashes": decision_hashes,
+                "decision_entity_identity": decision_entity_identity,
+                "decision_contract_id": native_metadata["decision_contract_id"],
+                "decision_contract_hash": native_metadata["decision_contract_hash"],
+                "action_contexts": retained_action_contexts,
+                "next_identities": next_identities,
+                "next_hashes": next_hashes,
+                "next_entity_identity": next_entity_identity,
+                "next_contract_id": native_metadata["next_contract_id"],
+                "next_contract_hash": native_metadata["next_contract_hash"],
+                "action_contract_id": native_metadata.get("action_contract_id"),
+                "action_contract_version": native_metadata.get("action_contract_version"),
+                "action_contract_hash": native_metadata.get("action_contract_hash"),
+                "mask_contract_id": native_metadata.get("mask_contract_id"),
+                "mask_contract_version": native_metadata.get("mask_contract_version"),
+                "mask_contract_hash": native_metadata.get("mask_contract_hash"),
+            }
 
         # ============================================================
         # SALVAR
@@ -760,61 +1158,48 @@ class RolloutBuffer:
         self.rewards[self.ptr].copy_(rewards)
         self.dones[self.ptr].copy_(dones)
         self.values[self.ptr].copy_(values)
+        if recurrent_state is None:
+            self.recurrent_states[self.ptr].zero_()
+        else:
+            recurrent_state = self._to_tensor(recurrent_state, dtype=torch.float32)
+            if tuple(recurrent_state.shape) != (self.num_envs, self.recurrent_hidden_size):
+                raise ValueError(f"Recurrent state must have shape [num_agents, {self.recurrent_hidden_size}]")
+            self.recurrent_states[self.ptr].copy_(recurrent_state)
+        if episode_start is None:
+            self.episode_starts[self.ptr].zero_()
+        else:
+            episode_start = self._to_tensor(episode_start, dtype=torch.bool)
+            if tuple(episode_start.shape) != (self.num_envs,):
+                raise ValueError("episode_start must have shape [num_agents]")
+            self.episode_starts[self.ptr].copy_(episode_start)
 
         # ============================================================
         # MÁSCARAS
         # ============================================================
 
-        if masks_dict is None:
-            masks_dict = {}
-
-        for key, mask_tensor in masks_dict.items():
-
-            mask_tensor = self._to_tensor(
-                mask_tensor,
-                dtype=torch.bool
+        packed_masks = getattr(masks_dict, "packed_tensor", None)
+        if packed_masks is None:
+            raise TypeError(
+                "RolloutBuffer requires the packed native action-mask carrier; "
+                "structured mask mappings are not a production input."
             )
-
-            # --------------------------------------------------------
-            # Se a máscara ainda não existe, cria dinamicamente.
-            # --------------------------------------------------------
-
-            if key not in self.masks:
-
-                if mask_tensor.ndim < 2:
-                    raise ValueError(
-                        f"Máscara '{key}' inválida. "
-                        f"Esperado pelo menos 2 dimensões."
-                    )
-
-                self.masks[key] = torch.zeros(
-                    (
-                        self.num_steps,
-                        self.num_envs,
-                        *mask_tensor.shape[1:]
-                    ),
-                    dtype=torch.bool,
-                    device=self.device
-                )
-
-            # --------------------------------------------------------
-            # Validação
-            # --------------------------------------------------------
-
-            expected_shape = (
-                self.num_envs,
-                *self.masks[key].shape[2:]
+        packed_layout = getattr(masks_dict, "packed_shapes", None)
+        expected_layout = tuple(self._mask_shapes.items())
+        if packed_layout != expected_layout:
+            raise ValueError("Packed action-mask layout does not match the Rollout contract.")
+        packed_masks = self._to_tensor(packed_masks, dtype=torch.bool)
+        expected_shape = (self.num_envs, self._mask_buffer.shape[-1])
+        if (
+            packed_masks.dtype != torch.bool
+            or tuple(packed_masks.shape) != expected_shape
+            or not packed_masks.is_contiguous()
+        ):
+            raise ValueError(
+                f"Packed action masks must be contiguous bool {expected_shape}; "
+                f"received {packed_masks.dtype} {tuple(packed_masks.shape)}."
             )
-
-            if tuple(mask_tensor.shape) != expected_shape:
-
-                raise ValueError(
-                    f"Shape inválido para máscara '{key}': "
-                    f"recebido={tuple(mask_tensor.shape)}, "
-                    f"esperado={expected_shape}"
-                )
-
-            self.masks[key][self.ptr].copy_(mask_tensor)
+        self._mask_buffer[self.ptr].copy_(packed_masks)
+        self._store_hierarchical_decision(hierarchical_decision, episode_start)
 
         # ============================================================
         # PRÓXIMO PASSO
@@ -822,46 +1207,86 @@ class RolloutBuffer:
 
         self.ptr += 1
 
-    @property
-    def snapshot_metadata(self):
-        return [None if rows is None else copy.deepcopy([row[0] for row in rows])
-                for rows in self._metadata_records]
+    def register_temporal_source(self, step_index, env_index, event_id):
+        """Bind a native action event to its original [rollout step, agent] row."""
+        if not 0 <= step_index < self.ptr:
+            raise IndexError("temporal source step is outside the populated rollout")
+        if not 0 <= env_index < self.num_envs:
+            raise IndexError("temporal source agent is outside the rollout")
+        if not isinstance(event_id, str) or not event_id.strip():
+            raise ValueError("temporal source event_id must be a non-empty string")
+        locator = (int(step_index), int(env_index))
+        previous = self._temporal_source_indices.get(event_id)
+        if previous is not None and previous != locator:
+            raise ValueError("native temporal source event is already bound to another PPO transition")
+        self._temporal_source_indices[event_id] = locator
 
-    @property
-    def result_snapshot_metadata(self):
-        return [None if rows is None else copy.deepcopy([row[1] for row in rows])
-                for rows in self._metadata_records]
+    def resolve_temporal_source(self, event_id):
+        """Return the original PPO row for a source event, or None if not retained."""
+        return self._temporal_source_indices.get(event_id)
 
-    @property
-    def next_snapshot_metadata(self):
-        return [None if rows is None else copy.deepcopy([row[2] for row in rows])
-                for rows in self._metadata_records]
+    def resolve_strategy_decision_source(self, step_index, env_index):
+        """Return the latest same-episode strategy boundary for a populated action row."""
+        if not 0 <= step_index < self.ptr:
+            raise IndexError("strategy source step is outside the populated rollout")
+        if not 0 <= env_index < self.num_envs:
+            raise IndexError("strategy source agent is outside the rollout")
+        return self._strategy_source_indices.get((int(step_index), int(env_index)))
+
+    def adjust_reward(self, step_index, env_index, delta):
+        """Adjust one populated PPO reward row before GAE/optimization."""
+        import math
+
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or not 0 <= step_index < self.ptr:
+            raise IndexError("reward adjustment step is outside the populated rollout")
+        if isinstance(env_index, bool) or not isinstance(env_index, int) or not 0 <= env_index < self.num_envs:
+            raise IndexError("reward adjustment agent is outside the rollout")
+        if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not math.isfinite(float(delta)):
+            raise ValueError("reward adjustment delta must be finite")
+        updated = self.rewards[step_index, env_index] + float(delta)
+        if not bool(torch.isfinite(updated)):
+            raise ValueError("reward adjustment would produce a non-finite PPO reward")
+        self.rewards[step_index, env_index] = updated
+
+    def adjust_strategy_reward(self, step_index, env_index, delta):
+        """Adjust a strategic-decision reward row before segment GAE/optimization."""
+        import math
+
+        if isinstance(step_index, bool) or not isinstance(step_index, int) or not 0 <= step_index < self.ptr:
+            raise IndexError("strategy reward step is outside the populated rollout")
+        if isinstance(env_index, bool) or not isinstance(env_index, int) or not 0 <= env_index < self.num_envs:
+            raise IndexError("strategy reward agent is outside the rollout")
+        if not bool(self.strategy_decision_valid[step_index, env_index]):
+            raise ValueError("strategy reward must target a valid strategic decision row")
+        if isinstance(delta, bool) or not isinstance(delta, (int, float)) or not math.isfinite(float(delta)):
+            raise ValueError("strategy reward adjustment delta must be finite")
+        updated = self.strategy_rewards[step_index, env_index] + float(delta)
+        if not bool(torch.isfinite(updated)):
+            raise ValueError("strategy reward adjustment would produce a non-finite value")
+        self.strategy_rewards[step_index, env_index] = updated
 
     def get_transition_metadata(self, step_index, env_index):
-        """Recover full audit envelopes for one transition (read-only by contract)."""
+        """Recover audit provenance without expanding native lobby rows per player."""
         if not 0 <= step_index < self.ptr:
             raise IndexError("step_index is outside the populated rollout")
         if not 0 <= env_index < self.num_envs:
             raise IndexError("env_index is outside the rollout")
-        rows = self._metadata_records[step_index]
-        if rows is None:
-            return None
-        decision, result, next_state = rows[env_index]
-        return copy.deepcopy({
-            "snapshot_metadata": decision,
-            "result_snapshot_metadata": result,
-            "next_snapshot_metadata": next_state,
-        })
-
-    @staticmethod
-    def _metadata_values_equal(left, right):
-        """Compare JSON-like metadata without allowing exotic equality to break storage."""
-        try:
-            result = left == right
-            return result if isinstance(result, bool) else False
-        except (TypeError, ValueError):
-            return False
-
+        native = self._native_metadata_records[step_index]
+        if native is not None:
+            lobby_index = env_index // PLAYERS_PER_LOBBY
+            player_index = env_index % PLAYERS_PER_LOBBY
+            return {
+                "native_metadata": native,
+                "lobby_index": lobby_index,
+                "player_index": player_index,
+                "decision_identity": native["decision_identities"][env_index],
+                "decision_hash": native["decision_hashes"][env_index],
+                "decision_entity_identity": native["decision_entity_identity"][env_index],
+                "next_identity": native["next_identities"][env_index],
+                "next_hash": native["next_hashes"][env_index],
+                "next_entity_identity": native["next_entity_identity"][env_index],
+                "action_context": native["action_contexts"][lobby_index],
+            }
     # =================================================================
     # TENSOR HELPER
     # =================================================================
@@ -876,17 +1301,13 @@ class RolloutBuffer:
         """
 
         if isinstance(value, torch.Tensor):
+            # Avoid dispatching Tensor.to() for the common native path: the
+            # producer already supplies tensors on the rollout device/dtype.
+            if value.device == self.device and value.dtype == dtype:
+                return value
+            return value.to(device=self.device, dtype=dtype)
 
-            return value.to(
-                device=self.device,
-                dtype=dtype
-            )
-
-        return torch.as_tensor(
-            value,
-            dtype=dtype,
-            device=self.device
-        )
+        return torch.as_tensor(value, dtype=dtype, device=self.device)
 
     # =================================================================
     # VALIDATE
@@ -1075,7 +1496,12 @@ class RolloutBuffer:
                 if t == self.num_steps - 1:
                     next_state_is_valid = next_state_valid
                 else:
-                    next_state_is_valid = self.trajectory_valid[t + 1]
+                    # A reset/auto-reset row belongs to a new episode even when
+                    # the Engine's per-player done bit is false (e.g. lobby reset).
+                    next_state_is_valid = (
+                        self.trajectory_valid[t + 1]
+                        & ~self.episode_starts[t + 1]
+                    )
 
                 bootstrap_mask = (
                     next_non_terminal * next_state_is_valid.to(dtype=torch.float32)
@@ -1095,10 +1521,137 @@ class RolloutBuffer:
             # RETURNS
             # ========================================================
 
-            self.returns = (
-                self.advantages
-                + self.values
+            torch.add(self.advantages, self.values, out=self.returns)
+            self._compute_strategy_returns_and_advantages(
+                next_value, next_done, gamma, gae_lambda, next_state_valid
             )
+
+    def _compute_strategy_returns_and_advantages(
+        self, next_value, next_done, gamma, gae_lambda, next_state_valid
+    ):
+        """Compute segment-level GAE only at strategic decision boundaries.
+
+        A strategic action owns the action/reward interval beginning at its row
+        and ending before the next strategic decision, terminal transition,
+        invalid row, episode reset, or rollout boundary. Timeline facts are
+        transferred to CPU in one compact batch so sparse Python segmentation
+        does not synchronize the accelerator once per player/timestep.
+        """
+        steps = self.ptr
+        self.strategy_advantages[:steps].zero_()
+        self.strategy_returns[:steps].zero_()
+        if steps <= 0 or not self._has_strategic_decisions:
+            return
+
+        timeline = torch.cat(
+            (
+                (self.rewards[:steps] + self.strategy_rewards[:steps]).unsqueeze(-1),
+                self.values[:steps].unsqueeze(-1),
+                self.dones[:steps].unsqueeze(-1),
+                self.trajectory_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.episode_starts[:steps].to(dtype=torch.float32).unsqueeze(-1),
+                self.strategy_decision_valid[:steps].to(dtype=torch.float32).unsqueeze(-1),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+        next_rows = torch.stack(
+            (
+                next_value,
+                next_done,
+                next_state_valid.to(dtype=torch.float32),
+            ),
+            dim=-1,
+        ).detach().cpu().numpy()
+
+        advantages = np.zeros((steps, self.num_envs), dtype=np.float32)
+        returns = np.zeros_like(advantages)
+        for agent in range(self.num_envs):
+            decisions = np.flatnonzero(
+                (timeline[:, agent, 5] > 0.5)
+                & (timeline[:, agent, 3] > 0.5)
+            ).tolist()
+            following_advantage = 0.0
+
+            for decision_position in range(len(decisions) - 1, -1, -1):
+                start = decisions[decision_position]
+                next_decision = (
+                    decisions[decision_position + 1]
+                    if decision_position + 1 < len(decisions) else None
+                )
+                boundary = next_decision if next_decision is not None else steps
+                end = boundary - 1
+                terminal = False
+                valid_end = True
+
+                for step in range(start, boundary):
+                    if step > start and timeline[step, agent, 4] > 0.5:
+                        end = step - 1
+                        valid_end = False
+                        break
+                    if timeline[step, agent, 3] <= 0.5:
+                        end = step - 1
+                        valid_end = False
+                        break
+                    end = step
+                    if timeline[step, agent, 2] > 0.5:
+                        terminal = True
+                        break
+
+                duration = max(1, end - start + 1)
+                discounted_reward = sum(
+                    (float(gamma) ** offset) * float(timeline[step, agent, 0])
+                    for offset, step in enumerate(range(start, end + 1))
+                )
+                next_decision_starts_episode = (
+                    next_decision is not None
+                    and timeline[next_decision, agent, 4] > 0.5
+                )
+                has_next_decision = (
+                    next_decision is not None
+                    and not next_decision_starts_episode
+                    and not terminal
+                    and valid_end
+                    and end == next_decision - 1
+                )
+                if terminal or not valid_end:
+                    bootstrap = 0.0
+                elif has_next_decision:
+                    bootstrap = float(timeline[next_decision, agent, 1])
+                elif (
+                    end == steps - 1
+                    and next_rows[agent, 1] <= 0.5
+                    and next_rows[agent, 2] > 0.5
+                ):
+                    bootstrap = float(next_rows[agent, 0])
+                else:
+                    bootstrap = 0.0
+
+                delta = (
+                    discounted_reward
+                    + (float(gamma) ** duration) * bootstrap
+                    - float(timeline[start, agent, 1])
+                )
+                if has_next_decision:
+                    advantage = (
+                        delta
+                        + ((float(gamma) * float(gae_lambda)) ** duration)
+                        * following_advantage
+                    )
+                else:
+                    advantage = delta
+                advantages[start, agent] = advantage
+                returns[start, agent] = advantage + float(timeline[start, agent, 1])
+                following_advantage = advantage
+
+                if terminal or not valid_end or next_decision_starts_episode:
+                    following_advantage = 0.0
+
+        self.strategy_advantages[:steps].copy_(
+            torch.as_tensor(advantages, dtype=torch.float32, device=self.device)
+        )
+        self.strategy_returns[:steps].copy_(
+            torch.as_tensor(returns, dtype=torch.float32, device=self.device)
+        )
 
     # =================================================================
     # NORMALIZE ADVANTAGES
@@ -1130,22 +1683,45 @@ class RolloutBuffer:
 
         self.advantages[:self.ptr][valid_mask] = normalized
 
+        strategic_valid = self.strategy_decision_valid[:self.ptr]
+        if strategic_valid.any():
+            strategic_advantages = self.strategy_advantages[:self.ptr][strategic_valid]
+            strategic_mean = strategic_advantages.mean()
+            strategic_std = strategic_advantages.std(unbiased=False)
+            # Sparse heads often have only one decision in a rollout. Keep its
+            # absolute credit instead of normalizing a singleton to zero.
+            if strategic_advantages.numel() > 1 and bool(strategic_std > eps):
+                self.strategy_advantages[:self.ptr][strategic_valid] = (
+                    strategic_advantages - strategic_mean
+                ) / (strategic_std + eps)
+
     # =================================================================
     # BATCHES
     # =================================================================
+
+    def optimization_indices(self):
+        """Return the flat eligible-transition indices for the current rollout."""
+        if self.ptr <= 0:
+            raise RuntimeError(
+                "Não é possível gerar batches: RolloutBuffer está vazio."
+            )
+        return torch.nonzero(
+            self.optimization_valid[:self.ptr].reshape(-1),
+            as_tuple=False,
+        ).squeeze(-1)
 
     def get_batches(
         self,
         batch_size,
         normalize_advantages=False,
-        include_metadata=False,
+        *,
+        valid_indices=None,
     ):
         """
         Gera mini-lotes contendo exclusivamente transições válidas.
 
-        Full snapshot metadata is excluded by default because PPO optimizes
-        only tensor/semantic inputs. Diagnostic callers may opt in; that view
-        reuses buffer-owned rows and must be treated as read-only.
+        Native provenance remains available through get_transition_metadata();
+        minibatches carry only PPO tensors.
         """
 
         if self.ptr <= 0:
@@ -1153,14 +1729,23 @@ class RolloutBuffer:
                 "Não é possível gerar batches: RolloutBuffer está vazio."
             )
 
+        if batch_size <= 0:
+            raise ValueError("batch_size deve ser > 0.")
+
         steps = self.ptr
         total_transitions = steps * self.num_envs
 
-        # 🔎 Seleciona apenas experiências válidas.
-        valid_indices = torch.nonzero(
-            self.optimization_valid[:steps].reshape(-1),
-            as_tuple=False,
-        ).squeeze(-1)
+        # Resolve eligibility once per PPO update; each epoch still draws a
+        # fresh permutation of this immutable index set.
+        if valid_indices is None:
+            valid_indices = self.optimization_indices()
+        elif (
+            not isinstance(valid_indices, torch.Tensor)
+            or valid_indices.dtype != torch.long
+            or valid_indices.device != torch.device(self.device)
+            or valid_indices.ndim != 1
+        ):
+            raise TypeError("valid_indices must be a one-dimensional device-local int64 tensor.")
 
         if valid_indices.numel() == 0:
             return
@@ -1202,14 +1787,13 @@ class RolloutBuffer:
         flat_semantic_champion_ids = self.semantic_champion_ids[:steps].reshape(
             total_transitions, self.semantic_entity_slots
         )
+        flat_semantic_trait_ids = self.semantic_trait_ids[:steps].reshape(
+            total_transitions, self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
+        )
 
-        flat_masks = {
-            key: tensor[:steps].reshape(
-                total_transitions,
-                *tensor.shape[2:]
-            )
-            for key, tensor in self.masks.items()
-        }
+        flat_mask_buffer = self._mask_buffer[:steps].reshape(
+            total_transitions, self._mask_buffer.shape[-1]
+        )
 
         # 📦 Cria mini-lotes apenas com os índices válidos.
         for start in range(0, indices.numel(), batch_size):
@@ -1224,49 +1808,32 @@ class RolloutBuffer:
                     batch_advantages.std(unbiased=False) + 1e-8
                 )
 
-            batch_snapshot_metadata = None
-            batch_result_metadata = None
-            batch_next_metadata = None
-            if include_metadata:
-                # Decode flattened indices once, only for explicit diagnostic
-                # consumers. The PPO hot path does not need native envelopes.
-                metadata_indices = tuple(
-                    divmod(int(flat_index), self.num_envs)
-                    for flat_index in batch_idx.detach().cpu().tolist()
-                )
-                metadata_rows = tuple(
-                    self._metadata_records[step_index][env_index]
-                    for step_index, env_index in metadata_indices
-                )
-                batch_snapshot_metadata = tuple(row[0] for row in metadata_rows)
-                batch_result_metadata = tuple(row[1] for row in metadata_rows)
-                batch_next_metadata = tuple(row[2] for row in metadata_rows)
             semantic_numeric_batch = flat_semantic_numeric[batch_idx]
             semantic_batch = {
+                "contract_id": SEMANTIC_STATE_CONTRACT_ID,
                 "numeric": semantic_numeric_batch,
-                "items": semantic_item_state_tensors(semantic_numeric_batch),
+                "items": semantic_item_state_tensors(
+                    semantic_numeric_batch,
+                    trait_ids=flat_semantic_trait_ids[batch_idx],
+                ),
                 "champion_ids": flat_semantic_champion_ids[batch_idx],
+                "composition_candidate_features": self.composition_candidate_features[:steps].reshape(
+                    total_transitions, 32, 16
+                )[batch_idx],
+                "composition_candidate_mask": self.composition_candidate_mask[:steps].reshape(
+                    total_transitions, 32
+                )[batch_idx],
             }
-            if batch_snapshot_metadata is not None:
-                semantic_batch["identities"] = [
-                    row.get("semantic_identity") for row in batch_snapshot_metadata
-                ]
-                semantic_batch["hashes"] = [
-                    row.get("semantic_projection_hash") for row in batch_snapshot_metadata
-                ]
-                semantic_batch["contract_id"] = batch_snapshot_metadata[0].get(
-                    "semantic_projection_contract_id"
+            # Advanced indexing gathers the packed carrier exactly once.
+            # Each named policy mask below is a reshape/slice view of that
+            # minibatch allocation, not another independent tensor copy.
+            packed_mask_batch = flat_mask_buffer[batch_idx]
+            mask_batch = {
+                name: packed_mask_batch[:, offset:offset + width].view(
+                    batch_idx.numel(), *self._mask_shapes[name]
                 )
-                semantic_batch["contract_hash"] = batch_snapshot_metadata[0].get(
-                    "semantic_projection_contract_hash"
-                )
-                if any(
-                    row.get("semantic_projection_contract_id") != semantic_batch["contract_id"]
-                    or row.get("semantic_projection_contract_hash") != semantic_batch["contract_hash"]
-                    for row in batch_snapshot_metadata
-                ):
-                    raise RuntimeError("Semantic contract drift inside PPO minibatch.")
-
+                for name, (offset, width) in self._mask_offsets.items()
+            }
             yield {
                 "obs": flat_obs[batch_idx],
                 "actions": flat_actions[batch_idx],
@@ -1274,35 +1841,208 @@ class RolloutBuffer:
                 "advantages": batch_advantages,
                 "returns": flat_returns[batch_idx],
                 "values": flat_values[batch_idx],
+                "recurrent_state": self.recurrent_states[:steps].reshape(
+                    total_transitions, self.recurrent_hidden_size
+                )[batch_idx],
+                "strategy_actions": self.strategy_actions[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logprobs": self.strategy_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_logits": self.strategy_logits[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_probabilities": self.strategy_probabilities[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_masks": self.strategy_masks[:steps].reshape(
+                    total_transitions, len(STRATEGY_CHOICES)
+                )[batch_idx],
+                "strategy_context": self.strategy_context[:steps].reshape(
+                    total_transitions, 2
+                )[batch_idx],
+                "strategy_novelty": self.strategy_novelty[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_boundary_reason": self.strategy_boundary_reason[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_decision_valid": self.strategy_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "composition_actions": self.composition_actions[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logprobs": self.composition_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "composition_logits": self.composition_logits[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_probabilities": self.composition_probabilities[:steps].reshape(total_transitions, 32)[batch_idx],
+                "composition_decision_valid": self.composition_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_composition_features": self.active_composition_features[:steps].reshape(total_transitions, 16)[batch_idx],
+                "target_level_actions": self.target_level_actions[:steps].reshape(total_transitions)[batch_idx],
+                "target_level_logprobs": self.target_level_logprobs[:steps].reshape(total_transitions)[batch_idx],
+                "target_level_logits": self.target_level_logits[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_probabilities": self.target_level_probabilities[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_masks": self.target_level_masks[:steps].reshape(total_transitions, 10)[batch_idx],
+                "target_level_decision_valid": self.target_level_decision_valid[:steps].reshape(total_transitions)[batch_idx],
+                "active_target_levels": self.active_target_levels[:steps].reshape(total_transitions)[batch_idx],
+                "active_strategies": self.active_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "previous_strategies": self.previous_strategies[:steps].reshape(total_transitions)[batch_idx],
+                "composition_plan_identities": [
+                    self.composition_plan_identities[index // self.num_envs][index % self.num_envs]
+                    for index in batch_idx.detach().cpu().tolist()
+                ],
+                "composition_plan_versions": self.composition_plan_versions[:steps].reshape(total_transitions)[batch_idx],
+                "target_levels": self.target_levels[:steps].reshape(total_transitions)[batch_idx],
+                "plan_transition": self.plan_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_transition": self.strategy_transition[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_advantages": self.strategy_advantages[:steps].reshape(total_transitions)[batch_idx],
+                "strategy_returns": self.strategy_returns[:steps].reshape(total_transitions)[batch_idx],
                 "semantic_state": semantic_batch,
-                "masks": {
-                    key: value[batch_idx]
-                    for key, value in flat_masks.items()
-                },
-                "snapshot_metadata": batch_snapshot_metadata,
-                "result_snapshot_metadata": batch_result_metadata,
-                "next_snapshot_metadata": batch_next_metadata,
+                "masks": mask_batch,
             }
 
-    @staticmethod
-    def _metadata_for_batch(metadata_by_step, transition_indices):
-        """Return read-only references to buffer-owned diagnostic metadata rows.
+    def get_recurrent_batches(self, batch_size, *, sequence_length=16):
+        """Yield vectorized contiguous per-player chunks; shuffle chunks, never timesteps."""
+        if self.ptr <= 0:
+            raise RuntimeError("Não é possível gerar batches: RolloutBuffer está vazio.")
+        if batch_size <= 0 or sequence_length <= 0:
+            raise ValueError("batch_size e sequence_length devem ser > 0.")
+        steps = self.ptr
+        cache_key = (steps, int(sequence_length))
+        descriptors = self._recurrent_chunk_cache.get(cache_key)
+        if descriptors is None:
+            grouped = {}
+            for start in range(0, steps, sequence_length):
+                length = min(sequence_length, steps - start)
+                eligible_agents = torch.nonzero(
+                    self.optimization_valid[start:start + length].any(dim=0),
+                    as_tuple=False,
+                ).squeeze(-1)
+                if eligible_agents.numel() == 0:
+                    continue
+                grouped.setdefault(length, []).append((
+                    eligible_agents,
+                    torch.full_like(eligible_agents, start),
+                ))
+            descriptors = tuple(
+                (length, torch.cat([entry[0] for entry in entries]),
+                 torch.cat([entry[1] for entry in entries]))
+                for length, entries in grouped.items()
+            )
+            self._recurrent_chunk_cache[cache_key] = descriptors
 
-        The buffer isolates stored rows from caller mutation at insertion time.
-        Minibatch consumers must treat returned rows and nested mappings as
-        read-only. PPO does not consume these envelopes; this view is retained
-        for diagnostics and compatibility without cloning native snapshots
-        for every minibatch/epoch.
-        """
-        if not metadata_by_step or metadata_by_step[0] is None:
-            return None
-        result = []
-        for step_index, env_index in transition_indices:
-            step_metadata = metadata_by_step[step_index]
-            if step_metadata is None:
-                raise RuntimeError("Metadata parcial dentro do RolloutBuffer.")
-            result.append(step_metadata[env_index])
-        return tuple(result)
+        # Cache flattened views for the lifetime of this generator. The source
+        # buffers are time-major and contiguous, so flattening their first two
+        # dimensions is a view; each minibatch then performs one linear gather
+        # per carrier instead of a two-dimensional advanced-index operation.
+        flat_source_cache = {}
+
+        def sequence_tensor(source, flat_indices, output_length, batch_agents):
+            source_key = id(source)
+            flat_source = flat_source_cache.get(source_key)
+            if flat_source is None:
+                flat_source = source[:steps].reshape(
+                    steps * self.num_envs, *source.shape[2:]
+                )
+                flat_source_cache[source_key] = flat_source
+            gathered = flat_source.index_select(0, flat_indices)
+            return gathered.reshape(
+                output_length, batch_agents, *source.shape[2:]
+            )
+
+        for length, all_agents, all_starts in descriptors:
+            chunk_count = all_agents.numel()
+            order = torch.randperm(chunk_count, device=self.device)
+            chunks_per_batch = max(1, batch_size // length)
+            time_offsets = torch.arange(length, device=self.device).unsqueeze(1)
+            for offset in range(0, chunk_count, chunks_per_batch):
+                selected = order[offset:offset + chunks_per_batch]
+                agents = all_agents.index_select(0, selected)
+                starts = all_starts.index_select(0, selected)
+                agent_indices = agents.unsqueeze(0).expand(length, -1)
+                flat_indices = (
+                    (starts.unsqueeze(0) + time_offsets) * self.num_envs
+                    + agent_indices
+                ).reshape(-1)
+                recurrent_indices = starts * self.num_envs + agents
+                identity_locators = torch.stack((starts, agents), dim=1).detach().cpu().tolist()
+
+                def gather(source):
+                    return sequence_tensor(
+                        source, flat_indices, length, agents.numel()
+                    )
+
+                semantic_numeric = gather(self.semantic_numeric)
+                trait_ids = gather(self.semantic_trait_ids)
+                flat_numeric = semantic_numeric.reshape(
+                    length * agents.numel(), self.semantic_numeric_dim
+                )
+                flat_traits = trait_ids.reshape(
+                    length * agents.numel(), self.semantic_entity_slots, SEMANTIC_TRAIT_SLOTS
+                )
+                semantic_items = semantic_item_state_tensors(flat_numeric, trait_ids=flat_traits)
+                semantic = {
+                    "contract_id": SEMANTIC_STATE_CONTRACT_ID,
+                    "numeric": semantic_numeric,
+                    "champion_ids": gather(self.semantic_champion_ids),
+                    "composition_candidate_features": gather(self.composition_candidate_features),
+                    "composition_candidate_mask": gather(self.composition_candidate_mask),
+                    "items": {
+                        name: value.reshape(length, agents.numel(), *value.shape[1:])
+                        for name, value in semantic_items.items()
+                        if isinstance(value, torch.Tensor) and value.ndim > 0
+                    },
+                }
+                packed = gather(self._mask_buffer)
+                masks = {
+                    name: packed[..., mask_offset:mask_offset + width].view(
+                        length, agents.numel(), *self._mask_shapes[name]
+                    )
+                    for name, (mask_offset, width) in self._mask_offsets.items()
+                }
+                yield {
+                    "obs": gather(self.obs),
+                    "actions": gather(self.actions),
+                    "logprobs": gather(self.logprobs),
+                    "advantages": gather(self.advantages),
+                    "returns": gather(self.returns),
+                    "values": gather(self.values),
+                    "recurrent_state": sequence_tensor(
+                        self.recurrent_states, recurrent_indices, 1, agents.numel()
+                    ).squeeze(0),
+                    # Preserve source player identity after chunk selection/shuffling.
+                    "agent_indices": agents,
+                    "episode_start": gather(self.episode_starts),
+                    "loss_mask": gather(self.optimization_valid),
+                    "strategy_actions": gather(self.strategy_actions),
+                    "strategy_logprobs": gather(self.strategy_logprobs),
+                    "strategy_logits": gather(self.strategy_logits),
+                    "strategy_probabilities": gather(self.strategy_probabilities),
+                    "strategy_masks": gather(self.strategy_masks),
+                    "strategy_context": gather(self.strategy_context),
+                    "strategy_novelty": gather(self.strategy_novelty),
+                    "strategy_boundary_reason": gather(self.strategy_boundary_reason),
+                    "strategy_decision_valid": gather(self.strategy_decision_valid),
+                    "composition_actions": gather(self.composition_actions),
+                    "composition_logprobs": gather(self.composition_logprobs),
+                    "composition_logits": gather(self.composition_logits),
+                    "composition_probabilities": gather(self.composition_probabilities),
+                    "composition_decision_valid": gather(self.composition_decision_valid),
+                    "active_composition_features": gather(self.active_composition_features),
+                    "target_level_actions": gather(self.target_level_actions),
+                    "target_level_logprobs": gather(self.target_level_logprobs),
+                    "target_level_logits": gather(self.target_level_logits),
+                    "target_level_probabilities": gather(self.target_level_probabilities),
+                    "target_level_masks": gather(self.target_level_masks),
+                    "target_level_decision_valid": gather(self.target_level_decision_valid),
+                    "active_target_levels": gather(self.active_target_levels),
+                    "active_strategies": gather(self.active_strategies),
+                    "previous_strategies": gather(self.previous_strategies),
+                    "composition_plan_identities": [
+                        [
+                            self.composition_plan_identities[start_value + time_index][agent_value]
+                            for start_value, agent_value in identity_locators
+                        ]
+                        for time_index in range(length)
+                    ],
+                    "composition_plan_versions": gather(self.composition_plan_versions),
+                    "target_levels": gather(self.target_levels),
+                    "plan_transition": gather(self.plan_transition),
+                    "strategy_transition": gather(self.strategy_transition),
+                    "strategy_advantages": gather(self.strategy_advantages),
+                    "strategy_returns": gather(self.strategy_returns),
+                    "semantic_state": semantic,
+                    "masks": masks,
+                }
 
     # =================================================================
     # READY
@@ -1337,7 +2077,13 @@ class RolloutBuffer:
         """
 
         for index in range(self.ptr):
-            self._metadata_records[index] = None
+            self._native_metadata_records[index] = None
+        self._temporal_source_indices.clear()
+        self._strategy_source_indices.clear()
+        self._latest_strategy_source_indices = [None for _ in range(self.num_envs)]
+        self._recurrent_chunk_cache.clear()
+        self._hierarchical_metadata_present = None
+        self._has_strategic_decisions = False
         self.ptr = 0
 
         # ------------------------------------------------------------
@@ -1359,6 +2105,9 @@ class RolloutBuffer:
             "num_steps": self.num_steps,
             "trajectory_valid_count": int(self.trajectory_valid[:self.ptr].sum().item()),
             "optimization_valid_count": int(self.optimization_valid[:self.ptr].sum().item()),
+            "strategic_decision_count": int(self.strategy_decision_valid[:self.ptr].sum().item()),
+            "strategy_transition_count": int(self.strategy_transition[:self.ptr].sum().item()),
+            "plan_transition_count": int(self.plan_transition[:self.ptr].sum().item()),
             "num_agents": self.num_envs,
             "total_transitions": self.size(),
             "obs_dim": self.obs_dim,

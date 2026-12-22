@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 import sys
 import traceback
 from pathlib import Path
@@ -20,9 +21,13 @@ from PySide6.QtWidgets import (
 )
 
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
+from viewer.sqlite_store import ViewerSQLiteStore
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
+from viewer.board_geometry import frontline_rows_from_state, slot_to_coordinates
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
 from viewer.shadow_projection import shadow_diagnostics, shadow_lineup_entries, shadow_status_text
+from viewer.partitioned_artifacts import read_last_partitioned_jsonl_record
+from viewer.neural_observatory import NeuralObservatoryWidget
 
 APP_STYLE = """
 QMainWindow, QWidget { background: #0b1020; color: #e5e7eb; font-family: 'Segoe UI'; font-size: 10pt; }
@@ -392,8 +397,7 @@ class PlayerCard(QFrame):
         strategy_row.addWidget(self.composition_button, 0, Qt.AlignmentFlag.AlignVCenter)
         root.addLayout(strategy_row)
         self.board_legend = QLabel(
-            "FRONT · linhas 1–2    |    BACKLINE · linhas 3–4    |    "
-            "anel vermelho = papel provavelmente mal posicionado"
+            "Grade 4×7 em ordem row-major · avisos de papel exigem orientação nativa validada"
         )
         self.board_legend.setObjectName("muted")
         self.board_legend.setWordWrap(True)
@@ -479,10 +483,11 @@ class PlayerCard(QFrame):
         self.composition_button.setVisible(has_plan)
         self.composition_button.setEnabled(has_plan)
         board = audit.get("board", [])
+        frontline_rows = frontline_rows_from_state(audit)
         for i, cell in enumerate(self.cells):
             unit = board[i] if i < len(board) else None
             occupied = unit and unit.get("occupied", False)
-            row = i // 7
+            row, column = slot_to_coordinates(i)
             profile = icon_loader.profile_for(
                 (unit or {}).get("champion_id") or (unit or {}).get("apiName") or (unit or {}).get("api_name") or ""
             ) if occupied else {}
@@ -490,19 +495,31 @@ class PlayerCard(QFrame):
                 "role_name": profile.get("role_name", ""),
                 "combat_profile": profile,
             }
-            misplaced = bool(occupied and is_position_misplaced(role_unit, row))
+            misplaced = bool(
+                occupied and frontline_rows is not None
+                and is_position_misplaced(role_unit, row, frontline_rows)
+            )
             cell.set_unit(unit if occupied else None, icon_loader, position_warning=misplaced)
             if occupied:
-                location = "FRONT" if row <= 1 else "BACK"
-                warning = " · ⚠ POSIÇÃO INADEQUADA" if misplaced else ""
+                location = (
+                    "FRONT" if frontline_rows is not None and row in frontline_rows
+                    else "BACK" if frontline_rows is not None else "ORIENTAÇÃO NÃO VALIDADA"
+                )
+                warning = " · ⚠ REVISAR POSIÇÃO" if misplaced else ""
                 cell.setToolTip(
-                    f"Posição {i} · {location}: {unit.get('champion_id')} | "
+                    f"Posição {i} · linha {row + 1}, coluna {column + 1} · {location}: {unit.get('champion_id')} | "
                     f"papel {profile.get('role_name') or 'desconhecido'} | "
                     f"⭐ {unit.get('star')} | UUID {unit.get('uuid')} | "
                     f"Itens: {', '.join(str(item) for item in (unit.get('items') or [])) or 'nenhum'}{warning}"
                 )
             else:
-                cell.setToolTip(f"Posição {i} vazia · {'FRONT' if row <= 1 else 'BACK'}")
+                location = (
+                    "FRONT" if frontline_rows is not None and row in frontline_rows
+                    else "BACK" if frontline_rows is not None else "ORIENTAÇÃO NÃO VALIDADA"
+                )
+                cell.setToolTip(
+                    f"Posição {i} · linha {row + 1}, coluna {column + 1} · {location} · vazia"
+                )
         if action:
             name = ACTION_NAMES.get(action[0], "UNKNOWN")
             self.last_action.setText(f"Última ação: {name} {action[1:]}")
@@ -521,6 +538,136 @@ class PlayerCard(QFrame):
         size = max(16, min(38, (width - gap * 6) // 7))
         for cell in self.cells:
             cell.set_square_size(size)
+
+
+class DecisionContextPanel(QWidget):
+    """Separate Viewer panel for the exact native/PPO inference boundary payload."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._session = None
+        self._player_id = 0
+        layout = QVBoxLayout(self)
+        title = QLabel("Contexto exato entregue à IA")
+        title.setStyleSheet("font-weight:700;color:#93c5fd;font-size:12pt;")
+        layout.addWidget(title)
+        description = QLabel(
+            "Exibe a última decisão do jogador selecionado: observação, máscaras, "
+            "estado semântico, identidade nativa, proveniência e saída da política. "
+            "O contexto disponível apenas ao Viewer é identificado separadamente."
+        )
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        self.status = QLabel("Aguardando uma sessão gravada.")
+        self.status.setObjectName("muted")
+        layout.addWidget(self.status)
+        self.payload = QPlainTextEdit()
+        self.payload.setReadOnly(True)
+        self.payload.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        layout.addWidget(self.payload, 1)
+        refresh = QPushButton("Atualizar contexto")
+        refresh.clicked.connect(lambda: self.refresh())
+        layout.addWidget(refresh)
+
+    def refresh(self, session=None, player_id=None):
+        if session is not None:
+            self._session = session
+        if player_id is not None:
+            self._player_id = int(player_id)
+        session = self._session
+        session_dir = getattr(session, "_session_dir", None) if session is not None else None
+        if session_dir is None:
+            self.status.setText("Contexto de inferência indisponível: nenhuma sessão gravada ativa.")
+            self.payload.clear()
+            return
+        store = getattr(session, "_sqlite_store", None)
+        if store is not None:
+            try:
+                record = store.read_last_decision_context(self._player_id)
+                record_count = store.count_decision_context()
+                termination = store.get_metadata("termination_status", "running")
+                finished = bool(store.get_metadata("finished", False))
+            except (OSError, ValueError, TypeError, sqlite3.Error, RuntimeError) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        database = Path(session_dir) / "viewer_session.sqlite3"
+        if database.is_file():
+            try:
+                record = ViewerSQLiteStore.read_last_decision_context_from_path(
+                    database, session.match_id, self._player_id
+                )
+                record_count = ViewerSQLiteStore.count_decision_context_from_path(
+                    database, session.match_id
+                )
+                termination = ViewerSQLiteStore.get_metadata_from_path(
+                    database, "termination_status", "running"
+                )
+                finished = bool(ViewerSQLiteStore.get_metadata_from_path(
+                    database, "finished", False
+                ))
+            except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+                self.status.setText(f"Falha lendo o contexto de inferência do SQLite: {exc}")
+                self.payload.clear()
+                return
+            if record is None:
+                self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+                self.payload.clear()
+                return
+            completion = (
+                "finalizado" if finished or termination == "completed"
+                else str(termination or "em andamento")
+            )
+            self.status.setText(
+                f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+                f"sequência {record.get('player_decision_sequence', '—')} · "
+                f"{record_count} decisões no stream · {completion}"
+            )
+            self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
+            return
+
+        # Compatibility for archived sessions recorded before the SQLite migration.
+        manifest = Path(session_dir) / "decision_context.manifest.json"
+        if not manifest.is_file():
+            self.status.setText("Nenhuma decisão de inferência foi persistida nesta sessão.")
+            self.payload.clear()
+            return
+        try:
+            record = read_last_partitioned_jsonl_record(
+                manifest, player_id=self._player_id, verify=True
+            )
+            manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            self.status.setText(f"Falha validando o contexto de inferência: {exc}")
+            self.payload.clear()
+            return
+        if record is None:
+            self.status.setText(f"Não há decisões registradas para o jogador {self._player_id + 1}.")
+            self.payload.clear()
+            return
+        completion = "finalizado" if manifest_data.get("complete") else "em andamento"
+        self.status.setText(
+            f"Jogador {self._player_id + 1} · round {record.get('round', '—')} · "
+            f"sequência {record.get('player_decision_sequence', '—')} · "
+            f"{manifest_data.get('record_count', 0)} decisões no stream · {completion}"
+        )
+        self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
 
 
 class ViewerWindow(QMainWindow):
@@ -591,6 +738,14 @@ class ViewerWindow(QMainWindow):
         self.deterministic.setChecked(True)
         self.record = QCheckBox("Salvar logs JSON por jogador")
         self.record.setChecked(True)
+        self.neural_trace_checkbox = QCheckBox("Capturar ativações reais do PPO (Neural Observatory)")
+        self.neural_trace_checkbox.setChecked(False)
+        self.neural_trace_checkbox.toggled.connect(self._set_neural_observatory_enabled)
+        self.neural_sample_every = QSpinBox()
+        self.neural_sample_every.setRange(1, 100)
+        self.neural_sample_every.setValue(1)
+        self.neural_sample_every.setToolTip("Captura uma em cada N decisões do Viewer.")
+        self.neural_sample_every.valueChanged.connect(self._set_neural_observatory_sampling)
         self.output_dir = QLineEdit(str(ROOT / "viewer" / "sessions"))
         self.output_dir.setMinimumWidth(0)
         output_browse = QPushButton("Pasta…")
@@ -609,6 +764,9 @@ class ViewerWindow(QMainWindow):
         form.addWidget(QLabel("Pasta de gravação"), 2, 0)
         form.addWidget(self.output_dir, 2, 1, 1, 4)
         form.addWidget(output_browse, 2, 5)
+        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 3)
+        form.addWidget(QLabel("Amostragem (1/N decisões)"), 3, 3)
+        form.addWidget(self.neural_sample_every, 3, 4)
         for column in (1, 2, 3, 4):
             form.setColumnStretch(column, 1 if column < 4 else 0)
         layout.addWidget(config)
@@ -787,6 +945,11 @@ class ViewerWindow(QMainWindow):
         self.tabs.addTab(logs_tab, "Eventos / auditoria")
         self.composition_diagnostics = CompositionDiagnosticsWidget(self)
         self.tabs.addTab(self.composition_diagnostics, "Composition Intelligence")
+        self.decision_context_panel = DecisionContextPanel(self)
+        self.tabs.addTab(self.decision_context_panel, "Contexto exato da IA")
+        self.neural_observatory = NeuralObservatoryWidget(self)
+        self.tabs.addTab(self.neural_observatory, "Neural Observatory")
+        self.tabs.currentChanged.connect(self._on_main_tab_changed)
         # Player details are now opened in a modal from the player card.
         # Keep the legacy widgets alive for snapshot updates, but remove the fixed bottom panel.
         self.tabs.removeTab(0)
@@ -934,6 +1097,23 @@ class ViewerWindow(QMainWindow):
         self._audit_window.raise_()
         self._audit_window.activateWindow()
 
+    def _set_neural_observatory_enabled(self, enabled: bool):
+        self.session.neural_observatory_enabled = bool(enabled)
+        if not enabled:
+            for decision in self.session.last_policy:
+                if isinstance(decision, dict):
+                    decision.pop("neural_trace", None)
+            if hasattr(self, "neural_observatory"):
+                self.neural_observatory.set_decision(self.selected_player, None)
+        self._log(
+            "Captura de ativações PPO habilitada no Viewer."
+            if enabled else "Captura de ativações PPO desabilitada."
+        )
+
+    def _set_neural_observatory_sampling(self, every_n: int):
+        self.session.neural_observatory_sample_every_n_decisions = max(1, int(every_n))
+        self._log(f"Neural Observatory: capturando 1 a cada {int(every_n)} decisões.")
+
     def _choose_checkpoint(self):
         path, _ = QFileDialog.getOpenFileName(self, "Selecionar checkpoint PPO", str(ROOT), "Checkpoints (*.pth *.pt *.ckpt);;Todos os arquivos (*)")
         if path:
@@ -1076,7 +1256,13 @@ class ViewerWindow(QMainWindow):
         for card in self.cards:
             card.set_selected(card.player_id == player_id)
         self._render_selected_player()
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, player_id)
         self._show_player_dialog(player_id)
+
+    def _on_main_tab_changed(self, _index):
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, self.selected_player)
 
     def _show_player_dialog(self, player_id: int):
         """Show the selected seat's existing snapshot, inventory, diagnostics and log."""
@@ -1126,24 +1312,21 @@ class ViewerWindow(QMainWindow):
         details.addTab(diagnostic_view, "Diagnóstico da política")
         player_log_view = QPlainTextEdit()
         player_log_view.setReadOnly(True)
-        log_path = (self.session._session_dir / f"player_{player_id + 1}_log.json") if self.session._session_dir else None
-        log_text = "Ainda não há arquivo de log individual para esta sessão. Ative 'Salvar logs JSON por jogador' antes de iniciar para registrar o histórico."
-        if log_path and log_path.exists():
-            try:
-                log_document = json.loads(log_path.read_text(encoding="utf-8"))
-                entries = log_document.get("entries", [])
-                lines = []
-                for entry in entries[-250:]:
-                    timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
-                    event_type = entry.get("event_type") or entry.get("tag") or "evento"
-                    message = entry.get("text") or ""
-                    lines.append(f"[{timestamp}] {event_type}\n{message}")
-                    payload = entry.get("payload")
-                    if payload:
-                        lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
-                log_text = "\n\n".join(lines) if lines else "O log individual existe, mas ainda não contém eventos."
-            except (OSError, ValueError, TypeError) as exc:
-                log_text = f"Não foi possível ler o log individual: {exc}"
+        log_text = "Ainda não há histórico persistido para este jogador nesta sessão."
+        try:
+            entries = self.session.read_player_log_entries(player_id, limit=250)
+            lines = []
+            for entry in entries:
+                timestamp = entry.get("timestamp_iso") or entry.get("timestamp") or ""
+                event_type = entry.get("event_type") or entry.get("tag") or "evento"
+                message = entry.get("text") or ""
+                lines.append(f"[{timestamp}] {event_type}\n{message}")
+                payload = entry.get("payload")
+                if payload:
+                    lines.append(json.dumps(payload, ensure_ascii=False, indent=2))
+            log_text = "\n\n".join(lines) if lines else log_text
+        except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+            log_text = f"Não foi possível ler o histórico do jogador: {exc}"
         player_log_view.setPlainText(log_text)
         details.addTab(player_log_view, "Log do jogador")
         outer.addWidget(details, 1)
@@ -1395,9 +1578,21 @@ class ViewerWindow(QMainWindow):
         audit_players = self.session.audit_snapshot.get("players", [])
         by_id = {int(p.get("player_id", i)): p for i, p in enumerate(state_players)}
         audit_by_id = {int(p.get("player_id", i)): p for i, p in enumerate(audit_players)}
+        native_snapshot = self.session.audit_snapshot
+        geometry_contract = {
+            key: native_snapshot.get(key)
+            for key in (
+                "board_geometry_id", "board_geometry_version", "board_rows",
+                "board_columns", "board_position_formula",
+            )
+        } if isinstance(native_snapshot, dict) else {}
         for i, card in enumerate(self.cards):
+            audit_player = dict(audit_by_id.get(i, {}))
+            # PlayerCard receives a player row, while the native geometry
+            # contract belongs to the AuditSnapshot envelope.
+            audit_player["native_state_snapshot"] = geometry_contract
             card.update_player(
-                by_id.get(i, {}), audit_by_id.get(i, {}), self.session.last_actions[i],
+                by_id.get(i, {}), audit_player, self.session.last_actions[i],
                 self.icon_loader, self.session.finished,
                 self.session.public_state.get("winner_id")
             )
@@ -1409,6 +1604,15 @@ class ViewerWindow(QMainWindow):
         self._render_selected_player()
         self._render_combat()
         self._refresh_log_view()
+        policy_rows = getattr(self.session, "last_policy", [])
+        selected_decision = (
+            policy_rows[self.selected_player]
+            if self.selected_player < len(policy_rows) and isinstance(policy_rows[self.selected_player], dict)
+            else None
+        )
+        self.neural_observatory.set_decision(self.selected_player, selected_decision)
+        if self.tabs.currentWidget() is self.decision_context_panel:
+            self.decision_context_panel.refresh(self.session, self.selected_player)
 
     def _render_selected_player(self):
         i = self.selected_player
@@ -1562,7 +1766,7 @@ class ViewerWindow(QMainWindow):
         self.events_log.appendPlainText(message)
 
     def _refresh_log_view(self):
-        # Human-readable live audit summary. New sessions persist independent JSON logs per player;
+        # Human-readable live audit summary. New sessions persist structured player events in SQLite;
         # live_events is the in-memory stream used by these filters.
         if not hasattr(self, "events_log"):
             return
@@ -1571,7 +1775,7 @@ class ViewerWindow(QMainWindow):
         round_filter = self.log_round_filter.currentText() if hasattr(self, "log_round_filter") else "Todos os rounds"
         severity_filter = self.log_severity_filter.currentText() if hasattr(self, "log_severity_filter") else "Todas as gravidades"
         # Live audit remains in memory; each seat's human-readable history is
-        # independently persisted as player_N_log.json by ViewerSession.
+        # persisted as a .tft timeline and its structured events are in SQLite.
         events = (self.session.replay_events[:] if self.session.replay_mode
                   else self.session.live_events[:])
         available_rounds = sorted({int(e.get("round", 0)) for e in events})
@@ -1662,12 +1866,12 @@ class ViewerWindow(QMainWindow):
         self.step_button.setEnabled(enabled)
         self.round_button.setEnabled(enabled)
 
+
+
     def closeEvent(self, event):
         self.play_timer.stop()
         if self._step_thread is not None:
-            # A native step may be executing inside C++; do not close its
-            # engine concurrently or destroy its QThread after an arbitrary
-            # timeout. Defer closing until the worker actually exits.
+            # Never destroy the native engine while a worker is executing a step.
             self._close_when_step_done = True
             self._set_running(False)
             self.status_label.setText(
@@ -1678,6 +1882,7 @@ class ViewerWindow(QMainWindow):
             event.ignore()
             return
 
+        # Persist and close the session locally. No GitHub upload is attempted.
         self.session.close()
         super().closeEvent(event)
 

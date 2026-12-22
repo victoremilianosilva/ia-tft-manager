@@ -4,63 +4,60 @@ from __future__ import annotations
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+
+from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
+from typing import Any, Iterable, Iterator
 
 
-def _validated_record(value: Any, line_number: int, records: list, errors: list) -> None:
-    if not isinstance(value, dict):
-        errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
-    elif not isinstance(value.get("diagnostics"), dict):
-        errors.append(f"Linha {line_number}: campo 'diagnostics' ausente ou inválido; registro ignorado.")
-    else:
-        records.append(value)
+def iter_diagnostic_jsonl(
+    path: str | Path, errors: list[str] | None = None
+) -> Iterator[dict[str, Any]]:
+    """Yield validated diagnostic records one physical JSONL line at a time."""
+    collected_errors = errors if errors is not None else []
+    decoder = json.JSONDecoder()
+    for line_number, raw_line in enumerate(iter_partitioned_raw_jsonl_lines(path), 1):
+        try:
+            source = raw_line.decode("utf-8-sig" if line_number == 1 else "utf-8")
+        except UnicodeDecodeError as exc:
+            collected_errors.append(f"Linha {line_number}: UTF-8 inválido ({exc}).")
+            continue
+        position = 0
+        while position < len(source):
+            while position < len(source):
+                if source[position].isspace():
+                    position += 1
+                    continue
+                if source.startswith("\\n", position):
+                    position += 2
+                    continue
+                if source.startswith("\\r", position):
+                    position += 2
+                    continue
+                break
+            if position >= len(source):
+                break
+            try:
+                value, end = decoder.raw_decode(source, position)
+            except json.JSONDecodeError as exc:
+                collected_errors.append(f"Linha {line_number}: JSON inválido ({exc.msg}).")
+                break
+            position = end
+            if not isinstance(value, dict):
+                collected_errors.append(f"Linha {line_number}: registro precisa ser um objeto JSON.")
+                continue
+            if not isinstance(value.get("diagnostics"), dict):
+                collected_errors.append(
+                    f"Linha {line_number}: campo 'diagnostics' ausente ou inválido; registro ignorado."
+                )
+                continue
+            yield value
 
 
 def load_diagnostic_jsonl(path: str | Path) -> tuple[list[dict[str, Any]], list[str]]:
-    """Read normal JSONL and recover older files separated by literal \\n tokens.
-
-    The recovery happens only between decoded JSON values, so escaped newlines
-    inside JSON strings are preserved.
-    """
-    source = Path(path).read_text(encoding="utf-8-sig")
-    records: list[dict[str, Any]] = []
+    """Compatibility wrapper; prefer iter_diagnostic_jsonl for streaming consumers."""
     errors: list[str] = []
-    decoder = json.JSONDecoder()
-    position = 0
-    line_number = 1
-    while position < len(source):
-        while position < len(source):
-            if source[position].isspace():
-                if source[position] == "\n":
-                    line_number += 1
-                position += 1
-                continue
-            if source.startswith("\\n", position):
-                position += 2
-                line_number += 1
-                continue
-            if source.startswith("\\r", position):
-                position += 2
-                continue
-            break
-        if position >= len(source):
-            break
-        start_line = line_number
-        try:
-            value, end = decoder.raw_decode(source, position)
-        except json.JSONDecodeError as exc:
-            errors.append(f"Linha {start_line}: JSON inválido ({exc.msg}).")
-            newline = source.find("\n", position)
-            if newline < 0:
-                break
-            position = newline + 1
-            line_number += 1
-            continue
-        _validated_record(value, start_line, records, errors)
-        line_number += source.count("\n", position, end)
-        position = end
+    records = list(iter_diagnostic_jsonl(path, errors))
     return records, errors
-
 
 def _snapshot_review_key(record: dict[str, Any]) -> tuple:
     payload = record.get("diagnostics") or {}
@@ -88,38 +85,125 @@ def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
     )
 
 
-def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | None = None) -> dict[str, Any]:
-    sequences = [r.get("sequence") for r in records if isinstance(r.get("sequence"), int)]
-    duplicate_sequences = sorted(v for v, count in Counter(sequences).items() if count > 1)
-    out_of_order = sum(1 for left, right in zip(sequences, sequences[1:]) if right < left)
-    stale = [r for r in records if bool(r.get("stale"))]
+class ReplayableDiagnosticRecords:
+    """Re-open the source JSONL for each consumer instead of retaining every record."""
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.errors: list[str] = []
+        self._first_pass = True
+
+    def __bool__(self) -> bool:
+        return self.path.is_file()
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        errors = self.errors if self._first_pass else []
+        self._first_pass = False
+        yield from iter_diagnostic_jsonl(self.path, errors)
+
+
+def audit_diagnostic_records(
+    records: Iterable[dict[str, Any]], errors: list[str] | None = None
+) -> dict[str, Any]:
+    """Aggregate one pass over diagnostic records without retaining source envelopes."""
+    # CompositionDiagnostics.sequence is stream-global. It must never be
+    # grouped by player: interleaved records from other players are not gaps.
+    # Validate player_sequence within each player's own namespace instead.
+    player_sequence_counts: dict[Any, Counter[int]] = defaultdict(Counter)
+    player_last_sequence: dict[Any, int] = {}
+    player_out_of_order = 0
+    global_sequence_counts: Counter[int] = Counter()
+    global_last_sequence: int | None = None
+    global_out_of_order = 0
+    version_last_by_player: dict[Any, int] = {}
+    version_regressions = 0
+    stale_count = 0
+    stale_reasons: Counter[str] = Counter()
+    availability_status_counts: Counter[str] = Counter()
+    availability_reason_counts: Counter[str] = Counter()
+    schema_version_counts: Counter[str] = Counter()
     intents: Counter[str] = Counter()
     observed_intents: Counter[str] = Counter()
     candidates: Counter[str] = Counter()
     evidence_quality: Counter[str] = Counter()
-    transitions, correlations = [], []
+    transitions: list[dict[str, Any]] = []
+    correlations: list[dict[str, Any]] = []
     recommendation_count = 0
     reviews: dict[tuple, dict[str, Any]] = {}
     unique_intents: dict[tuple, dict[str, Any]] = {}
+    record_count = 0
+    has_player_sequences = False
+
     for record in records:
+        if not isinstance(record, dict):
+            continue
+        record_count += 1
+        schema_version = record.get("schema_version")
+        schema_version_counts["legacy" if schema_version is None else str(schema_version)] += 1
+        player_id = record.get("player_id", -1)
+        sequence = record.get("sequence")
+        if type(sequence) is int:
+            global_sequence_counts[sequence] += 1
+            if global_last_sequence is not None and sequence < global_last_sequence:
+                global_out_of_order += 1
+            global_last_sequence = sequence
+
+        player_sequence = record.get("player_sequence")
+        if type(player_sequence) is int:
+            has_player_sequences = True
+            player_sequence_counts[player_id][player_sequence] += 1
+            previous = player_last_sequence.get(player_id)
+            if previous is not None and player_sequence < previous:
+                player_out_of_order += 1
+            player_last_sequence[player_id] = player_sequence
+
+        version = record.get("composition_version")
+        previous_version = version_last_by_player.get(player_id)
+        if type(version) is int and type(previous_version) is int and version < previous_version:
+            version_regressions += 1
+        # Preserve adjacency semantics: a missing version breaks the comparison chain.
+        version_last_by_player[player_id] = version
+
+        stale = bool(record.get("stale"))
+        stale_reason = str(record.get("stale_reason") or "").strip()
+        availability_status = str(record.get("availability_status") or "").strip().lower()
+        availability_reason = str(record.get("availability_reason") or "").strip()
+        legacy_no_active = stale and stale_reason.casefold() in {
+            "no active composition", "no_active_composition", "waiting for active composition"
+        }
+        if availability_status not in {"available", "stale", "not_evaluated"}:
+            if legacy_no_active:
+                availability_status = "not_evaluated"
+                availability_reason = "no_active_composition"
+            else:
+                availability_status = "stale" if stale else "available"
+        if not availability_reason:
+            availability_reason = stale_reason if availability_status == "stale" else ""
+        availability_status_counts[availability_status] += 1
+        if availability_status == "stale":
+            stale_count += 1
+            stale_reasons[stale_reason or "sem motivo informado"] += 1
+        elif availability_status == "not_evaluated":
+            availability_reason_counts[availability_reason or "sem motivo informado"] += 1
+
         payload = record.get("diagnostics") or {}
         review_key = _snapshot_review_key(record)
         review = reviews.setdefault(review_key, {
-            "player_id": record.get("player_id", -1),
+            "player_id": player_id,
             "round": record.get("round"),
             "composition_version": record.get("composition_version"),
             "decision": (payload.get("composition_decision") or {}).get("decision", "UNKNOWN"),
             "target": (payload.get("transition_plan") or {}).get("to"),
-            "first_sequence": record.get("sequence"),
-            "last_sequence": record.get("sequence"),
+            "first_sequence": sequence,
+            "last_sequence": sequence,
             "observations": 0,
         })
         review["observations"] += 1
-        if isinstance(record.get("sequence"), int):
-            if not isinstance(review.get("first_sequence"), int) or record["sequence"] < review["first_sequence"]:
-                review["first_sequence"] = record["sequence"]
-            if not isinstance(review.get("last_sequence"), int) or record["sequence"] > review["last_sequence"]:
-                review["last_sequence"] = record["sequence"]
+        if isinstance(sequence, int):
+            if not isinstance(review.get("first_sequence"), int) or sequence < review["first_sequence"]:
+                review["first_sequence"] = sequence
+            if not isinstance(review.get("last_sequence"), int) or sequence > review["last_sequence"]:
+                review["last_sequence"] = sequence
 
         for unit in payload.get("unit_intentions", []) or []:
             if not isinstance(unit, dict):
@@ -128,7 +212,7 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
             observed_intents[intent] += 1
             key = _intent_key(record, unit)
             item = unique_intents.setdefault(key, {
-                "player_id": record.get("player_id", -1),
+                "player_id": player_id,
                 "round": record.get("round"),
                 "composition_version": record.get("composition_version"),
                 "champion_id": unit.get("champion_id"),
@@ -142,24 +226,22 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
                 "on_board": unit.get("on_board"),
                 "sale_restricted": unit.get("sale_restricted"),
                 "reasons": unit.get("reasons") or [],
-                "first_sequence": record.get("sequence"),
-                "last_sequence": record.get("sequence"),
+                "first_sequence": sequence,
+                "last_sequence": sequence,
                 "observations": 0,
             })
             item["observations"] += 1
-            # The latest observation is the current resolved intent for this
-            # review; retain the first/last sequence range and latest evidence.
             for field in (
                 "relation", "priority", "confidence_not_probability",
                 "copies_owned", "highest_star", "target_star", "on_board",
                 "sale_restricted", "reasons",
             ):
                 item[field] = unit.get(field)
-            if isinstance(record.get("sequence"), int):
-                if not isinstance(item.get("first_sequence"), int) or record["sequence"] < item["first_sequence"]:
-                    item["first_sequence"] = record["sequence"]
-                if not isinstance(item.get("last_sequence"), int) or record["sequence"] > item["last_sequence"]:
-                    item["last_sequence"] = record["sequence"]
+            if isinstance(sequence, int):
+                if not isinstance(item.get("first_sequence"), int) or sequence < item["first_sequence"]:
+                    item["first_sequence"] = sequence
+                if not isinstance(item.get("last_sequence"), int) or sequence > item["last_sequence"]:
+                    item["last_sequence"] = sequence
 
         action = payload.get("action_recommendation") or {}
         if action.get("recommended_action") is not None:
@@ -182,37 +264,53 @@ def audit_diagnostic_records(records: list[dict[str, Any]], errors: list[str] | 
                 "previous_version": transition.get("previous_version"),
                 "new_version": transition.get("new_version"),
                 "round": record.get("round"),
-                "player_id": record.get("player_id", -1),
+                "player_id": player_id,
             })
         correlation = payload.get("recommendation_to_later_outcome")
         if isinstance(correlation, dict):
             correlations.append(correlation)
 
-    versions_by_player: dict[Any, list] = defaultdict(list)
-    for record in records:
-        versions_by_player[record.get("player_id", -1)].append(record.get("composition_version"))
-    version_regressions = sum(
-        1 for versions in versions_by_player.values()
-        for old, new in zip(versions, versions[1:])
-        if isinstance(old, int) and isinstance(new, int) and new < old
+    duplicate_sequences = sorted(
+        (
+            (player, sequence)
+            for player, counts in player_sequence_counts.items()
+            for sequence, count in counts.items()
+            if count > 1
+        ),
+        key=lambda item: (str(item[0]), item[1]),
     )
-    for key, item in unique_intents.items():
+    global_duplicate_sequences = sorted(
+        sequence for sequence, count in global_sequence_counts.items() if count > 1
+    )
+    for item in unique_intents.values():
         intents[item["intent"]] += 1
     return {
-        "record_count": len(records), "parse_errors": list(errors or []),
-        "stale_count": len(stale),
-        "stale_reasons": Counter(str(r.get("stale_reason") or "sem motivo informado") for r in stale),
-        "duplicate_sequences": duplicate_sequences, "out_of_order_sequences": out_of_order,
-        "version_regressions": version_regressions, "transitions": transitions,
-        "intent_counts": intents, "observed_intent_counts": observed_intents,
+        "record_count": record_count,
+        "parse_errors": list(errors or []),
+        "stale_count": stale_count,
+        "stale_reasons": stale_reasons,
+        "availability_status_counts": availability_status_counts,
+        "availability_reason_counts": availability_reason_counts,
+        "schema_version_counts": schema_version_counts,
+        "duplicate_sequences": duplicate_sequences,
+        "out_of_order_sequences": player_out_of_order,
+        "sequence_validation_scope": "per_player" if has_player_sequences else "global_stream_only",
+        "global_duplicate_sequences": global_duplicate_sequences,
+        "global_out_of_order_sequences": global_out_of_order,
+        "version_regressions": version_regressions,
+        "transitions": transitions,
+        "intent_counts": intents,
+        "observed_intent_counts": observed_intents,
         "unique_intent_count": len(unique_intents),
         "unique_intents": list(unique_intents.values()),
-        "unique_review_count": len(reviews), "reviews": list(reviews.values()),
-        "candidate_counts": candidates, "evidence_quality": evidence_quality,
+        "unique_review_count": len(reviews),
+        "reviews": list(reviews.values()),
+        "candidate_counts": candidates,
+        "evidence_quality": evidence_quality,
         "recommendation_count": recommendation_count,
-        "correlation_count": len(correlations), "correlations": correlations,
+        "correlation_count": len(correlations),
+        "correlations": correlations,
     }
-
 
 def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any]) -> str:
     lines = [
@@ -222,9 +320,15 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         f"- Revisões estratégicas únicas (jogador/round/versão/decisão/alvo): **{report['unique_review_count']}**",
         f"- Recomendações registradas: **{report['recommendation_count']}**",
         f"- Snapshots stale: **{report['stale_count']}**",
+        f"- Snapshots disponíveis: **{report.get('availability_status_counts', {}).get('available', 0)}**",
+        f"- Snapshots não avaliados: **{report.get('availability_status_counts', {}).get('not_evaluated', 0)}**",
+        f"- Schemas observados: **{dict(report.get('schema_version_counts', {}))}**",
         f"- Correlações posteriores: **{report['correlation_count']}**",
-        f"- Sequências duplicadas: **{report['duplicate_sequences'] or 'nenhuma'}**",
-        f"- Sequências fora de ordem: **{report['out_of_order_sequences']}**",
+        f"- Escopo da validação de sequência: **{report.get('sequence_validation_scope', 'global_stream_only')}**",
+        f"- Duplicações por jogador (player_sequence): **{report['duplicate_sequences'] or 'nenhuma'}**",
+        f"- Inversões por jogador (player_sequence): **{report['out_of_order_sequences']}**",
+        f"- Duplicações no contador global: **{report.get('global_duplicate_sequences') or 'nenhuma'}**",
+        f"- Inversões no stream global: **{report.get('global_out_of_order_sequences', 0)}**",
         f"- Regressões de versão por jogador: **{report['version_regressions']}**",
         "",
         "## Intenções por unidade — decisões únicas",

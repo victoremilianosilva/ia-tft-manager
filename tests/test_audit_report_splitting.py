@@ -4,10 +4,28 @@ import pytest
 
 from scripts.audit_viewer_match import (
     finalize_markdown_documents,
+    preserve_canonical_quality_reports,
     split_markdown_into_three_parts,
 )
 from scripts.strategic_economic_comparison import classify_candidate_selection
 
+
+
+def test_canonical_contextual_comparison_and_metric_reconciliation_are_preserved():
+    quality_documents = {"audit_qualidade_partida.md": "# Índice\n"}
+    source_documents = {
+        "audit_comparacao_contextual_ppo_evaluator.md": "# Comparação contextual\n",
+        "audit_reconciliacao_metricas.md": "# Reconciliação\n",
+        "audit_performance.md": "# Performance\n",
+    }
+
+    result = preserve_canonical_quality_reports(quality_documents, source_documents)
+
+    assert result["audit_comparacao_contextual_ppo_evaluator.md"] == (
+        "# Comparação contextual\n"
+    )
+    assert result["audit_reconciliacao_metricas.md"] == "# Reconciliação\n"
+    assert result["audit_performance.md"] == "# Performance\n"
 
 def test_selection_integrity_distinguishes_not_applicable_and_real_failures():
     assert classify_candidate_selection(0, [], -1) == "NOT_APPLICABLE"
