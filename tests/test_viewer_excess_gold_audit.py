@@ -352,6 +352,20 @@ def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
             "stage": 2, "event_type": "action",
             "payload": {
                 "action_name": action,
+                "reward_audit": {
+                    "player_reward": {
+                        "reward_trace": {
+                            "contract_id": "tft.ppo.reward-trace",
+                            "contract_version": 1,
+                            "source_action_event_id": "sqlite-action-event",
+                            "raw_components": {"opportunity_cost": -0.025},
+                            "component_presence": {"opportunity_cost": "available"},
+                            "component_sources": {"opportunity_cost": "sqlite-action-event"},
+                            "reconciliation_delta": 0.0,
+                            "ppo_received_reward": 0.02,
+                        },
+                    },
+                },
                 "policy_diagnostics": {
                     "engine_match_id": 77, "engine_instance_id": "engine-a",
                     "player_decision_sequence": 1, "decision_sequence": 1,
@@ -404,6 +418,10 @@ def test_sqlite_loader_aggregates_multiple_completed_matches_with_exact_player_i
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["action"] == "PASS"
     assert audit["by_match_player"]["match-b:player-0"]["decisions"][0]["action"] == "BUY"
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["outcome"]["hp_after"] == 82
+    linked = audit["by_match_player"]["match-b:player-0"]["decisions"][0]["reward_trace"]
+    assert linked["source_action_event_id"] == "sqlite-action-event"
+    assert linked["opportunity_cost"] == -0.025
+    assert linked["opportunity_cost_status"] == "available"
 
 
 
