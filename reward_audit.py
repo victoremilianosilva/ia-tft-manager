@@ -5,7 +5,6 @@ import math
 from typing import Any, Mapping, Sequence
 
 import numpy as np
-
 from reward_contract import REWARD_CONTRACT_HASH, build_reward_checkpoint_contract
 
 
@@ -19,8 +18,6 @@ ACQUISITION_REWARD_CONTRACT_ID = "tft.ppo.acquisition-native"
 ACQUISITION_REWARD_CONTRACT_VERSION = 1
 UNIT_PROGRESSION_CONTRACT_ID = "tft.ppo.unit-progression-native"
 UNIT_PROGRESSION_CONTRACT_VERSION = 1
-
-
 
 
 def _reward_component_status(evidence_available: bool, value: float, tolerance: float = 1e-6) -> str:
@@ -1245,7 +1242,7 @@ class RewardAuditLedger:
             }
             component_presence = {
                 "board_quality": _reward_component_status(board_quality_shadow is not None, board_quality_value),
-                "economy": _reward_component_status(economic_contract is not None, economic_reward_value),
+                "economy": _reward_component_status(bool(economic_contract), economic_reward_value),
                 "strategy_composition": _reward_component_status(strategic_evidence_available, strategic_reward_value),
                 "opportunity_cost": _reward_component_status(
                     bool(opportunity_reward_record and opportunity_reward_record.get("evidence_available") is True),
