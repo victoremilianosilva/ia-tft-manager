@@ -62,7 +62,9 @@ def test_semantic_feature_audit_rejects_wrong_contract_shape():
         analyze_semantic_features(torch.zeros((2, 12)))
 
 
-def test_gradient_probe_measures_semantic_encoder_and_gru_without_optimizer_step():
+def test_gradient_probe_measures_semantic_encoder_and_gru_without_optimizer_step(monkeypatch):
+    monkeypatch.setenv("TFT_GRU_COMPILE", "0")
+    monkeypatch.setenv("TFT_GRU_SEQUENCE_COMPILE", "0")
     torch.manual_seed(79901)
     batch_size = 4
     policy = TFTPolicy(
