@@ -1301,6 +1301,9 @@ def test_reward_trace_distinguishes_zero_from_missing_and_documents_ppo_transfor
     assert trace["component_presence"]["opportunity_cost"] == "no_evidence"
     assert trace["component_presence"]["economy"] == "no_evidence"
     assert trace["component_presence"]["temporal_consequence"] == "not_separate_additive_component"
+    assert trace["component_sources"]["opportunity_cost"] is None
+    assert trace["component_sources"]["strategy_composition"] is None
+    assert trace["component_sources"]["temporal_consequence"] is None
     assert trace["transformations"]["engine_aggregation"]["applied"] is True
     assert trace["transformations"]["reward_normalization"]["applied"] is False
     assert trace["transformations"]["reward_clipping"]["applied"] is False
