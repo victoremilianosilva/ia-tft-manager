@@ -6,9 +6,11 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from reward_contract import REWARD_CONTRACT_HASH, build_reward_checkpoint_contract
 
-REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v5"
-REWARD_AUDIT_CONTRACT_VERSION = 5
+
+REWARD_AUDIT_CONTRACT_ID = "tft.ppo.reward-audit.v6"
+REWARD_AUDIT_CONTRACT_VERSION = 6
 BOARD_QUALITY_SHADOW_CONTRACT_ID = "tft.ppo.board-quality-shadow"
 BOARD_QUALITY_SHADOW_CONTRACT_VERSION = 1
 OPPORTUNITY_COST_CONTRACT_ID = "tft.ppo.opportunity-cost-native"
@@ -17,6 +19,15 @@ ACQUISITION_REWARD_CONTRACT_ID = "tft.ppo.acquisition-native"
 ACQUISITION_REWARD_CONTRACT_VERSION = 1
 UNIT_PROGRESSION_CONTRACT_ID = "tft.ppo.unit-progression-native"
 UNIT_PROGRESSION_CONTRACT_VERSION = 1
+
+
+
+
+def _reward_component_status(evidence_available: bool, value: float, tolerance: float = 1e-6) -> str:
+    """Distinguish an evidenced zero from a component with no usable evidence."""
+    if evidence_available is not True:
+        return "no_evidence"
+    return "zero_with_evidence" if abs(float(value)) <= tolerance else "available"
 
 
 def _board_quality_shadow_reward(
@@ -690,6 +701,7 @@ class RewardAuditLedger:
         round_number = int(decision_snapshot.get("round", native.get("round", 0)))
         pending_event_ids: list[str] = []
         player_records: list[dict[str, Any]] = []
+        reward_contract_manifest = build_reward_checkpoint_contract()
 
         for player_id in range(_PLAYERS_PER_LOBBY):
             trace = action_traces[player_id]
@@ -1219,6 +1231,71 @@ class RewardAuditLedger:
                 }
                 pending_event_ids.append(event_id)
 
+            component_values = {
+                "board_quality": board_quality_value,
+                "economy": economic_reward_value,
+                "strategy_composition": strategic_reward_value,
+                "opportunity_cost": opportunity_reward_value,
+                "acquisition": acquisition_reward_value,
+                "unit_progression": progression_reward_value,
+                "item_assignment": item_assignment_reward_value,
+                "action_efficiency": action_efficiency_reward_value,
+                "combat": combat_value,
+                "placement": placement_value,
+            }
+            component_presence = {
+                "board_quality": _reward_component_status(board_quality_shadow is not None, board_quality_value),
+                "economy": _reward_component_status(economic_contract is not None, economic_reward_value),
+                "strategy_composition": _reward_component_status(strategic_evidence_available, strategic_reward_value),
+                "opportunity_cost": _reward_component_status(
+                    bool(opportunity_reward_record and opportunity_reward_record.get("evidence_available") is True),
+                    opportunity_reward_value),
+                "acquisition": _reward_component_status(action_event.get("acquisition_reward_evidence_available") is True, acquisition_reward_value),
+                "unit_progression": _reward_component_status(action_event.get("unit_progression_evidence_available") is True, progression_reward_value),
+                "item_assignment": _reward_component_status(item_evidence, item_assignment_reward_value),
+                "action_efficiency": _reward_component_status(action_event.get("action_efficiency_evidence_available") is True, action_efficiency_reward_value),
+                "combat": _reward_component_status(combat_event is not None, combat_value),
+                "placement": _reward_component_status(placement_event is not None, placement_value),
+                "temporal_consequence": "not_separate_additive_component",
+            }
+            reward_trace = {
+                "contract_id": "tft.ppo.reward-trace",
+                "contract_version": 1,
+                "reward_contract": dict(reward_contract_manifest),
+                "reward_contract_sha256": REWARD_CONTRACT_HASH,
+                "source_action_event_id": action_event["event_id"],
+                "raw_components": component_values,
+                "component_presence": component_presence,
+                "raw_action_reward": float(action[player_id]),
+                "raw_combat_reward": combat_value,
+                "raw_placement_reward": placement_value,
+                "raw_aggregate_reward": expected_total_reward,
+                "ppo_received_reward": ppo_total_reward,
+                "reconciliation_delta": ppo_total_reward - expected_total_reward,
+                "transformations": {
+                    "engine_aggregation": {
+                        "applied": True,
+                        "formula": "action_reward + combat_reward + placement_reward",
+                        "output": ppo_total_reward,
+                    },
+                    "reward_normalization": {"applied": False, "scope": "PPO reward carrier"},
+                    "reward_clipping": {"applied": False, "scope": "PPO reward carrier"},
+                    "discounting": {
+                        "applied_to_reward_carrier": False,
+                        "downstream": "per-agent GAE/return calculation applies gamma and lambda",
+                    },
+                    "advantage_normalization": {
+                        "applied_to_reward": False,
+                        "applied_downstream_to_advantages": True,
+                    },
+                },
+                "temporal_consequence": {
+                    "status": "credited_through_existing_component_or_gae",
+                    "additional_reward": False,
+                    "credit_owner": "per_player_gae",
+                },
+            }
+
             player_records.append({
                 "player_id": player_id,
                 "player_decision_sequence": player_sequence,
@@ -1263,6 +1340,7 @@ class RewardAuditLedger:
                     "reconciliation_delta": float(action[player_id]) - expected_action_reward,
                     "causal_action_event_id": action_event["event_id"],
                 },
+                "reward_trace": reward_trace,
                 "components": {
                     "action": float(action[player_id]),
                     "board_quality": board_quality_value,
@@ -1299,5 +1377,7 @@ class RewardAuditLedger:
             "source_round": int(source_decision_snapshot.get("round", 0)),
             "round": round_number,
             "temporal_credit_owner": "per_player_gae",
+            "reward_contract": reward_contract_manifest,
+            "reward_contract_sha256": REWARD_CONTRACT_HASH,
             "player_rewards": player_records,
         }

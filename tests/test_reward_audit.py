@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from reward_audit import RewardAuditLedger
+from reward_audit import RewardAuditLedger, _reward_component_status
 
 
 def _inputs(*, action=None, combat=None, placement=None, combat_sequence=4,
@@ -180,7 +180,7 @@ def test_reward_audit_records_action_trace_and_authoritative_delayed_outcomes():
 
     record = _build(ledger, values)
 
-    assert record["contract_id"] == "tft.ppo.reward-audit.v5"
+    assert record["contract_id"] == "tft.ppo.reward-audit.v6"
     assert record["temporal_credit_owner"] == "per_player_gae"
     assert record["source_decision_sequence"] == 9
     first = record["player_rewards"][0]
@@ -1287,3 +1287,28 @@ def test_native_acquisition_reward_is_independent_of_opportunity_alternatives():
 
     with pytest.raises(ValueError):
         validate(intent_fit=1.0)  # Audit must reject a mismatched effective value.
+
+
+def test_reward_trace_distinguishes_zero_from_missing_and_documents_ppo_transformations():
+    ledger = RewardAuditLedger()
+    ledger.reset("engine-test", 2)
+    record = _build(ledger, _inputs())
+
+    assert record["reward_contract"]["contract_id"] == "tft.ppo.outcome-reward.v9"
+    assert record["reward_contract_sha256"] == record["reward_contract"]["sha256"]
+    trace = record["player_rewards"][0]["reward_trace"]
+    assert trace["raw_aggregate_reward"] == trace["ppo_received_reward"] == 0.0
+    assert trace["component_presence"]["opportunity_cost"] == "no_evidence"
+    assert trace["component_presence"]["economy"] == "no_evidence"
+    assert trace["component_presence"]["temporal_consequence"] == "not_separate_additive_component"
+    assert trace["transformations"]["engine_aggregation"]["applied"] is True
+    assert trace["transformations"]["reward_normalization"]["applied"] is False
+    assert trace["transformations"]["reward_clipping"]["applied"] is False
+    assert trace["transformations"]["discounting"]["applied_to_reward_carrier"] is False
+    assert trace["transformations"]["advantage_normalization"]["applied_downstream_to_advantages"] is True
+
+
+def test_reward_component_status_differentiates_evidenced_zero_and_unavailable():
+    assert _reward_component_status(True, 0.0) == "zero_with_evidence"
+    assert _reward_component_status(True, -0.25) == "available"
+    assert _reward_component_status(False, 0.0) == "no_evidence"
