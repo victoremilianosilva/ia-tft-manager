@@ -598,7 +598,6 @@ def test_semantic_v7_checkpoint_has_explicit_v8_warm_start_path():
     import copy
     import hashlib
     import json
-
     catalog = {"TFT_TestChampion": 17}
     current = build_semantic_state_checkpoint_contract(catalog)
     historical = copy.deepcopy(current)
@@ -1111,3 +1110,98 @@ def test_target_level_revision_rationale_is_bound_into_semantic_identity():
     )
     second = project_native_player_state(metadata, {"TFT_TestChampion": 17})
     assert second["sha256"] != first["sha256"]
+
+
+def test_semantic_v9_preserves_economy_progression_and_shop_context():
+    row = _metadata()
+    player = row["native_player_state"]
+    player.update({
+        "hp": 63.0,
+        "damage_taken": 37.0,
+        "wins": 9,
+        "losses": 4,
+        "gold": 83,
+        "level": 8,
+        "xp": 6,
+        "win_streak": 4,
+        "loss_streak": 0,
+        "gold_before_interest": 83,
+        "interest_if_resolved_now": 5,
+        "placement": 2,
+        "opponent_id": 5,
+        "actions_taken_this_round": 7,
+        "board_move_age": list(range(28)),
+    })
+    row["stage"] = 5
+    row["round"] = 31
+
+    shop_offer = _unit(True, "TFT_TestChampion", 1, 3)
+    shop_offer["uuid"] = "unit-shop-context-0"
+    shop_offer["champion_internal_id"] = 17
+    player["shop"][0] = shop_offer
+    player["shop_offer_revisions"] = [5, 0, 0, 0, 0]
+
+    projected = project_native_player_state(row, {"TFT_TestChampion": 17})
+    numeric = projected["numeric"]
+
+    expected_globals = np.asarray([
+        0.63,                 # hp / 100
+        0.37,                 # damage_taken / 100
+        1.0,                  # alive
+        0.09,                 # wins / 100
+        0.04,                 # losses / 100
+        83.0 / 200.0,         # gold / 200
+        0.8,                  # level / 10
+        0.6,                  # xp / 10
+        0.4,                  # win_streak / 10
+        0.0,                  # loss_streak / 10
+        83.0 / 200.0,         # gold_before_interest / 200
+        1.0,                  # interest_if_resolved_now / 5
+        0.25,                 # placement / 8
+        1.0,                  # placement available
+        1.0,                  # opponent available
+        5.0 / 7.0,            # stage / 7
+        31.0 / 50.0,          # round / 50
+        1.0,                  # active composition valid
+        1.0,                  # direction valid
+        1.0,                  # pivot valid
+        0.0,                  # opportunity cost unavailable
+        7.0 / 9.0,            # free board capacity
+        8.0 / 9.0,            # free bench capacity
+        0.7,                  # actions taken this round / 10
+        *[min(age, 10) / 10.0 for age in range(28)],
+        0.0,                  # planner outputs unavailable
+        0.0,                  # strategic refresh did not fail
+        0.25,                 # board quality
+        0.5,                  # board positional score
+        -0.25,                # board structural score
+        1.0 / 9.0,            # exposed carries
+        2.0 / 9.0,            # frontline count
+        1.0 / 9.0,            # isolated frontline count
+        1.0 / 9.0,            # important unplayed bench units
+        2.0 / 7.0,            # frontline lanes
+        1.0 / 9.0,            # exposed main carries
+        1.0 / 9.0,            # fragile frontline
+        0.0,                  # missing frontline
+        0.0,                  # missing backline
+        2.0 / 28.0,           # active traits
+        0.22,                 # strategic fit
+        0.18,                 # unit quality
+        0.07,                 # trait coherence
+        0.0,                  # current target-level evidence unavailable
+        0.0,                  # target level unavailable
+    ], dtype=np.float32)
+    assert expected_globals.shape == (SEMANTIC_GLOBAL_FEATURES,)
+    np.testing.assert_allclose(
+        np.asarray(numeric[:SEMANTIC_GLOBAL_FEATURES], dtype=np.float32),
+        expected_globals,
+        rtol=0.0,
+        atol=1e-7,
+    )
+
+    shop_entity_start = SEMANTIC_GLOBAL_FEATURES + 37 * 45
+    assert numeric[shop_entity_start] == 1.0
+    assert numeric[shop_entity_start + 1] == 1.0 / 3.0
+    assert numeric[shop_entity_start + 2] == 3.0 / 5.0
+    assert projected["champion_ids"][37] == 18
+    assert projected["entity_identity"]["shop_offer_revisions"][0] == 5
