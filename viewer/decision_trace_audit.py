@@ -249,6 +249,49 @@ def _semantic_action(value: Any) -> str | None:
     return aliases.get(raw)
 
 
+
+def _recurrent_memory_record(context_payload: dict, policy_output: dict, action_event: dict, identity: tuple | None) -> dict:
+    """Expose compact GRU continuity metadata already captured by the Viewer.
+
+    Hidden tensors are deliberately never serialized; only the existing contract,
+    scope, size, norm and explicit reset reason are carried into the audit.
+    """
+    memory = context_payload.get("policy_memory")
+    if not isinstance(memory, dict):
+        memory = policy_output.get("policy_memory")
+    diagnostics = action_event.get("policy_diagnostics")
+    if not isinstance(diagnostics, dict):
+        diagnostics = {}
+    if not isinstance(memory, dict):
+        memory = {
+            "contract_id": diagnostics.get("policy_memory_contract"),
+            "state_norm": diagnostics.get("policy_memory_state_norm"),
+            "reset_reason": diagnostics.get("policy_memory_reset_reason"),
+        }
+    if not any(value is not None for value in memory.values()):
+        return {"status": "unavailable", "reason": "memory_metadata_not_recorded"}
+    contract_id = memory.get("contract_id")
+    hidden_size = memory.get("hidden_size")
+    state_norm = memory.get("state_norm")
+    reset_reason = memory.get("reset_reason")
+    if contract_id != "tft.ppo.gru-memory.v1":
+        status = "incompatible"
+    elif reset_reason:
+        status = "reset"
+    elif identity is None:
+        status = "identity_unavailable"
+    else:
+        status = "continued"
+    return {
+        "status": status,
+        "contract_id": contract_id,
+        "version": memory.get("version"),
+        "hidden_size": hidden_size,
+        "state_scope": memory.get("state_scope"),
+        "state_norm": state_norm,
+        "reset_reason": reset_reason,
+    }
+
 def build_end_to_end_decision_trace(
     evaluator_audit: dict,
     decision_timeline: Iterable[dict],
@@ -791,6 +834,20 @@ def build_end_to_end_decision_trace(
                 "composition_plan": composition_plan_context,
                 "policy_output": policy_output,
                 "policy_diagnostics": action_event.get("policy_diagnostics") or {},
+                "recurrent_memory": _recurrent_memory_record(
+                    context_payload, policy_output, action_event, identity
+                ),
+                "unit_intent": {
+                    "source": "ppo_sampled_action_and_native_semantic_state",
+                    "diagnostics": (
+                        policy_output.get("unit_intent_diagnostics")
+                        or (action_event.get("policy_diagnostics") or {}).get("unit_intent_diagnostics")
+                    ),
+                    "comparison": (
+                        policy_output.get("unit_intent_comparison")
+                        or (action_event.get("policy_diagnostics") or {}).get("unit_intent_comparison")
+                    ),
+                },
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
                 "economic_diagnostics": action_event.get("economic_diagnostics") or {},
@@ -880,6 +937,10 @@ def build_end_to_end_decision_trace(
     plan_counts: Counter[str] = Counter()
     plan_revisions: Counter[str] = Counter()
     plan_by_player: dict[str, Counter[str]] = defaultdict(Counter)
+    memory_counts: Counter[str] = Counter()
+    memory_reset_reasons: Counter[str] = Counter()
+    memory_by_player: dict[str, Counter[str]] = defaultdict(Counter)
+    unit_intent_counts: Counter[str] = Counter()
     for record in records:
         identity = record.get("identity") or {}
         player_label = str(identity.get("player_id", "unknown"))
@@ -898,6 +959,21 @@ def build_end_to_end_decision_trace(
         reason = strategy.get("boundary_reason")
         if isinstance(reason, str) and reason and reason != "none":
             strategy_transitions["boundary:" + reason] += 1
+        memory = ppo_record.get("recurrent_memory") or {}
+        memory_status = str(memory.get("status") or "unavailable")
+        memory_counts[memory_status] += 1
+        memory_by_player[player_label][memory_status] += 1
+        if memory.get("reset_reason"):
+            reason_label = str(memory["reset_reason"])
+            memory_reset_reasons[reason_label] += 1
+            memory_by_player[player_label]["resets"] += 1
+        unit_intent = ppo_record.get("unit_intent") or {}
+        intent_diagnostics = unit_intent.get("diagnostics")
+        intent_comparison = unit_intent.get("comparison")
+        unit_intent_counts["diagnostics_available" if isinstance(intent_diagnostics, dict) else "diagnostics_unavailable"] += 1
+        unit_intent_counts["comparison_available" if isinstance(intent_comparison, dict) else "comparison_unavailable"] += 1
+        if isinstance(intent_diagnostics, dict):
+            unit_intent_counts["ppo_action_grounded"] += 1
         plan = ppo_record.get("composition_plan") or {}
         composition = plan.get("composition") or {}
         target = plan.get("target_level") or {}
@@ -993,6 +1069,12 @@ def build_end_to_end_decision_trace(
             "transitions": dict(plan_transitions),
             "by_player": {key: dict(value) for key, value in plan_by_player.items()},
         },
+        "recurrent_memory_metrics": {
+            "status_counts": dict(memory_counts),
+            "reset_reason_counts": dict(memory_reset_reasons),
+            "by_player": {key: dict(value) for key, value in memory_by_player.items()},
+        },
+        "unit_intent_metrics": dict(unit_intent_counts),
         "evidence_domain_counts": {key: dict(value) for key, value in evidence_counts.items()},
         "by_player": {key: dict(value) for key, value in by_player.items()},
         "by_round": {key: dict(value) for key, value in by_round.items()},
@@ -1044,6 +1126,17 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         lines.append(f"- Jogador {player}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
 
     plan_metrics = audit.get("composition_plan_metrics") or {}
+    memory_metrics = audit.get("recurrent_memory_metrics") or {}
+    lines.extend(["", "## Continuidade da memória recorrente GRU", ""])
+    for status, count in sorted((memory_metrics.get("status_counts") or {}).items()):
+        lines.append(f"- {status}: {count}")
+    for reason, count in sorted((memory_metrics.get("reset_reason_counts") or {}).items()):
+        lines.append(f"- Reset ({reason}): {count}")
+    lines.append("- Somente metadados compactos são registrados; tensores hidden completos não são persistidos.")
+    lines.extend(["", "## Intenção de unidade observada na ação PPO", ""])
+    for name, count in sorted((audit.get("unit_intent_metrics") or {}).items()):
+        lines.append(f"- {name}: {count}")
+    lines.append("- Intenções do Planner/Evaluator permanecem evidência shadow separada; não são alvo nem entrada da policy.")
     controller_statuses = audit.get("status_counts") or {}
     lines.extend(["", "## Controller shadow (referência separada)", ""])
     lines.append(
