@@ -197,7 +197,9 @@ def run_gradient_probe(
     handles.append(policy.semantic_encoder[0].register_forward_hook(
         capture_output("semantic_encoder_hidden")
     ))
-    handles.append(policy.recurrent_cell.register_forward_hook(capture_output("recurrent_output")))
+    handles.append(policy.semantic_encoder[2].register_forward_hook(capture_output("semantic_residual")))
+    handles.append(policy.fusion.register_forward_hook(capture_output("fusion_latent")))
+    handles.append(policy.recurrent_cell.register_forward_hook(capture_output("recurrent_output"))
     was_training = policy.training
     policy.train()
     policy.zero_grad(set_to_none=True)
@@ -247,6 +249,9 @@ def run_gradient_probe(
             "value_loss": float(value_loss.detach().cpu()),
             "entropy_mean": float(entropy_mean.detach().cpu()),
             "parameter_gradient_groups": parameter_report,
+            "activation_magnitude_groups": {
+                name: _tensor_summary(value.detach()) for name, value in captures.items()
+            },
             "semantic_encoder_input_gradient_groups": _input_gradient_groups(policy, input_gradient),
             "activation_gradient_groups": {
                 name: _gradient_summary(value.grad)
