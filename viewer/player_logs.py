@@ -1132,6 +1132,7 @@ class PlayerJsonLogWriter:
         public: dict, action: list[int], reward: float, before_state: dict,
         after_state: dict, diagnostics: dict, engine_events: list[str],
         economic_diagnostics: dict, combat_reward: float, combat_evidence: dict | None = None,
+        decision_data: dict | None = None,
     ):
         self._append_entry(
             player_id, timestamp=timestamp, timestamp_iso=timestamp_iso, step=step,
@@ -1155,7 +1156,10 @@ class PlayerJsonLogWriter:
             ),
             tag="round_msg",
             data={
-                "action": action, "action_name": ACTION_NAMES.get(int(action[0]), "UNKNOWN"),
+                **(decision_data or {}),
+                "action": action, "action_name": (decision_data or {}).get(
+                    "action_name", ACTION_NAMES.get(int(action[0]), "UNKNOWN")
+                ),
                 "reward": reward, "state_before": before_state, "state_after": after_state,
                 "economic_diagnostics": economic_diagnostics,
                 "combat_reward": combat_reward,
@@ -1675,6 +1679,7 @@ class PlayerJsonLogWriter:
                     combat_reward=float(combat_rewards[player_id] or 0.0)
                         if isinstance(combat_rewards, list) and player_id < len(combat_rewards) else 0.0,
                     combat_evidence=_combat_evidence_for_player(player_id, after_audit),
+                    decision_data=primary_data,
                 )
             elif action_type == 6 and self._pass_logged[player_id]:
                 # Keep every PPO PASS in the structured audit stream so it can
