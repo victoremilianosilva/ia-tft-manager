@@ -199,7 +199,7 @@ def run_gradient_probe(
     ))
     handles.append(policy.semantic_encoder[2].register_forward_hook(capture_output("semantic_residual")))
     handles.append(policy.fusion.register_forward_hook(capture_output("fusion_latent")))
-    handles.append(policy.recurrent_cell.register_forward_hook(capture_output("recurrent_output"))
+    handles.append(policy.recurrent_cell.register_forward_hook(capture_output("recurrent_output")))
     was_training = policy.training
     policy.train()
     policy.zero_grad(set_to_none=True)
