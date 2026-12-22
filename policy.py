@@ -1800,7 +1800,7 @@ class TFTPolicy(nn.Module):
             obs, semantic_state, semantic_entities=semantic_entities
         )
 
-        def record_distribution(name, logits, chosen, row_mask, applied_mask=None):
+        def record_distribution(name, logits, chosen, row_mask, applied_mask=None, pre_mask_logits=None):
             if not collect_diagnostics and not collect_entropy_diagnostics:
                 return
             probabilities = torch.softmax(logits, dim=-1).detach()
@@ -1857,11 +1857,19 @@ class TFTPolicy(nn.Module):
             top_indices = top_indices.tolist()
             all_probs = probabilities.tolist()
             all_logits = logits.detach().tolist()
+            all_pre_mask_logits = (
+                pre_mask_logits.detach().tolist()
+                if pre_mask_logits is not None else None
+            )
 
             for row, player_id in enumerate(row_ids):
                 item = {
                     "head": name,
                     "logits": all_logits[row],
+                    "pre_mask_logits": (
+                        all_pre_mask_logits[row]
+                        if all_pre_mask_logits is not None else None
+                    ),
                     "entropy_nats": float(entropy_values[row]),
                     "entropy_normalized": float(normalized_entropy_values[row]),
                     "mask": mask_values[row] if mask_values is not None else None,
@@ -1916,6 +1924,7 @@ class TFTPolicy(nn.Module):
         type_logits, shop_opportunity_logits = self._add_shop_opportunity_to_buy_logit(
             type_logits, action_features, shop_candidate_features, masks
         )
+        pre_mask_type_logits = type_logits if collect_diagnostics else None
         if masks is not None:
             type_logits = self._mask_logits(type_logits, masks["type_mask"])
         else:
@@ -1931,6 +1940,7 @@ class TFTPolicy(nn.Module):
             "type", type_logits, action_type,
             None,
             masks.get("type_mask") if masks is not None else None,
+            pre_mask_logits=pre_mask_type_logits,
         )
 
         total_logprob = type_logprob.clone()
