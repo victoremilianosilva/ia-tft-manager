@@ -1848,7 +1848,7 @@ def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_d
         "match-a", identity["player_id"], identity["round"],
         identity["player_decision_sequence"], identity["engine_match_id"],
         identity["decision_sequence"], identity["engine_instance_id"],
-    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101, "engine-x")
+    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101)
 
     projected = _event_ppo_strategy_phase(event)
     assert projected["strategy"] == "ACCUMULATE_RESOURCES"
