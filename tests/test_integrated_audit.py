@@ -1847,8 +1847,8 @@ def test_integrated_audit_projects_native_identity_strategy_and_phase_from_ppo_d
     assert _action_decision_identity_key(
         "match-a", identity["player_id"], identity["round"],
         identity["player_decision_sequence"], identity["engine_match_id"],
-        identity["decision_sequence"],
-    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101)
+        identity["decision_sequence"], identity["engine_instance_id"],
+    ) == ("native-v2", "match-a", "77", 3, 2, 12, 101, "engine-x")
 
     projected = _event_ppo_strategy_phase(event)
     assert projected["strategy"] == "ACCUMULATE_RESOURCES"
@@ -1878,7 +1878,10 @@ def test_integrated_audit_does_not_invent_missing_native_identity():
     assert _action_decision_identity_key(
         "match-a", identity["player_id"], identity["round"],
         identity["player_decision_sequence"], identity["engine_match_id"],
-        identity["decision_sequence"],
+        identity["decision_sequence"], identity["engine_instance_id"],
+    ) is None
+    assert _action_decision_identity_key(
+        "match-a", 0, 1, 1, None, None, "engine-only",
     ) is None
 
 def test_integrated_index_persists_native_decision_identity_and_ppo_phase():
