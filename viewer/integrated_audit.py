@@ -853,7 +853,7 @@ def build_integrated_audit_index(
             )
             decision_id = (
                 "decision-v1:" + json.dumps(
-                    [decision_identity_key, native_fields.get("engine_instance_id")],
+                    decision_identity_key,
                     ensure_ascii=False, separators=(",", ":"),
                 )
                 if decision_identity_key is not None else None
