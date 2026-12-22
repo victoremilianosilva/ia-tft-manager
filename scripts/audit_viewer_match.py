@@ -4075,7 +4075,12 @@ def build_consolidated_quality_audit(
     return chapters
 
 
-def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -> list[str]:
+def finalize_markdown_documents(
+    markdown_dir: Path,
+    documents: dict[str, str],
+    *,
+    prune_stale: bool = True,
+) -> list[str]:
     """Persist split reports and all other outputs before deleting old monoliths."""
     originals = {}
     for source_name, prefix in (
@@ -4124,15 +4129,22 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
 
     # Remove stale Markdown from previous generations so the manifest describes
     # exactly the published bundle (and never includes internal JSON/SQLite).
-    expected = set(documents)
-    for existing in markdown_dir.rglob("*.md"):
-        relative = existing.relative_to(markdown_dir).as_posix()
-        if relative != "audit_bundle_manifest.md" and relative not in expected:
-            existing.unlink()
+    if prune_stale:
+        expected = set(documents)
+        for existing in markdown_dir.rglob("*.md"):
+            relative = existing.relative_to(markdown_dir).as_posix()
+            if relative != "audit_bundle_manifest.md" and relative not in expected:
+                existing.unlink()
 
+    # The manifest covers the complete published directory, including reports
+    # written by an earlier persistence stage (for example audit_performance).
     manifest_rows = []
-    for filename in sorted(documents):
-        path = markdown_dir / filename
+    published_markdown = sorted(
+        path for path in markdown_dir.rglob("*.md")
+        if path != markdown_dir / "audit_bundle_manifest.md"
+    )
+    for path in published_markdown:
+        filename = path.relative_to(markdown_dir).as_posix()
         canonical = path.read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
         manifest_rows.append(
             f"| {filename} | {len(canonical)} | {hashlib.sha256(canonical).hexdigest()} |"
@@ -5471,7 +5483,7 @@ def _run_main() -> int:
     report["resource_metrics"] = resource_monitor.to_dict()
     performance_report = format_audit_resource_metrics_markdown(report["resource_metrics"])
     performance_reports = finalize_markdown_documents(
-        markdown_dir, {"audit_performance.md": performance_report}
+        markdown_dir, {"audit_performance.md": performance_report}, prune_stale=False
     )
     written_reports.extend(
         filename for filename in performance_reports if filename not in written_reports
