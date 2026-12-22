@@ -4121,7 +4121,37 @@ def finalize_markdown_documents(markdown_dir: Path, documents: dict[str, str]) -
     # Delete legacy files only after every report and all six parts were persisted.
     for source_name in originals:
         (markdown_dir / source_name).unlink(missing_ok=True)
-    return sorted(documents)
+
+    # Remove stale Markdown from previous generations so the manifest describes
+    # exactly the published bundle (and never includes internal JSON/SQLite).
+    expected = set(documents)
+    for existing in markdown_dir.rglob("*.md"):
+        relative = existing.relative_to(markdown_dir).as_posix()
+        if relative != "audit_bundle_manifest.md" and relative not in expected:
+            existing.unlink()
+
+    manifest_rows = []
+    for filename in sorted(documents):
+        path = markdown_dir / filename
+        canonical = path.read_text(encoding="utf-8").replace("\\r\\n", "\\n").replace("\\r", "\\n").encode("utf-8")
+        manifest_rows.append(
+            f"| {filename} | {len(canonical)} | {hashlib.sha256(canonical).hexdigest()} |"
+        )
+    manifest = "\\n".join([
+        "# Viewer audit bundle manifest",
+        "",
+        "Canonical UTF-8/LF sizes and SHA-256 digests for every Markdown deliverable.",
+        "",
+        "| File | Canonical bytes | SHA-256 |",
+        "|---|---:|---|",
+        *manifest_rows,
+        "",
+    ])
+    manifest_path = markdown_dir / "audit_bundle_manifest.md"
+    temporary_manifest = markdown_dir / "audit_bundle_manifest.md.tmp"
+    temporary_manifest.write_text(manifest, encoding="utf-8", newline="\\n")
+    temporary_manifest.replace(manifest_path)
+    return sorted([*documents, "audit_bundle_manifest.md"])
 
 
 
