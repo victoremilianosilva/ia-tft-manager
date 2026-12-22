@@ -112,3 +112,8 @@ def test_global_contract_preserves_above_one_and_negative_scores_without_clippin
     assert global_stats["min"] == pytest.approx(-0.25)
     assert global_stats["unit_interval_violation_count"] is None
     assert report["global_features"][56]["min"] == pytest.approx(-0.25)
+
+
+def test_semantic_feature_audit_rejects_dtype_coercion():
+    with pytest.raises(TypeError, match="float32"):
+        analyze_semantic_features(torch.zeros((2, SEMANTIC_NUMERIC_DIM), dtype=torch.float64))
