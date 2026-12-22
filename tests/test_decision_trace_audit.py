@@ -522,3 +522,65 @@ def test_trace_preserves_policy_delivery_and_native_economic_evidence_for_excess
     assert ppo["semantic_input"]["contract_version"] == SEMANTIC_STATE_CONTRACT_VERSION
     assert ppo["economic_diagnostics"]["action_cost"] == 4
     assert ppo["legal_action_audit"]["chosen_action_fully_validated"] is True
+
+
+def test_trace_exposes_compact_gru_continuity_and_ppo_unit_intent():
+    first_context = _context()
+    first_context["policy_memory"] = {
+        "contract_id": "tft.ppo.gru-memory.v1", "version": 1,
+        "hidden_size": 512, "state_scope": "engine-episode-player",
+        "state_norm": 3.5, "reset_reason": "engine_or_episode_identity_changed",
+    }
+    second_context = _context()
+    second_context["player_decision_sequence"] = 8
+    second_context["decision_sequence"] = 102
+    second_context["policy_memory"] = {
+        "contract_id": "tft.ppo.gru-memory.v1", "version": 1,
+        "hidden_size": 512, "state_scope": "engine-episode-player",
+        "state_norm": 4.25, "reset_reason": None,
+    }
+
+    first_action = _action()
+    first_action["policy_diagnostics"] = {
+        "log_probability": -0.2,
+        "unit_intent_diagnostics": {
+            "contract_id": "tft.ppo.action-grounded-unit-intent.v1",
+            "source": "ppo_sampled_action_and_native_semantic_state",
+            "predicted_intent_counts": [1, 0, 0, 0, 0, 0, 27],
+        },
+        "unit_intent_comparison": {
+            "contract_id": "tft.ppo.unit-intent-comparison.v1",
+            "compared_count": 1, "match_count": 1,
+        },
+    }
+    second_action = _action()
+    second_action["player_decision_sequence"] = 8
+    second_action["decision_sequence"] = 102
+    second_action["step"] = 11
+
+    first_evaluator = _evaluator_record()
+    second_evaluator = _evaluator_record()
+    second_evaluator["player_decision_sequence"] = 8
+    second_evaluator["diagnostic_identity"] = {
+        **second_evaluator["diagnostic_identity"],
+        "sequence": 8, "player_sequence": 8, "global_sequence": 902,
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [first_evaluator, second_evaluator]},
+        [first_action, second_action], [], [],
+        decision_context_records=[first_context, second_context],
+        match_id="session-a",
+    )
+
+    first, second = audit["records"]
+    assert first["ppo"]["recurrent_memory"]["status"] == "reset"
+    assert first["ppo"]["recurrent_memory"]["reset_reason"] == "engine_or_episode_identity_changed"
+    assert second["ppo"]["recurrent_memory"]["status"] == "continued"
+    assert second["ppo"]["recurrent_memory"]["hidden_size"] == 512
+    assert second["ppo"]["unit_intent"]["source"] == "ppo_sampled_action_and_native_semantic_state"
+    assert second["ppo"]["unit_intent"]["diagnostics"]["contract_id"] == "tft.ppo.action-grounded-unit-intent.v1"
+    assert audit["recurrent_memory_metrics"]["status_counts"] == {"reset": 1, "continued": 1}
+    assert audit["recurrent_memory_metrics"]["reset_reason_counts"] == {
+        "engine_or_episode_identity_changed": 1
+    }
+    assert audit["unit_intent_metrics"]["ppo_action_grounded"] == 2
