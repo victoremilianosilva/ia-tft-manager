@@ -23,7 +23,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 4
+TRACE_SCHEMA_VERSION = 5
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -1248,10 +1248,16 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         later_state = later_outcome.get("state_after") or {}
         if not isinstance(later_state, dict):
             later_state = {}
+        temporal = record.get("temporal_outcomes") or {}
+        horizons = temporal.get("horizons") or {}
+        horizon_labels = ",".join(
+            f"{name}:{(horizons.get(name) or {}).get('status', 'missing')}"
+            for name in ("immediate", "next_round", "medium_term", "match_end")
+        )
         outcome_label = (
             f"place={later_outcome.get('placement', later_state.get('placement', '—'))}, "
-            f"HP={later_state.get('hp', '—')}"
-            if later_outcome else "indisponível"
+            f"HP={later_state.get('hp', '—')}; horizons={horizon_labels}"
+            if later_outcome or temporal else "indisponível"
         )
         status = record.get("status") or {}
         controller = record.get("controller_shadow") or {}
