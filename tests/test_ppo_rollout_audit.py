@@ -42,6 +42,7 @@ class _FakeRollout:
             "effective_action": [0, 0, 0, 0, 0, 0],
             "economic_reward": 0.01,
             "economic_interest_reward": 0.002,
+            "strategic_traits_before": ["TraitA", "TraitB"],
             "gold_before": 80,
             "gold_after": 76,
         }
@@ -100,6 +101,7 @@ def test_rollout_audit_links_strategy_action_native_reward_and_causal_event(tmp_
     assert record["reward_components"]["total"] == 0.6
     assert record["ppo_reward_after_temporal_attribution"] == 0.42
     assert record["action_outcome_event"]["economic_interest_reward"] == 0.002
+    assert "strategic_traits_before" not in record["action_outcome_event"]
     assert record["causal_temporal_outcomes"][0]["causal_event_id"] == rollout.event_id
 
     target = tmp_path / "strategy_reward.jsonl"
