@@ -181,13 +181,31 @@ def _policy_delivery(trace: dict, composition: dict) -> dict:
                 status = "delivered_and_value_matched" if matches else "delivered_value_mismatch"
             except (TypeError, ValueError):
                 matches, status = False, "delivered_value_unverifiable"
+        decoded_value = float(numeric[index]) * factor
+        delta_from_reference = None
+        mismatch_classification = None
+        if reference_value is not None and status == "delivered_value_mismatch":
+            try:
+                delta_from_reference = decoded_value - float(reference_value)
+            except (TypeError, ValueError):
+                delta_from_reference = None
+            if name == "stage" and delta_from_reference is not None:
+                mismatch_classification = (
+                    "adjacent_stage_boundary_lag"
+                    if isclose(abs(delta_from_reference), 1.0, rel_tol=0.0, abs_tol=1e-4)
+                    else "non_adjacent_stage_value_mismatch"
+                )
+            else:
+                mismatch_classification = "semantic_value_mismatch"
         delivered[name] = {
             "status": status,
             "semantic_index": index,
             "reference_value": reference_value,
             "reference_source": reference_source,
             "semantic_value_normalized": numeric[index],
-            "decoded_value": float(numeric[index]) * factor,
+            "decoded_value": decoded_value,
+            "decoded_minus_reference": delta_from_reference,
+            "mismatch_classification": mismatch_classification,
             "matches_reference": matches,
             "bridge_value": reference_value if reference_source == "context_bridge" else None,
             "matches_bridge": matches if reference_source == "context_bridge" else None,
@@ -638,7 +656,11 @@ def build_planner_controller_coverage_audit(
                 lifecycle_counts[producer][field + ":" + str(stage.get(field))] += 1
         delivery_counts[policy_delivery.get("carrier_status", "unknown")] += 1
         for field, details in _mapping(policy_delivery.get("global_fields")).items():
-            delivery_counts[field + ":" + str(_mapping(details).get("status"))] += 1
+            details = _mapping(details)
+            delivery_counts[field + ":" + str(details.get("status"))] += 1
+            mismatch_classification = details.get("mismatch_classification")
+            if mismatch_classification:
+                delivery_counts[field + ":mismatch:" + str(mismatch_classification)] += 1
         player = str(identity.get("player_id", "unknown"))
         round_value = str(identity.get("round", "unknown"))
         by_player[player]["decisions"] += 1
@@ -725,7 +747,7 @@ def format_planner_controller_coverage_audit(audit: dict) -> str:
         f"- Postura Economic Controller → PPO: {_mapping(controller.get('lifecycle_counts')).get('posture_consumed_by_ppo:False', 0)} não entregues diretamente",
         f"- Evidências econômicas factuais → PPO: {_mapping(controller.get('lifecycle_counts')).get('factual_evidence_consumed_by_ppo:True', 0)} decisões com fatos entregues",
         "",
-        "| Campo factual | Contagem por status de entrega |",
+        "| Campo factual | Contagem por status de entrega e classificação de divergência |",
         "|---|---|",
     ]
     delivery_counts = _mapping(audit.get("ppo_delivery_status_counts"))
