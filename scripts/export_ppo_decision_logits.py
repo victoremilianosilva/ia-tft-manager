@@ -1,0 +1,397 @@
+#!/usr/bin/env python3
+"""Export decision-time PPO logits and masks from a completed Viewer SQLite session.
+
+This is an offline, read-only diagnostic. It does not load a checkpoint, run the
+policy, mutate the session database, or add work to training/inference loops.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable, Mapping
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
+
+ACTION_NAMES = {
+    0: "BUY", 1: "REROLL", 2: "BUY_XP", 3: "MOVE_BENCH",
+    4: "MOVE_BOARD", 5: "SELL", 6: "PASS",
+}
+STRATEGY_NAMES = (
+    "PRESERVE_WIN_STREAK", "ACCUMULATE_RESOURCES", "EMERGENCY_INVESTMENT",
+    "PRESERVE_LOSS_STREAK", "STABILIZE_BOARD",
+)
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _first(mapping: Mapping[str, Any], *keys: str) -> Any:
+    for key in keys:
+        if mapping.get(key) is not None:
+            return mapping[key]
+    return None
+
+
+def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
+    player = _int(_first(record, "player_id", "player"))
+    player_sequence = _int(record.get("player_decision_sequence"))
+    if player is None or player_sequence is None or player_sequence < 0:
+        return None
+    engine_match = _int(_first(record, "engine_match_id", "episode_id"))
+    decision_sequence = _int(record.get("decision_sequence"))
+    return player, engine_match, decision_sequence, player_sequence
+
+
+def _event_identity(event: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
+    payload = _mapping(event.get("payload"))
+    diagnostics = _mapping(_first(payload, "policy_diagnostics", "diagnostics"))
+    merged = dict(event)
+    merged.update(payload)
+    merged.update(diagnostics)
+    return _identity(merged)
+
+
+def _type_distribution(policy_output: Mapping[str, Any]) -> Mapping[str, Any]:
+    distributions = policy_output.get("distributions")
+    if isinstance(distributions, list):
+        for item in distributions:
+            if isinstance(item, Mapping) and str(item.get("head", "")).casefold() == "type":
+                return item
+    return {}
+
+
+def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
+    decision = _mapping(policy_output.get("strategy_decision"))
+    trace = _mapping(policy_output.get("neural_trace"))
+    heads = trace.get("hierarchical_heads")
+    head = next(
+        (item for item in heads if isinstance(item, Mapping)
+         and str(item.get("name", "")).casefold() == "strategy"),
+        {},
+    ) if isinstance(heads, list) else {}
+    logits = _first(decision, "strategy_logits", "logits") or head.get("logits")
+    probabilities = _first(decision, "strategy_probabilities", "probabilities") or head.get("probabilities")
+    mask = _first(decision, "strategy_mask", "mask", "masks") or head.get("mask", head.get("masks"))
+    return {
+        "selected_id": _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected")),
+        "selected_name": _first(decision, "sampled_strategy", "active_strategy"),
+        "decision_valid": decision.get("decision_valid"),
+        "boundary_reason": decision.get("boundary_reason"),
+        "log_probability": _number(decision.get("strategy_log_probability")),
+        "entropy": _number(decision.get("strategy_entropy")),
+        "logits": logits if isinstance(logits, list) else decision.get("logits"),
+        "probabilities": probabilities if isinstance(probabilities, list) else None,
+        "mask": mask if isinstance(mask, list) else None,
+        "evidence_status": (
+            "complete" if isinstance(logits, list) and isinstance(mask, list)
+            else "partial" if isinstance(probabilities, list)
+            else "not_persisted"
+        ),
+    }
+
+
+def _action_evidence(policy_output: Mapping[str, Any], policy_input: Mapping[str, Any]) -> dict[str, Any]:
+    distribution = _type_distribution(policy_output)
+    action = policy_output.get("action")
+    action_type = _int(action[0]) if isinstance(action, list) and action else None
+    mask = distribution.get("mask")
+    if not isinstance(mask, list):
+        masks = policy_input.get("action_masks")
+        if isinstance(masks, Mapping):
+            mask = masks.get("type")
+        elif isinstance(masks, list) and masks and isinstance(masks[0], list):
+            mask = masks[0]
+    logits = distribution.get("logits")
+    probabilities = distribution.get("probabilities")
+    return {
+        "selected_id": action_type,
+        "selected_name": _first(policy_output, "action_name") or ACTION_NAMES.get(action_type, "UNKNOWN"),
+        "logits": logits if isinstance(logits, list) else None,
+        "pre_mask_logits": distribution.get("pre_mask_logits"),
+        "probabilities": probabilities if isinstance(probabilities, list) else None,
+        "mask": mask if isinstance(mask, list) else None,
+        "selected_probability": _number(distribution.get("selected_probability")),
+        "entropy": _number(distribution.get("entropy_nats")),
+        "evidence_status": (
+            "complete" if isinstance(logits, list) and isinstance(mask, list)
+            else "partial" if isinstance(logits, list) or isinstance(mask, list)
+            else "not_persisted"
+        ),
+    }
+
+
+def _event_index(events: Iterable[dict[str, Any]]) -> dict[tuple[int, int | None, int | None, int], list[dict[str, Any]]]:
+    index: dict[tuple[int, int | None, int | None, int], list[dict[str, Any]]] = defaultdict(list)
+    for event in events:
+        if str(event.get("event_type", "")).casefold() not in {"action", "player_action", "decision"}:
+            continue
+        key = _event_identity(event)
+        if key is not None:
+            index[key].append(event)
+    return index
+
+
+def _event_action(event: Mapping[str, Any]) -> tuple[str | None, list[Any] | None]:
+    payload = _mapping(event.get("payload"))
+    action = _first(payload, "action", "action_executed") or _first(event, "action", "action_executed")
+    name = _first(payload, "action_name", "executed_action_name") or _first(event, "action_name")
+    if name is None and isinstance(action, list) and action:
+        name = ACTION_NAMES.get(_int(action[0]), "UNKNOWN")
+    return (str(name) if name is not None else None, action if isinstance(action, list) else None)
+
+
+def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    events = list(reader.iter_player_events(player_id) for player_id in reader.player_ids())
+    flattened_events = [event for player_events in events for event in player_events]
+    event_index = _event_index(flattened_events)
+    rows: list[dict[str, Any]] = []
+    counters: Counter[str] = Counter()
+
+    for record in reader.iter_decision_context():
+        if record.get("record_type") not in (None, "policy_decision_context"):
+            continue
+        identity = _identity(record)
+        if identity is None:
+            counters["context_missing_identity"] += 1
+            continue
+        player_id, engine_match_id, decision_sequence, player_sequence = identity
+        policy_input = _mapping(record.get("policy_input"))
+        policy_output = _mapping(record.get("policy_output"))
+        action = _action_evidence(policy_output, policy_input)
+        strategy = _strategy_evidence(policy_output)
+        native = _mapping(record.get("native_player_state"))
+        economy = _mapping(native.get("economy"))
+        context = _mapping(policy_output.get("decision_context"))
+        gold = _number(
+            _first(context, "gold") if context and context.get("gold") is not None
+            else _first(economy, "gold") if economy.get("gold") is not None
+            else native.get("gold")
+        )
+        hp = _number(_first(context, "hp", "health") if context else _first(native, "hp", "health"))
+        level = _number(_first(context, "level") if context else native.get("level"))
+        xp = _number(_first(context, "xp") if context else native.get("xp"))
+        stage = _first(record, "stage", "round")
+        deterministic = record.get("deterministic")
+        matches = event_index.get(identity, [])
+        if not matches:
+            # Older event payloads may not carry engine_match_id. Fall back only
+            # when the player/sequence pair is unique; never silently guess.
+            fallback = [
+                items for key, items in event_index.items()
+                if key[0] == player_id and key[3] == player_sequence
+            ]
+            matches = fallback[0] if len(fallback) == 1 else []
+        executed_name, executed_action = _event_action(matches[0]) if len(matches) == 1 else (None, None)
+        if len(matches) == 1:
+            counters["event_matched"] += 1
+        elif not matches:
+            counters["event_unmatched"] += 1
+        else:
+            counters["event_ambiguous"] += 1
+
+        row = {
+            "player_id": player_id,
+            "engine_match_id": engine_match_id,
+            "decision_sequence": decision_sequence,
+            "player_decision_sequence": player_sequence,
+            "stage": stage,
+            "deterministic": deterministic,
+            "gold": gold,
+            "hp": hp,
+            "level": level,
+            "xp": xp,
+            "action": action,
+            "strategy": strategy,
+            "executed_action_name": executed_name,
+            "executed_action": executed_action,
+            "execution_matches_policy": (
+                executed_name == action["selected_name"] if executed_name is not None else None
+            ),
+            "event_match_count": len(matches),
+            "policy_output_status": policy_output.get("status"),
+            "checkpoint_sha256": record.get("checkpoint_sha256"),
+        }
+        rows.append(row)
+        counters["contexts"] += 1
+        counters[f"action_evidence_{action['evidence_status']}"] += 1
+        counters[f"strategy_evidence_{strategy['evidence_status']}"] += 1
+
+    rows.sort(key=lambda row: (
+        row["player_id"], row["player_decision_sequence"],
+        row["engine_match_id"] if row["engine_match_id"] is not None else -1,
+    ))
+    summary = {
+        "match_id": reader.match_id,
+        "schema_version": reader.session_metadata.get("schema_version"),
+        "sqlite_integrity": reader.integrity,
+        "sqlite_counts": reader.counts(),
+        "reconciliation": dict(sorted(counters.items())),
+    }
+    return rows, summary
+
+
+def _filtered(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> bool:
+    action = _mapping(row.get("action"))
+    mask = action.get("mask")
+    economic_legal = False
+    if isinstance(mask, list):
+        economic_legal = any(
+            index < len(mask) and bool(mask[index]) for index in (1, 2)
+        )
+    gold = _number(row.get("gold"))
+    hp = _number(row.get("hp"))
+    return bool(
+        (gold is not None and gold >= gold_min)
+        or (hp is not None and hp <= critical_hp and economic_legal)
+        or economic_legal
+    )
+
+
+def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
+           expected_match_id: str | None = None) -> dict[str, Any]:
+    database = session if session.is_file() else session / "viewer_session.sqlite3"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with ViewerSQLiteAuditReader(database, expected_match_id=expected_match_id) as reader:
+        rows, summary = build_rows(reader)
+
+    selected = [row for row in rows if _filtered(row, gold_min, critical_hp)]
+    jsonl_path = out_dir / "ppo_decision_logits.jsonl"
+    csv_path = out_dir / "ppo_decision_logits.csv"
+    report_path = out_dir / "ppo_decision_logits.md"
+
+    with jsonl_path.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in selected:
+            handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n")
+
+    columns = (
+        "player_id", "player_decision_sequence", "engine_match_id", "decision_sequence",
+        "stage", "deterministic", "gold", "hp", "level", "xp",
+        "action_name", "action_selected_id", "buy_xp_legal", "buy_xp_logit",
+        "buy_xp_probability", "reroll_legal", "reroll_logit", "reroll_probability",
+        "strategy_name", "strategy_selected_id", "strategy_evidence_status",
+        "executed_action_name", "execution_matches_policy", "event_match_count",
+    )
+    with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=columns)
+        writer.writeheader()
+        for row in selected:
+            action = _mapping(row["action"])
+            mask = action.get("mask") if isinstance(action.get("mask"), list) else []
+            logits = action.get("logits") if isinstance(action.get("logits"), list) else []
+            probabilities = action.get("probabilities") if isinstance(action.get("probabilities"), list) else []
+            strategy = _mapping(row["strategy"])
+            writer.writerow({
+                "player_id": row["player_id"],
+                "player_decision_sequence": row["player_decision_sequence"],
+                "engine_match_id": row["engine_match_id"],
+                "decision_sequence": row["decision_sequence"],
+                "stage": row["stage"],
+                "deterministic": row["deterministic"],
+                "gold": row["gold"], "hp": row["hp"], "level": row["level"], "xp": row["xp"],
+                "action_name": action.get("selected_name"),
+                "action_selected_id": action.get("selected_id"),
+                "buy_xp_legal": mask[2] if len(mask) > 2 else "",
+                "buy_xp_logit": logits[2] if len(logits) > 2 else "",
+                "buy_xp_probability": probabilities[2] if len(probabilities) > 2 else "",
+                "reroll_legal": mask[1] if len(mask) > 1 else "",
+                "reroll_logit": logits[1] if len(logits) > 1 else "",
+                "reroll_probability": probabilities[1] if len(probabilities) > 1 else "",
+                "strategy_name": strategy.get("selected_name"),
+                "strategy_selected_id": strategy.get("selected_id"),
+                "strategy_evidence_status": strategy.get("evidence_status"),
+                "executed_action_name": row["executed_action_name"],
+                "execution_matches_policy": row["execution_matches_policy"],
+                "event_match_count": row["event_match_count"],
+            })
+
+    action_counts = Counter(str(_mapping(row["action"]).get("selected_name")) for row in rows)
+    strategy_counts = Counter(str(_mapping(row["strategy"]).get("selected_name")) for row in rows)
+    matched = summary["reconciliation"].get("event_matched", 0)
+    report = [
+        "# Offline PPO logits and masks export", "",
+        f"- Match: `{summary['match_id']}`",
+        f"- SQLite schema: {summary['schema_version']} · integrity: {summary['sqlite_integrity']}",
+        f"- Decision contexts: {len(rows)} · filtered exports: {len(selected)}",
+        f"- Filter: gold >= {gold_min:g}, critical HP <= {critical_hp:g}, or BUY_XP/REROLL legal.",
+        f"- Action-event reconciliation: matched={matched}, unmatched={summary['reconciliation'].get('event_unmatched', 0)}, ambiguous={summary['reconciliation'].get('event_ambiguous', 0)}.",
+        "", "## Evidence coverage", "",
+        f"- Action logits/masks: complete={summary['reconciliation'].get('action_evidence_complete', 0)}, partial={summary['reconciliation'].get('action_evidence_partial', 0)}, missing={summary['reconciliation'].get('action_evidence_not_persisted', 0)}.",
+        f"- Strategy logits/masks: complete={summary['reconciliation'].get('strategy_evidence_complete', 0)}, partial={summary['reconciliation'].get('strategy_evidence_partial', 0)}, missing={summary['reconciliation'].get('strategy_evidence_not_persisted', 0)}.",
+        "", "## Policy selections", "",
+        "| Action | Decisions |", "|---|---:|",
+    ]
+    report.extend(f"| {name} | {count} |" for name, count in sorted(action_counts.items()))
+    report.extend(["", "| Strategy | Decisions |", "|---|---:|"])
+    report.extend(f"| {name} | {count} |" for name, count in sorted(strategy_counts.items()))
+    report.extend([
+        "", "## Interpretation guardrails", "",
+        "- Logits are the persisted decision-time values; probabilities are reported as captured by the policy.",
+        "- With deterministic inference, the selected action is the masked argmax; a legal action with low probability is not the same as an illegal action.",
+        "- Event reconciliation is exact only when identity is unique. Ambiguous or missing matches are retained as such, never guessed.",
+        "- Missing historical strategy logits/masks are reported as unavailable; this exporter does not recompute the policy or invent values.",
+        "- This export is offline and read-only. It does not alter rewards, masks, policy weights, or Evaluator/Controller inputs.",
+        "", "## SQLite record counts", "",
+    ])
+    report.extend(f"- {name}: {count}" for name, count in sorted(summary["sqlite_counts"].items()))
+    report.extend(["", "## Reconciliation counters", ""])
+    report.extend(f"- {name}: {count}" for name, count in sorted(summary["reconciliation"].items()))
+    report.extend(["", "## Files", "", f"- `{jsonl_path.name}`: filtered decision records with full vectors.",
+                   f"- `{csv_path.name}`: compact economic/action comparison.",
+                   f"- `{report_path.name}`: coverage and reconciliation summary.", ""])
+    report_path.write_text("\n".join(report), encoding="utf-8")
+    return {
+        "match_id": summary["match_id"], "decisions": len(rows),
+        "filtered": len(selected), "jsonl": str(jsonl_path),
+        "csv": str(csv_path), "report": str(report_path),
+        "reconciliation": summary["reconciliation"],
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("session", type=Path, help="Session directory or viewer_session.sqlite3 path")
+    parser.add_argument("--out-dir", type=Path, default=None)
+    parser.add_argument("--expected-match-id", default=None)
+    parser.add_argument("--gold-min", type=float, default=50.0)
+    parser.add_argument("--critical-hp", type=float, default=20.0)
+    args = parser.parse_args()
+    out_dir = args.out_dir or (args.session if args.session.is_dir() else args.session.parent) / "ppo_logits_export"
+    result = export(
+        args.session, out_dir, gold_min=args.gold_min,
+        critical_hp=args.critical_hp, expected_match_id=args.expected_match_id,
+    )
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
