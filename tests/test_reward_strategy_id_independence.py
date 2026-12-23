@@ -1,7 +1,10 @@
 import inspect
 from pathlib import Path
 
-from reward_audit import _economic_reward_components
+from reward_audit import (
+    _economic_reward_components,
+    _strategic_coherence_components,
+)
 
 
 def _reward_path():
@@ -98,3 +101,11 @@ def test_contextual_economic_reward_is_factual_and_not_conditioned_on_strategy_i
     source = inspect.getsource(_economic_reward_components).casefold()
     assert "strategy_id" not in source
     assert "evaluator" not in source
+
+
+
+def test_existing_strategic_coherence_reward_measures_board_traits_not_economic_strategy():
+    parameters = inspect.signature(_strategic_coherence_components).parameters
+    assert not any("strategy" in name.casefold() for name in parameters)
+    source = inspect.getsource(_strategic_coherence_components).casefold()
+    assert "strategy_id" not in source
