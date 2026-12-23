@@ -133,3 +133,19 @@ diagnostic cross-tab, not proof of causality and not a new training target.
 If this evidence shows that a strategy's economic intent is not reflected in
 actions or later outcomes, that gap should be addressed explicitly rather than
 silently coupling the existing economic reward to a strategy ID.
+
+
+## Expected economic posture (diagnostic, not hard rules)
+
+| PPO posture | Expected economic behavior to inspect |
+|---|---|
+| `PRESERVE_WIN_STREAK` | Protect an active winning board; investment is supported when it protects the streak, while a stable board may preserve resources. |
+| `ACCUMULATE_RESOURCES` | Preserve interest and future flexibility; invest when a concrete upgrade, level plan or risk justifies the opportunity cost. |
+| `EMERGENCY_INVESTMENT` | Convert reserves into immediate stabilization when factual danger is present; retaining gold through critical HP and actionable opportunities deserves review. |
+| `PRESERVE_LOSS_STREAK` | Preserve a controlled loss/economy while health allows; a loss streak alone is not evidence that the agent must spend. |
+| `STABILIZE_BOARD` | Prefer immediate board-strength investment when useful legal opportunities exist; do not assume every spend or reroll is beneficial. |
+
+These are expectations for audit comparison, not action masks or deterministic
+rules. HP, board quality, legal opportunities, current/future target level,
+streak context and later outcomes must be considered together. Win/loss streaks
+are context; HP-critical evidence is treated separately as urgency.
