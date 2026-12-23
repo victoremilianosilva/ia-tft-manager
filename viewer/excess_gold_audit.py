@@ -254,6 +254,18 @@ def _decision_record(record: dict) -> dict | None:
         "reconciliation_delta": _number(reward_trace.get("reconciliation_delta")),
         "ppo_received_reward": _number(reward_trace.get("ppo_received_reward")),
     } if reward_trace else None
+    if economic_reward_record is not None:
+        trace_economy = _number(reward_components.get("economy"))
+        detailed_total = economic_reward_record["total"]
+        trace_event_id = reward_sources.get("economy")
+        detailed_event_id = economic_reward_record["causal_action_event_id"]
+        economic_reward_record["reward_trace_consistent"] = (
+            abs(trace_economy - detailed_total) <= 1e-6
+            and trace_event_id == detailed_event_id
+            if trace_economy is not None and detailed_total is not None
+            and trace_event_id is not None and detailed_event_id is not None
+            else None
+        )
     proposed_action = str(ppo.get("proposed_action") or ppo.get("action") or "UNKNOWN").upper()
     executed_action_raw = ppo.get("executed_action")
     action = str(executed_action_raw).upper() if executed_action_raw is not None else "UNKNOWN"
