@@ -857,7 +857,7 @@ def test_strategy_sampling_returns_masked_decision_logits_and_probabilities():
 
 
 
-def test_strategy_head_receives_current_economy_and_future_target_level_features():
+def test_strategy_head_receives_current_economy_recurrent_memory_and_future_target_level():
     policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
     masks = _complete_mask_bundle({}, batch_size=1)
     recurrent = torch.zeros(1, policy.recurrent_hidden_size)
@@ -866,32 +866,36 @@ def test_strategy_head_receives_current_economy_and_future_target_level_features
         lambda _module, inputs: strategy_inputs.append(inputs[0].detach().clone())
     )
 
-    current = {
-        key: value.clone() if isinstance(value, torch.Tensor) else value
-        for key, value in semantic.items()
-    }
-    current["numeric"][:, 5] = 0.25  # current gold
-    current["numeric"][:, 70] = 1.0  # future target-level plan available
-    current["numeric"][:, 71] = 0.6  # selected target level
+    def state_with(gold, target_level):
+        state = {
+            key: value.clone() if isinstance(value, torch.Tensor) else value
+            for key, value in semantic.items()
+        }
+        state["numeric"][:, 5] = gold  # current gold
+        state["numeric"][:, 70] = 1.0  # future target-level plan available
+        state["numeric"][:, 71] = target_level  # selected target level
+        return state
 
-    changed_projection = {
-        key: value.clone() if isinstance(value, torch.Tensor) else value
-        for key, value in current.items()
-    }
-    changed_projection["numeric"][:, 71] = 0.9
+    current = state_with(0.25, 0.6)
+    changed_economy = state_with(0.75, 0.6)
+    changed_projection = state_with(0.25, 0.9)
+    changed_memory = torch.ones_like(recurrent)
 
     with torch.no_grad():
-        policy.get_action_and_value(
-            obs, masks=masks, deterministic=True, semantic_state=current,
-            recurrent_state=recurrent, episode_start=torch.tensor([True]),
-            return_strategy_decision=True,
-        )
-        policy.get_action_and_value(
-            obs, masks=masks, deterministic=True, semantic_state=changed_projection,
-            recurrent_state=recurrent, episode_start=torch.tensor([True]),
-            return_strategy_decision=True,
-        )
+        for state, memory in (
+            (current, recurrent),
+            (changed_economy, recurrent),
+            (changed_projection, recurrent),
+            (current, changed_memory),
+        ):
+            policy.get_action_and_value(
+                obs, masks=masks, deterministic=True, semantic_state=state,
+                recurrent_state=memory, episode_start=torch.tensor([True]),
+                return_strategy_decision=True,
+            )
     hook.remove()
 
-    assert len(strategy_inputs) == 2
+    assert len(strategy_inputs) == 4
     assert not torch.allclose(strategy_inputs[0], strategy_inputs[1])
+    assert not torch.allclose(strategy_inputs[0], strategy_inputs[2])
+    assert not torch.allclose(strategy_inputs[0], strategy_inputs[3])
