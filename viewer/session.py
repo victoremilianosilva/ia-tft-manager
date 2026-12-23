@@ -1480,6 +1480,20 @@ class ViewerSession:
             "transition": bool(strategy_transition[0].item()),
             "strategy_log_probability": float(strategy_logprob[0].item()),
             "strategy_entropy": float(strategy_entropy[0].item()),
+            # Decision-time diagnostics are copied only at strategy boundaries.
+            # This is Viewer persistence, not training-loop instrumentation.
+            "strategy_logits": (
+                strategy_sample["logits"][0].detach().cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_probabilities": (
+                strategy_sample["probabilities"][0].detach().cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_mask": (
+                strategy_sample["masks"][0].detach().cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
             "strategy_context": [float(value) for value in strategy_context[0].detach().cpu().tolist()],
             "age_before_decision": max(0, int(self.strategy_age[player_id].item()) - (0 if bool(strategy_transition[0].item()) else 1)),
             "outcome_ema": float(self.strategy_outcome_ema[player_id].item()),
