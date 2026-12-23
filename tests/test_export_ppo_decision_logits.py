@@ -1,0 +1,110 @@
+import csv
+import json
+
+from viewer.sqlite_store import ViewerSQLiteStore
+from scripts.export_ppo_decision_logits import export
+
+
+def _session(path):
+    store = ViewerSQLiteStore(path, match_id="match-821")
+    store.set_metadata({"termination_status": "completed", "finished": True})
+    store.append_player_events([
+        {
+            "player_id": 0,
+            "sequence_id": 1,
+            "event_type": "action",
+            "player_decision_sequence": 1,
+            "engine_match_id": 7,
+            "decision_sequence": 11,
+            "payload": {"action_name": "PASS", "action": [6, 0, 0, 0, 0, 0]},
+        },
+    ])
+    store.append_decision_context([
+        {
+            "record_type": "policy_decision_context",
+            "player_id": 0,
+            "player_decision_sequence": 1,
+            "engine_match_id": 7,
+            "decision_sequence": 11,
+            "stage": "4-2",
+            "deterministic": True,
+            "native_player_state": {"gold": 120, "hp": 18, "level": 6, "xp": 12},
+            "policy_input": {"action_masks": [[True, True, True, False, False, True, True]]},
+            "policy_output": {
+                "action_name": "PASS",
+                "action": [6, 0, 0, 0, 0, 0],
+                "distributions": [{
+                    "head": "type",
+                    "logits": [0.1, -0.2, -0.5, 0.0, 0.0, 0.2, 0.8],
+                    "probabilities": [0.15, 0.1, 0.08, 0.0, 0.0, 0.2, 0.47],
+                    "mask": [True, True, True, False, False, True, True],
+                    "selected": 6,
+                    "selected_probability": 0.47,
+                }],
+                "strategy_decision": {
+                    "decision_valid": True,
+                    "sampled_strategy_id": 2,
+                    "sampled_strategy": "EMERGENCY_INVESTMENT",
+                    "strategy_log_probability": -0.4,
+                    "strategy_entropy": 0.8,
+                },
+                "neural_trace": {
+                    "hierarchical_heads": [{
+                        "name": "strategy",
+                        "probabilities": [0.1, 0.1, 0.6, 0.1, 0.1],
+                        "selected": 2,
+                    }],
+                },
+            },
+        },
+    ])
+    store.close()
+
+
+def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _session(database)
+    out = tmp_path / "export"
+
+    result = export(database, out, gold_min=50, critical_hp=20)
+
+    assert result["decisions"] == 1
+    assert result["filtered"] == 1
+    row = json.loads((out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8"))
+    assert row["action"]["logits"][2] == -0.5
+    assert row["action"]["mask"][2] is True
+    assert row["strategy"]["selected_name"] == "EMERGENCY_INVESTMENT"
+    assert row["strategy"]["evidence_status"] == "partial"
+    assert row["executed_action_name"] == "PASS"
+    assert row["execution_matches_policy"] is True
+    assert row["event_match_count"] == 1
+
+    with (out / "ppo_decision_logits.csv").open(encoding="utf-8-sig", newline="") as handle:
+        exported = next(csv.DictReader(handle))
+    assert exported["buy_xp_legal"] == "True"
+    assert exported["reroll_legal"] == "True"
+    assert exported["buy_xp_logit"] == "-0.5"
+
+    report = (out / "ppo_decision_logits.md").read_text(encoding="utf-8")
+    assert "matched=1" in report
+    assert "strategy logits/masks" in report.lower()
+
+
+def test_export_is_deterministic_for_same_database(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _session(database)
+    first = tmp_path / "first"
+    second = tmp_path / "second"
+
+    export(database, first, gold_min=50, critical_hp=20)
+    export(database, second, gold_min=50, critical_hp=20)
+
+    assert (first / "ppo_decision_logits.jsonl").read_bytes() == (
+        second / "ppo_decision_logits.jsonl"
+    ).read_bytes()
+    assert (first / "ppo_decision_logits.csv").read_bytes() == (
+        second / "ppo_decision_logits.csv"
+    ).read_bytes()
+    assert (first / "ppo_decision_logits.md").read_bytes() == (
+        second / "ppo_decision_logits.md"
+    ).read_bytes()
