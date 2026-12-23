@@ -405,7 +405,8 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     assert metadata["contract_version"] == 4
     assert metadata["reward_contract_id"] == "tft.ppo.native-reward-components"
     assert metadata["reward_components_validated"] is True
-    assert metadata["reward_components"]["total"] is rewards["total"]
+    assert not np.shares_memory(metadata["reward_components"]["total"], rewards["total"])
+    np.testing.assert_array_equal(metadata["reward_components"]["total"], rewards["total"])
     assert metadata["decision_identities"] is decision.identities
     assert metadata["next_identities"] is next_input.identities
     assert metadata["action_contexts"] is next_input.rollout_action_contexts
@@ -413,6 +414,46 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     assert metadata["action_contract_id"] == "tft.ppo-action.v1"
     assert metadata["mask_contract_id"] == "tft.ppo-action-mask.v1"
 
+
+def test_native_rollout_transition_rejects_inconsistent_reward_component_sum():
+    observations = np.zeros((1, 8, 1), dtype=np.float32)
+    packed_masks = np.zeros((1, 8, 1280), dtype=np.bool_)
+    projection = _native_projection(1)
+    decision = NativePPOInputBatch.from_projection(
+        observations, packed_masks, projection, torch.device("cpu")
+    )
+
+    class NativeEventCarrier:
+        def __len__(self):
+            return 1
+        def validate_for_rollout(self):
+            return None
+        def __getitem__(self, _index):
+            raise AssertionError("Transition metadata must retain the native event carrier.")
+
+    next_input = NativePPOInputBatch.from_native_payload(
+        {
+            "contract_id": "tft.native-ppo-input",
+            "contract_version": 2,
+            "kind": "step",
+            "observations": observations,
+            "action_masks": packed_masks,
+            "semantic_projection": projection,
+            "decision_identities": (object(),),
+            "rollout_action_contexts": NativeEventCarrier(),
+        },
+        torch.device("cpu"),
+    )
+    rewards = {
+        "total": np.full((1, 8), 0.6, dtype=np.float32),
+        "action": np.full((1, 8), 0.2, dtype=np.float32),
+        "combat": np.full((1, 8), 0.3, dtype=np.float32),
+        "placement": np.full((1, 8), 0.2, dtype=np.float32),
+    }
+    with pytest.raises(ValueError, match="diverges from action"):
+        build_native_rollout_transition_metadata(
+            decision, next_input, reward_components=rewards
+        )
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA runner unavailable")
