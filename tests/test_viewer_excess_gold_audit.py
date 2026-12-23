@@ -266,6 +266,11 @@ def test_markdown_reports_multi_match_metrics_and_limitations():
     assert "HP 42" in markdown
     assert "place 7" in markdown
     assert "não prova de causalidade" in markdown
+    assert "Avaliação da retenção de excesso" in markdown
+    assert "Breakdown do reward econômico por decisão" in markdown
+    assert "Trace consistente?" in markdown
+    assert "justified_by_explicit_future_plan" in markdown
+    assert "0.01" in markdown and "0.005" in markdown and "-0.002" in markdown
 
 
 
