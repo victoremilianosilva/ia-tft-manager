@@ -144,15 +144,17 @@ revision markers are derived from native metadata changes, not evaluator actions
 
 ## Native transition and reward provenance
 
-The separate native transition sidecar contract is
-`tft.native-rollout-transition` version 4. It pairs the exact pre-action
-decision identity/hash with the post-step identity/hash and the immutable
-ActionContext for that Engine step. The producer validates shape, finiteness
-and `total = action + combat + placement` once, then copies only the four tiny
-float32 [lobby, player] reward carriers into one compact owner. This avoids
-pinning the much larger native auto-reset snapshot for the rollout lifetime.
-The compact sidecar does not enter policy tensors or transfer to the training
-device.
+The native transition sidecar remains version 3 on the default training path.
+Only when `TFT_PPO_ROLLOUT_AUDIT_PATH` is set before training does the producer
+emit `tft.native-rollout-transition` version 4. In that opt-in mode it pairs
+the exact pre-action decision identity/hash with the post-step identity/hash
+and the immutable ActionContext for that Engine step. It validates shape,
+finiteness and `total = action + combat + placement` once, then copies only
+the four tiny float32 [lobby, player] reward carriers into one compact owner.
+This avoids pinning the much larger native auto-reset snapshot for the rollout
+lifetime. The compact sidecar does not enter policy tensors or transfer to the
+training device. When audit is disabled, no reward-array copies or audit writes
+are performed.
 
 Each per-agent transition accessor validates the ActionOutcomeEvent event ID,
 Engine/episode/player identity and source player-decision sequence against the
