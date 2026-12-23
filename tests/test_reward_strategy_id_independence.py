@@ -88,7 +88,9 @@ def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_actio
 
 def test_native_combat_and_one_time_terminal_placement_rewards_remain():
     source, _ = _reward_path()
-    assert "reward_model::combat(" in source
+    assert "impl_->resolve_combats(" in source
+    assert "round_events, round_rewards, combat_rewards, capture_audit_snapshot" in source
+    assert "round_rewards[i] - rewards_before_combat[i]" in source
     assert "placement_reward_given" in source
     assert "const double placement_reward = reward_model::placement(placement, static_cast<int>(kPlayersPerLobby));" in source
 
