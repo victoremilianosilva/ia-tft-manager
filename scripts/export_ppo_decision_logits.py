@@ -61,6 +61,14 @@ def _first(mapping: Mapping[str, Any], *keys: str) -> Any:
     return None
 
 
+def _valid_numeric_vector(value: Any, expected_length: int | None = None) -> bool:
+    if not isinstance(value, list) or not value:
+        return False
+    if expected_length is not None and len(value) != expected_length:
+        return False
+    return all(_number(item) is not None for item in value)
+
+
 def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
     player = _int(_first(record, "player_id", "player"))
     player_sequence = _int(record.get("player_decision_sequence"))
@@ -101,6 +109,30 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
     logits = _first(decision, "strategy_logits", "logits") or head.get("logits")
     probabilities = _first(decision, "strategy_probabilities", "probabilities") or head.get("probabilities")
     mask = _first(decision, "strategy_mask", "mask", "masks") or head.get("mask", head.get("masks"))
+    selected_logits = logits if isinstance(logits, list) else decision.get("logits")
+    selected_probabilities = probabilities if isinstance(probabilities, list) else None
+    selected_mask = mask if isinstance(mask, list) else None
+    pre_mask_logits = _first(decision, "strategy_pre_mask_logits", "pre_mask_logits")
+    head_input = decision.get("strategy_head_input")
+    recurrent_features = decision.get("strategy_recurrent_features")
+    strategy_context = decision.get("strategy_context")
+    previous_strategy_id = _int(decision.get("strategy_previous_id_input"))
+    vectors_valid = (
+        _valid_numeric_vector(selected_logits, len(STRATEGY_NAMES))
+        and _valid_numeric_vector(selected_probabilities, len(STRATEGY_NAMES))
+        and isinstance(selected_mask, list)
+        and len(selected_mask) == len(STRATEGY_NAMES)
+        and all(type(item) is bool for item in selected_mask)
+    )
+    provenance_valid = (
+        decision.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
+        and _valid_numeric_vector(head_input)
+        and _valid_numeric_vector(recurrent_features)
+        and len(head_input) == len(recurrent_features) + len(STRATEGY_NAMES)
+        and _valid_numeric_vector(strategy_context, 2)
+        and previous_strategy_id is not None
+        and -1 <= previous_strategy_id < len(STRATEGY_NAMES)
+    )
     return {
         "selected_id": _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected")),
         "selected_name": _first(decision, "sampled_strategy", "active_strategy"),
@@ -108,25 +140,25 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
         "boundary_reason": decision.get("boundary_reason"),
         "log_probability": _number(decision.get("strategy_log_probability")),
         "entropy": _number(decision.get("strategy_entropy")),
-        "logits": logits if isinstance(logits, list) else decision.get("logits"),
-        "probabilities": probabilities if isinstance(probabilities, list) else None,
-        "mask": mask if isinstance(mask, list) else None,
-        "pre_mask_logits": _first(decision, "strategy_pre_mask_logits", "pre_mask_logits"),
+        "logits": selected_logits,
+        "probabilities": selected_probabilities,
+        "mask": selected_mask,
+        "pre_mask_logits": pre_mask_logits,
         "head_input_contract": decision.get("strategy_head_input_contract"),
-        "head_input": decision.get("strategy_head_input"),
-        "recurrent_features": decision.get("strategy_recurrent_features"),
-        "previous_strategy_id_input": _int(decision.get("strategy_previous_id_input")),
+        "head_input": head_input,
+        "recurrent_features": recurrent_features,
+        "previous_strategy_id_input": previous_strategy_id,
         "sampling_status": decision.get("sampling_status"),
-        "strategy_context": decision.get("strategy_context"),
+        "strategy_context": strategy_context,
         "evidence_status": (
-            "complete" if isinstance(logits, list) and isinstance(mask, list)
-            else "partial" if isinstance(probabilities, list)
+            "complete" if vectors_valid
+            else "partial" if any(isinstance(value, list) for value in (selected_logits, selected_probabilities, selected_mask))
             else "not_persisted"
         ),
         "provenance_status": (
-            "complete" if isinstance(decision.get("strategy_head_input"), list)
-            and decision.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
-            else "context_missing" if isinstance(logits, list) and isinstance(mask, list)
+            "complete" if provenance_valid
+            else "invalid" if any(value is not None for value in (head_input, recurrent_features, strategy_context, previous_strategy_id))
+            else "context_missing" if vectors_valid
             else "not_persisted"
         ),
     }
