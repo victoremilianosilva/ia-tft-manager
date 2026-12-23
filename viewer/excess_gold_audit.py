@@ -462,6 +462,12 @@ def _decision_record(record: dict) -> dict | None:
         "win_streak": _number(economy.get("win_streak")),
         "strategy": strategy.get("active_strategy"),
         "strategy_selection": strategy_selection,
+        "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
+        "future_projection_policy_status": (
+            "target_level_semantic_feature_delivered"
+            if delivery["target_level_status"] == "delivered"
+            else "target_level_semantic_feature_unavailable"
+        ),
         "economic_reward": economic_reward_record,
         "strategic_coherence_reward": _mapping(ppo.get("strategic_coherence_reward")),
         "composition": delivery.get("composition_identity"),
@@ -870,6 +876,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
             "Retenção justificada significa alinhamento observável com ACCUMULATE_RESOURCES e target level entregue; não prova que esperar foi a ação ótima. Ausência de oportunidade confirmada permanece inconclusiva, não justificativa.",
             "A recompensa econômica é factual e independente do rótulo de estratégia; o relatório cruza seus valores com a postura PPO sem criar bônus por estratégia.",
+            "A feature de target level do plano futuro é entregue no semantic state e influencia o input do strategy head; outros campos de future_projection registrados no Viewer são metadados de auditoria, não prova de entrada direta no PPO.",
             "Strategic coherence mede continuidade/pivô de traits do board e não equivale, por si só, a aderência econômica à estratégia PPO. O cruzamento por estratégia é diagnóstico; não é target do Evaluator nem uma nova fórmula de reward.",
         ],
     }
@@ -1052,6 +1059,7 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "policy_input": policy_input,
                             "semantic_input": semantic_input,
                             "strategy_decision": context.get("ppo_strategy_decision") or {},
+                            "future_projection_delivery": context.get("future_projection_delivery") or {},
                             "composition_plan": context.get("composition_plan_context") or {},
                             "policy_output": context.get("policy_output") or policy_diagnostics,
                             "state_before": payload.get("state_before") or {},
