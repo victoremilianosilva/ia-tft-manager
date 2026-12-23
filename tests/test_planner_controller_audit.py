@@ -221,6 +221,25 @@ def test_observed_stage_is_recorded_as_controller_input_but_posture_stays_shadow
     assert lifecycle["posture_excluded_from_policy_input"] is True
 
 
+def test_adjacent_stage_mismatch_is_classified_as_boundary_lag():
+    composition = _composition()
+    composition["context_bridge"]["derived"]["stage"]["value"] = 3
+    composition["economic_controller_decision"]["input"]["stage"] = 3
+    composition["economic_controller_decision"]["input"]["evidence_availability"]["stage"] = True
+    record_audit = _audit(_trace(composition))
+    record = _first_record(record_audit)
+    stage = record["ppo_delivery"]["global_fields"]["stage"]
+
+    assert stage["status"] == "delivered_value_mismatch"
+    assert stage["decoded_value"] == 4.0
+    assert stage["reference_value"] == 3
+    assert stage["decoded_minus_reference"] == 1.0
+    assert stage["mismatch_classification"] == "adjacent_stage_boundary_lag"
+    assert record_audit["ppo_delivery_status_counts"][
+        "stage:mismatch:adjacent_stage_boundary_lag"
+    ] == 1
+
+
 def test_null_evidence_remains_missing_and_is_never_converted_to_zero():
     record = _first_record(_audit(_trace(_composition())))
     controller = record["economic_controller"]
