@@ -147,11 +147,12 @@ revision markers are derived from native metadata changes, not evaluator actions
 The separate native transition sidecar contract is
 `tft.native-rollout-transition` version 4. It pairs the exact pre-action
 decision identity/hash with the post-step identity/hash and the immutable
-ActionContext for that Engine step. It also retains references to the native
-float32 carriers for total, action, combat and placement rewards; the producer
-validates shape, finiteness and `total = action + combat + placement` once
-before the sidecar enters RolloutBuffer. The rollout retains these carriers by
-reference and does not copy them into policy tensors.
+ActionContext for that Engine step. The producer validates shape, finiteness
+and `total = action + combat + placement` once, then copies only the four tiny
+float32 [lobby, player] reward carriers into one compact owner. This avoids
+pinning the much larger native auto-reset snapshot for the rollout lifetime.
+The compact sidecar does not enter policy tensors or transfer to the training
+device.
 
 Each per-agent transition accessor validates the ActionOutcomeEvent event ID,
 Engine/episode/player identity and source player-decision sequence against the
