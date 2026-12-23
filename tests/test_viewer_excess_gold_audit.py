@@ -798,7 +798,13 @@ def test_strategy_trace_rejects_name_id_mismatch_and_missing_conditioning():
 
     audit = build_excess_gold_audit([record])
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
-    assert row["strategy_selection"]["status"] == "invalid_or_incomplete_boundary_selection"
+    assert row["strategy_selection"]["status"] == "invalid_or_missing_active_strategy"
+
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    record["ppo"]["strategy_decision"]["action_policy_conditioning"] = False
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "active_strategy_not_confirmed_as_action_conditioning"
     assert row["strategy_selection"]["action_policy_conditioning"] is False
 
 
