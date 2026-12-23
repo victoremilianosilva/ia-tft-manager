@@ -966,7 +966,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação |",
+        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -1011,13 +1011,14 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
-                f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"
+                f"{row['below_interest_cap_spend_status']} | {outcome_summary} | "
+                f"{row['classification']} | {row['retention_assessment']} |"
             )
     lines.extend([
         "",
         "## Breakdown do reward econômico por decisão",
         "",
-        "| Partida | Jogador | Rodada | Seq. jogador | Estratégia | Ação | Interest | XP | Shop opportunity | Total | Evidência | PPO aplicado | Evento causal |",
+        "| Partida | Jogador | Rodada | Seq. jogador | Estratégia | Ação | Interest | XP | Shop opportunity | Total | Evidência | PPO aplicado | Trace consistente? | Evento causal |",
         "|---|---:|---:|---:|---|---|---:|---:|---:|---:|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -1035,6 +1036,7 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{reward.get('total') if reward.get('total') is not None else '—'} | "
                 f"{reward.get('evidence_available') if reward.get('evidence_available') is not None else '—'} | "
                 f"{reward.get('ppo_reward_applied') if reward.get('ppo_reward_applied') is not None else '—'} | "
+                f"{reward.get('reward_trace_consistent') if reward.get('reward_trace_consistent') is not None else '—'} | "
                 f"{reward.get('causal_action_event_id') or '—'} |"
             )
     lines.extend(["", "## Limitações", ""])
