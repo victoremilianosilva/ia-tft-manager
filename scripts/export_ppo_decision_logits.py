@@ -111,9 +111,22 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
         "logits": logits if isinstance(logits, list) else decision.get("logits"),
         "probabilities": probabilities if isinstance(probabilities, list) else None,
         "mask": mask if isinstance(mask, list) else None,
+        "pre_mask_logits": _first(decision, "strategy_pre_mask_logits", "pre_mask_logits"),
+        "head_input_contract": decision.get("strategy_head_input_contract"),
+        "head_input": decision.get("strategy_head_input"),
+        "recurrent_features": decision.get("strategy_recurrent_features"),
+        "previous_strategy_id_input": _int(decision.get("strategy_previous_id_input")),
+        "sampling_status": decision.get("sampling_status"),
+        "strategy_context": decision.get("strategy_context"),
         "evidence_status": (
             "complete" if isinstance(logits, list) and isinstance(mask, list)
             else "partial" if isinstance(probabilities, list)
+            else "not_persisted"
+        ),
+        "provenance_status": (
+            "complete" if isinstance(decision.get("strategy_head_input"), list)
+            and decision.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
+            else "context_missing" if isinstance(logits, list) and isinstance(mask, list)
             else "not_persisted"
         ),
     }
@@ -335,6 +348,18 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
 
     action_counts = Counter(str(_mapping(row["action"]).get("selected_name")) for row in rows)
     strategy_counts = Counter(str(_mapping(row["strategy"]).get("selected_name")) for row in rows)
+    strategy_action_counts = Counter(
+        (
+            str(_mapping(row["strategy"]).get("selected_name") or "UNKNOWN"),
+            str(_mapping(row["action"]).get("selected_name") or "UNKNOWN"),
+        )
+        for row in rows
+        if _mapping(row.get("strategy")).get("sampling_status") == "sampled_at_boundary"
+    )
+    strategy_provenance_counts = Counter(
+        str(_mapping(row["strategy"]).get("provenance_status") or "unknown")
+        for row in rows
+    )
     matched = summary["reconciliation"].get("event_matched", 0)
     report = [
         "# Offline PPO logits and masks export", "",
@@ -346,6 +371,7 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "", "## Evidence coverage", "",
         f"- Action logits/masks: complete={summary['reconciliation'].get('action_evidence_complete', 0)}, partial={summary['reconciliation'].get('action_evidence_partial', 0)}, missing={summary['reconciliation'].get('action_evidence_not_persisted', 0)}.",
         f"- Strategy logits/masks: complete={summary['reconciliation'].get('strategy_evidence_complete', 0)}, partial={summary['reconciliation'].get('strategy_evidence_partial', 0)}, missing={summary['reconciliation'].get('strategy_evidence_not_persisted', 0)}.",
+        f"- Exact strategy-head input provenance: {dict(sorted(strategy_provenance_counts.items()))}.",
         "", "## Policy selections", "",
         "| Action | Decisions |", "|---|---:|",
     ]
@@ -353,11 +379,22 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     report.extend(["", "| Strategy | Decisions |", "|---|---:|"])
     report.extend(f"| {name} | {count} |" for name, count in sorted(strategy_counts.items()))
     report.extend([
+        "", "## Strategy boundary → PPO action distribution", "",
+        "| Strategy sampled at boundary | PPO action selected | Decisions |",
+        "|---|---|---:|",
+    ])
+    report.extend(
+        f"| {strategy_name} | {action_name} | {count} |"
+        for (strategy_name, action_name), count in sorted(strategy_action_counts.items())
+    )
+    report.extend([
         "", "## Interpretation guardrails", "",
         "- Logits are the persisted decision-time values; probabilities are reported as captured by the policy.",
         "- With deterministic inference, the selected action is the masked argmax; a legal action with low probability is not the same as an illegal action.",
         "- Event reconciliation is exact only when identity is unique. Ambiguous or missing matches are retained as such, never guessed.",
-        "- Missing historical strategy logits/masks are reported as unavailable; this exporter does not recompute the policy or invent values.",
+        "- Missing historical strategy logits/masks or exact head inputs are reported as unavailable; this exporter does not recompute the policy or invent values.",
+        "- Strategy-to-action counts include only fresh strategy-boundary samples; decisions retaining the previous strategy are excluded from the boundary cross-tab.",
+        "- The persisted strategy-head input is the exact concatenated feature vector consumed by strategy_head; recurrent/previous-strategy/context components are retained separately when captured.",
         "- This export is offline and read-only. It does not alter rewards, masks, policy weights, or Evaluator/Controller inputs.",
         "", "## SQLite record counts", "",
     ])
