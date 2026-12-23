@@ -1,6 +1,7 @@
 import pytest
 from pathlib import Path
 
+from hierarchical_rollout_contract import STRATEGY_CHOICES
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
     SEMANTIC_GLOBAL_FEATURES,
@@ -41,6 +42,7 @@ def _record(
     strategy="ACCUMULATE_RESOURCES",
     placement=None,
 ):
+    strategy_id = STRATEGY_CHOICES.index(strategy)
     numeric = [0.0] * SEMANTIC_NUMERIC_DIM
     numeric[5] = gold / 200.0
     numeric[10] = gold / 200.0
@@ -136,7 +138,7 @@ def _record(
                     "numeric": numeric,
                     "champion_ids": champion_ids,
                 },
-                "hierarchical": {"active_strategy_id": 1},
+                "hierarchical": {"active_strategy_id": strategy_id},
             },
             "semantic_input": {
                 "valid": True,
@@ -146,7 +148,17 @@ def _record(
                 "numeric_dim_observed": SEMANTIC_NUMERIC_DIM,
             },
             "strategy_decision": {
+                "decision_valid": True,
+                "boundary": True,
+                "boundary_reason": "initial",
+                "previous_strategy_id": -1,
+                "sampled_strategy_id": strategy_id,
+                "sampled_strategy": strategy,
+                "active_strategy_id": strategy_id,
                 "active_strategy": strategy,
+                "transition": True,
+                "strategy_log_probability": -1.0,
+                "strategy_context": [0.25, 0.1],
                 "action_policy_conditioning": True,
             },
             "composition_plan": {
