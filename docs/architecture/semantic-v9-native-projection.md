@@ -32,6 +32,52 @@ economic-controller posture labels are not part of this feature.
 
 Champion IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42]`. Trait IDs are transported separately as contiguous `int64` with shape `[lobby_count, 8, 42, 10]`; the normalized trait values remain in the v9 numeric carrier for checkpoint and feature-layout compatibility.
 
+## Strategic refresh boundary and freshness
+
+The strategic refresh is published for the **next decision boundary**, not for
+the combat round that has just resolved. In the lobby step lifecycle, reward
+and economy resolution complete first; the engine then advances the public
+round and stage (when at least two players remain), resets round-local
+AntiLoop state, and only then refreshes the native strategic owners and
+Composition Intelligence. On terminal rounds, the public round does not
+advance, so the same refresh is bound to the final observed round/stage.
+
+This ordering is part of the freshness contract:
+
+- `StrategicSharedContext.round/stage` must describe the same public state as
+  the next native observation.
+- `CompositionTargetLevelEvidence.round/stage` must match the observation
+  boundary before `evidence_current` can be true.
+- The selected target-level plan remains separately versioned and attached to
+  its active-composition identity. Missing evidence keeps the plan auditable
+  but masks both PPO target-level features; no prior-round values are promoted
+  to current evidence.
+- The immutable semantic carrier is captured from the engine's post-refresh
+  state. The native projection validates freshness against its round/stage,
+  current level, gold, HP and board-strength facts; the binding transports that
+  same carrier, and the PPO encoder consumes only the two gated target-level
+  features.
+
+Previously the refresh ran before `round` and `stage` advanced. It therefore
+attached the completed round's planner/controller stage and target-level
+evidence to the next observation. The fix moves only the refresh boundary;
+it does not add fields, change feature layout, change target-level heuristics,
+or run diagnostic work in the training hot path. The native target-level
+planner remains a small existing strategic calculation, and Viewer/audit
+instrumentation remains opt-in.
+
+For the historical session `match-20261222-201326-6b106837`, the baseline
+counts were 346 valid target-level deliveries, 251 stale target-level
+contexts, 88 unavailable contexts, and 36 stage-value mismatches among 677
+matched planner/controller decisions. These are the reproducible pre-fix
+counts from the committed audit artifacts, not post-fix measurements. The
+code-level root cause for the round/stage lag is the pre-advance refresh
+ordering. Unavailable plans can also be legitimate when active-composition or
+required target-unit/carry evidence is absent; those are not filled with
+defaults. The representative planner/projection fixtures now cover a
+stage transition, missing stage evidence, and rejection of target evidence
+from a prior round or stage.
+
 ## PPO economic decision context
 
 The native v9 carrier continues to provide factual gold, gold-before-interest and
