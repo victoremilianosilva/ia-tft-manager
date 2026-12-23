@@ -1743,22 +1743,42 @@ def audit_positioning_and_composition(entries: list[dict], player: str, report: 
                 key = (ident, "carry_without_adjacent_frontline")
                 if key in emitted_positions:
                     continue
+                tactical_assessment = tactical_by_slot.get(slot) or {}
+                tactical_status = tactical_assessment.get("status")
+                placement_verdict = (
+                    "confirmed_exposed" if tactical_status == "threatened"
+                    else "tactically_clear" if tactical_status == "clear"
+                    else "inconclusive"
+                )
+                classification = (
+                    "tactical_exposure_confirmed" if placement_verdict == "confirmed_exposed"
+                    else "structural_review_only" if placement_verdict == "inconclusive"
+                    else "structurally_unprotected_but_threat_map_clear"
+                )
+                decision_evidence = {
+                    "action": payload.get("action") or payload.get("action_name"),
+                    "action_reward": payload.get("reward"),
+                    "decision_sequence": payload.get("decision_sequence"),
+                    "player_decision_sequence": payload.get("player_decision_sequence"),
+                    "engine_match_id": payload.get("engine_match_id"),
+                }
                 add_issue(
                     report, "LOW", "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW",
                     player, get_round(entry), entry.get("step"),
                     f"Carry '{unit_name(unit)}' não tem tank/fighter adjacente em uma linha à frente; revisar alcance e ameaças antes de concluir que está exposto.",
                     {
-                        "classification": "structural_review_only",
-                        "placement_verdict": "inconclusive",
+                        "classification": classification,
+                        "placement_verdict": placement_verdict,
                         "unit": unit_name(unit), "row": row, "column": column,
                         "slot": slot, "role": role,
                         "adjacent_frontline_protectors": adjacent_protectors,
                         "range_evidence": (
-                            "available" if tactical_by_slot.get(slot, {}).get("attack_range") is not None
+                            "available" if tactical_assessment.get("attack_range") is not None
                             else "unavailable_in_snapshot"
                         ),
-                        "enemy_threat_evidence": tactical_by_slot.get(slot, {}).get("reason", "unavailable_in_snapshot"),
-                        "tactical_assessment": tactical_by_slot.get(slot),
+                        "enemy_threat_evidence": tactical_assessment.get("reason", "unavailable_in_snapshot"),
+                        "tactical_assessment": tactical_assessment,
+                        "decision_evidence": decision_evidence,
                     },
                 )
                 positioning_metrics["structural_review_alerts"] += 1
@@ -2298,6 +2318,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
         "composition_changes": 0,
         "composition_change_events": DiskBackedJsonEntries(),
         "position_warnings": Counter(), "position_warnings_raw": raw_position_warnings,
+        "position_warning_classifications": Counter(),
         "active_action_limit": max_actions,
         "item_snapshots": 0, "item_nonempty_snapshots": 0,
         "shop_snapshots": 0, "shop_offers": 0, "buy_costs": 0,
@@ -2307,6 +2328,8 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     current_round = "?"
     current_event = None
     board_section = False
+    board_snapshot_sequence = 0
+    seen_position_warnings_in_scope: set[tuple] = set()
     item_section = False
     shop_section = False
     for line_no, line in enumerate(log_lines, 1):
@@ -2320,6 +2343,7 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             current_event = None
             board_section = item_section = shop_section = False
         if "--- CONFIGURAÇÃO DO TABULEIRO ---" in line:
+            board_snapshot_sequence += 1
             board_section, item_section, shop_section = True, False, False
         elif "--- ITENS ---" in line:
             board_section, item_section, shop_section = False, True, False
@@ -2332,10 +2356,38 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
             metrics["shop_offers"] += max(0, line.count(",") + 1)
         elif board_section and "⚠️" in line:
             warning = line.split("⚠️", 1)[1].strip().casefold()
-            metrics["position_warnings"][warning] += 1
+            active_action = current_event is not None
+            scope = (
+                ("action", current_event["line"])
+                if active_action else ("board_snapshot", board_snapshot_sequence)
+            )
+            warning_key = (scope, warning)
+            duplicate_in_scope = warning_key in seen_position_warnings_in_scope
+            seen_position_warnings_in_scope.add(warning_key)
+            classification = (
+                "repeated_in_same_action_window" if active_action and duplicate_in_scope
+                else "active_action_window" if active_action
+                else "repeated_outside_action_window" if duplicate_in_scope
+                else "outside_active_action_window"
+            )
+            metrics["position_warnings"][warning] += int(active_action)
+            metrics["position_warning_classifications"][classification] += 1
+            warning_evidence = {
+                "warning": warning,
+                "classification": classification,
+                "active_action_window": active_action,
+                "duplicate_in_scope": duplicate_in_scope,
+                "board_snapshot_sequence": board_snapshot_sequence,
+                "action_line": current_event.get("line") if active_action else None,
+                "action": current_event.get("action") if active_action else None,
+                "action_reward": current_event.get("reward") if active_action else None,
+                "line": line_no,
+            }
+            if active_action:
+                current_event.setdefault("position_warnings", []).append(warning_evidence)
             add_issue(report, "LOW", "TEXT_POSITION_WARNING", player, current_round, line_no,
                       f"Warning de posicionamento emitido pelo Viewer: {warning}.",
-                      {"line": line.strip(), "source": str(path)})
+                      {"line": line.strip(), "source": str(path), **warning_evidence})
         if item_section and any(token in line.casefold() for token in ("componentes:", "itens na bag:", "itens equipados:")):
             if not re.search(r":\s*nenhum\s*$", line.strip(), re.I):
                 metrics["item_nonempty_snapshots"] += 1
@@ -2466,12 +2518,20 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     metrics["strategies_seen"] = dict(metrics["strategies_seen"])
     metrics["position_warnings"] = dict(metrics["position_warnings"])
     metrics["position_warnings_raw"] = dict(metrics["position_warnings_raw"])
+    metrics["position_warning_classifications"] = dict(metrics["position_warning_classifications"])
     metrics["position_warning_occurrences_raw"] = sum(metrics["position_warnings_raw"].values())
     metrics["position_warning_occurrences_active"] = sum(metrics["position_warnings"].values())
-    metrics["position_warning_occurrences_outside_active_window"] = max(
-        0,
-        metrics["position_warning_occurrences_raw"]
-        - metrics["position_warning_occurrences_active"],
+    classified_warning_count = sum(metrics["position_warning_classifications"].values())
+    metrics["position_warning_occurrences_outside_active_window"] = (
+        metrics["position_warning_classifications"].get("outside_active_action_window", 0)
+        + metrics["position_warning_classifications"].get("repeated_outside_action_window", 0)
+    )
+    metrics["position_warning_occurrences_unprocessed"] = max(
+        0, metrics["position_warning_occurrences_raw"] - classified_warning_count
+    )
+    metrics["position_warning_occurrences_duplicate"] = (
+        metrics["position_warning_classifications"].get("repeated_in_same_action_window", 0)
+        + metrics["position_warning_classifications"].get("repeated_outside_action_window", 0)
     )
     report.setdefault("decision_timeline", []).extend(metrics["timeline"])
     # Corroborate movement oscillations with a fixed-size sliding window.
@@ -2738,6 +2798,14 @@ def markdown_report(report: dict) -> str:
                 f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
             lines.append(f"- {player} — ações por estratégia: " + ", ".join(f"{k}: {v}" for k, v in sorted(metrics.get("strategy_action_counts", {}).items())))
+            warning_classes = metrics.get("position_warning_classifications", {})
+            lines.append(
+                f"- {player} — warnings de posicionamento: ativos={metrics.get('position_warning_occurrences_active', 0)}, "
+                f"fora da janela={metrics.get('position_warning_occurrences_outside_active_window', 0)}, "
+                f"repetidos={metrics.get('position_warning_occurrences_duplicate', 0)}, "
+                f"não processados pelo limite={metrics.get('position_warning_occurrences_unprocessed', 0)} "
+                f"({', '.join(f'{name}: {count}' for name, count in sorted(warning_classes.items())) or 'sem classificação'})."
+            )
             lines.append(f"- {player} — recompensas por ação: " + ", ".join(f"{k}: média {v.get('mean', 0):.4f} (n={v.get('count', 0)})" for k, v in sorted(metrics.get("reward_by_action", {}).items())))
         lines += ["", "### Timeline por decisão", "",
                   "| Jogador | Round | Horário | Ação | Estratégia | Motivo | Ouro observado | Juros | Comp direction | Focus | Recompensa | Sinal para revisar |",
