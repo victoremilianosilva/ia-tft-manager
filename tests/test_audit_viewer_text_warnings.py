@@ -24,8 +24,9 @@ def test_full_log_warnings_are_reconciled_with_active_action_window(tmp_path: Pa
 
     metrics = report["text_log_metrics"]["Jogador 1"]
     assert metrics["position_warning_occurrences_raw"] == 3
-    assert metrics["position_warning_occurrences_active"] == 2
+    assert metrics["position_warning_occurrences_active"] == 1
     assert metrics["position_warning_occurrences_outside_active_window"] == 1
+    assert metrics["position_warning_occurrences_unprocessed"] == 1
     assert sum(metrics["position_warnings"].values()) == 2
     assert sum(issue["code"] == "TEXT_POSITION_WARNING" for issue in report["issues"]) == 2
 
