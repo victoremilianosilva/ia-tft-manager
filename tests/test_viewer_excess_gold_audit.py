@@ -703,3 +703,4 @@ def test_detailed_economic_reward_is_linked_to_the_same_policy_action_and_reward
     assert row["economic_reward"]["ppo_reward_applied"] is True
     assert row["economic_reward"]["causal_action_event_id"] == row["reward_trace"]["source_action_event_id"]
     assert row["reward_trace"]["economy"] == row["economic_reward"]["total"]
+    assert row["economic_reward"]["reward_trace_consistent"] is True
