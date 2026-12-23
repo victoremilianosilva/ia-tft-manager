@@ -1,4 +1,10 @@
+import inspect
 from pathlib import Path
+
+from reward_audit import (
+    _economic_reward_components,
+    _strategic_coherence_components,
+)
 
 
 def _reward_path():
@@ -9,9 +15,9 @@ def _reward_path():
         / "lobby"
         / "TftEngine.cpp"
     ).read_text(encoding="utf-8")
-    start = source.index("// Reward Contract v1 deliberately")
+    start = source.index("// The action carrier is assembled after execution")
     end = source.index(
-        "// MiniTFTEnv.step() returns the action-specific reward directly.",
+        "// Refresh the native strategic owners independently",
         start,
     )
     return source, source[start:end]
@@ -82,6 +88,28 @@ def test_native_strategic_reward_uses_only_deployed_board_facts_and_enters_actio
 
 def test_native_combat_and_one_time_terminal_placement_rewards_remain():
     source, _ = _reward_path()
-    assert "reward_model::combat(" in source
+    assert "impl_->resolve_combats(" in source
+    assert "round_events, round_rewards, combat_rewards, capture_audit_snapshot" in source
+    assert "round_rewards[i] - rewards_before_combat[i]" in source
     assert "placement_reward_given" in source
-    assert "const double placement_reward = 1.0 - 2.0 *" in source
+    assert "const double placement_reward =" in source
+    assert "reward_model::placement(" in source
+    assert "placement, static_cast<int>(kPlayersPerLobby)" in source
+
+
+
+def test_contextual_economic_reward_is_factual_and_not_conditioned_on_strategy_id():
+    parameters = inspect.signature(_economic_reward_components).parameters
+    assert not any("strategy" in name.casefold() for name in parameters)
+
+    source = inspect.getsource(_economic_reward_components).casefold()
+    assert "strategy_id" not in source
+    assert "evaluator" not in source
+
+
+
+def test_existing_strategic_coherence_reward_measures_board_traits_not_economic_strategy():
+    parameters = inspect.signature(_strategic_coherence_components).parameters
+    assert not any("strategy" in name.casefold() for name in parameters)
+    source = inspect.getsource(_strategic_coherence_components).casefold()
+    assert "strategy_id" not in source

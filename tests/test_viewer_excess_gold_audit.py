@@ -1,6 +1,7 @@
 import pytest
 from pathlib import Path
 
+from hierarchical_rollout_contract import STRATEGY_CHOICES
 from semantic_observation import (
     SEMANTIC_ENTITY_FEATURES,
     SEMANTIC_GLOBAL_FEATURES,
@@ -32,6 +33,7 @@ def _record(
     board_power_after=None,
     level=7,
     target_level=8,
+    win_streak=0,
     loss_streak=0,
     buy_legal=True,
     shop_legal=True,
@@ -41,6 +43,7 @@ def _record(
     strategy="ACCUMULATE_RESOURCES",
     placement=None,
 ):
+    strategy_id = STRATEGY_CHOICES.index(strategy)
     numeric = [0.0] * SEMANTIC_NUMERIC_DIM
     numeric[5] = gold / 200.0
     numeric[10] = gold / 200.0
@@ -64,7 +67,7 @@ def _record(
         champion_ids[37] = 123
     before = {
         "gold": gold, "hp": hp, "level": level, "board_power": board_power,
-        "xp": 4, "loss_streak": loss_streak,
+        "xp": 4, "win_streak": win_streak, "loss_streak": loss_streak,
     }
     after = {
         "gold": gold if gold_after is None else gold_after,
@@ -94,6 +97,7 @@ def _record(
             "state_before": before, "state_after": after,
             "economy_context": {
                 "gold": gold, "level": level, "xp": 4,
+                "win_streak": win_streak,
                 "loss_streak": loss_streak,
                 "gold_before_interest": gold,
                 "interest_if_resolved_now": min(gold // 10, 5),
@@ -107,10 +111,29 @@ def _record(
             "reward_trace": {
                 "contract_id": "tft.ppo.reward-trace", "contract_version": 1,
                 "source_action_event_id": "action-event-7",
-                "raw_components": {"opportunity_cost": -0.012},
-                "component_presence": {"opportunity_cost": "available"},
-                "component_sources": {"opportunity_cost": "action-event-7"},
+                "raw_components": {"economy": 0.013, "opportunity_cost": -0.012},
+                "component_presence": {"economy": "available", "opportunity_cost": "available"},
+                "component_sources": {"economy": "action-event-7", "opportunity_cost": "action-event-7"},
                 "reconciliation_delta": 0.0, "ppo_received_reward": 0.03,
+            },
+            "strategic_coherence_reward": {
+                "contract_id": "tft.ppo.strategic-coherence",
+                "contract_version": 1,
+                "evidence_available": True,
+                "ppo_reward_applied": True,
+                "components": {"continuity": 0.004, "justified_pivot": 0.0, "total": 0.004},
+            },
+            "economic_contextual_reward": {
+                "contract_id": "tft.ppo.economic-contextual",
+                "contract_version": 1,
+                "evidence_available": True,
+                "evaluator_independent": True,
+                "ppo_reward_applied": True,
+                "interest": 0.01,
+                "xp": 0.005,
+                "shop_opportunity": -0.002,
+                "total": 0.013,
+                "causal_action_event_id": "action-event-7",
             },
             "legal_action_audit": {
                 "action_source": "policy",
@@ -124,7 +147,7 @@ def _record(
                     "numeric": numeric,
                     "champion_ids": champion_ids,
                 },
-                "hierarchical": {"active_strategy_id": 1},
+                "hierarchical": {"active_strategy_id": strategy_id},
             },
             "semantic_input": {
                 "valid": True,
@@ -133,8 +156,23 @@ def _record(
                 "numeric_dim_declared": SEMANTIC_NUMERIC_DIM,
                 "numeric_dim_observed": SEMANTIC_NUMERIC_DIM,
             },
+            "future_projection_delivery": {
+                "status": "provided",
+                "source": "native_player_state",
+                "fields": {"future_projection_horizon": 2},
+            },
             "strategy_decision": {
+                "decision_valid": True,
+                "boundary": True,
+                "boundary_reason": "initial",
+                "previous_strategy_id": -1,
+                "sampled_strategy_id": strategy_id,
+                "sampled_strategy": strategy,
+                "active_strategy_id": strategy_id,
                 "active_strategy": strategy,
+                "transition": True,
+                "strategy_log_probability": -1.0,
+                "strategy_context": [0.25, 0.1],
                 "action_policy_conditioning": True,
             },
             "composition_plan": {
@@ -254,6 +292,11 @@ def test_markdown_reports_multi_match_metrics_and_limitations():
     assert "HP 42" in markdown
     assert "place 7" in markdown
     assert "não prova de causalidade" in markdown
+    assert "Avaliação da retenção de excesso" in markdown
+    assert "Breakdown do reward econômico por decisão" in markdown
+    assert "Trace consistente?" in markdown
+    assert "justified_by_explicit_future_plan" in markdown
+    assert "0.01" in markdown and "0.005" in markdown and "-0.002" in markdown
 
 
 
@@ -358,11 +401,23 @@ def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
                             "contract_id": "tft.ppo.reward-trace",
                             "contract_version": 1,
                             "source_action_event_id": "sqlite-action-event",
-                            "raw_components": {"opportunity_cost": -0.025},
-                            "component_presence": {"opportunity_cost": "available"},
-                            "component_sources": {"opportunity_cost": "sqlite-action-event"},
+                            "raw_components": {"economy": 0.013, "opportunity_cost": -0.025},
+                            "component_presence": {"economy": "available", "opportunity_cost": "available"},
+                            "component_sources": {"economy": "sqlite-action-event", "opportunity_cost": "sqlite-action-event"},
                             "reconciliation_delta": 0.0,
                             "ppo_received_reward": 0.02,
+                        },
+                        "economic_contextual_reward": {
+                            "contract_id": "tft.ppo.economic-contextual",
+                            "contract_version": 1,
+                            "evidence_available": True,
+                            "evaluator_independent": True,
+                            "ppo_reward_applied": True,
+                            "interest": 0.01,
+                            "xp": 0.005,
+                            "shop_opportunity": -0.002,
+                            "total": 0.013,
+                            "causal_action_event_id": "sqlite-action-event",
                         },
                     },
                 },
@@ -420,8 +475,16 @@ def test_sqlite_loader_aggregates_multiple_completed_matches_with_exact_player_i
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["outcome"]["hp_after"] == 82
     linked = audit["by_match_player"]["match-b:player-0"]["decisions"][0]["reward_trace"]
     assert linked["source_action_event_id"] == "sqlite-action-event"
+    assert linked["economy"] == 0.013
+    assert linked["economy_status"] == "available"
     assert linked["opportunity_cost"] == -0.025
     assert linked["opportunity_cost_status"] == "available"
+    economic = audit["by_match_player"]["match-b:player-0"]["decisions"][0]["economic_reward"]
+    assert economic["interest"] == 0.01
+    assert economic["xp"] == 0.005
+    assert economic["shop_opportunity"] == -0.002
+    assert economic["total"] == 0.013
+    assert economic["causal_action_event_id"] == "sqlite-action-event"
 
 
 
@@ -615,6 +678,9 @@ def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
         "contract_id": "tft.ppo.reward-trace",
         "contract_version": 1,
         "source_action_event_id": "action-event-7",
+        "economy": 0.013,
+        "economy_status": "available",
+        "economy_source_event_id": "action-event-7",
         "opportunity_cost": -0.012,
         "opportunity_cost_status": "available",
         "opportunity_cost_source_event_id": "action-event-7",
@@ -622,3 +688,257 @@ def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
         "ppo_received_reward": 0.03,
     }
 
+
+
+
+def test_retention_assessment_separates_confirmed_opportunity_planned_wait_and_unknown():
+    opportunity = _record(
+        gold=120, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False, round_number=3, sequence=7,
+    )
+    planned = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=7, target_level=8,
+        round_number=4, sequence=8,
+        strategy="ACCUMULATE_RESOURCES", hp=90,
+    )
+    unknown = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=8, target_level=8,
+        strategy="PRESERVE_WIN_STREAK", hp=90, round_number=5, sequence=9,
+    )
+
+    audit = build_excess_gold_audit([opportunity, planned, unknown])
+    rows = [
+        audit["by_match_player"]["match-a:player-0"]["decisions"][0],
+        audit["by_match_player"]["match-a:player-0"]["decisions"][1],
+        audit["by_match_player"]["match-a:player-0"]["decisions"][2],
+    ]
+
+    assert rows[0]["retention_assessment"] == "opportunity_confirmed"
+    assert "affordable_actionable_shop_candidate" in rows[0]["retention_assessment_evidence"]
+    assert rows[1]["retention_assessment"] == "justified_by_explicit_future_plan"
+    assert rows[2]["retention_assessment"] == "inconclusive"
+    assert audit["by_match_player"]["match-a:player-0"]["retention_opportunities_confirmed"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["retention_justified_by_explicit_future_plan"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["retention_inconclusive"] == 1
+
+
+def test_detailed_economic_reward_is_linked_to_the_same_policy_action_and_reward_trace():
+    record = _record(gold=120, gold_after=116, action="BUY", cost=4)
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["economic_reward"]["contract_id"] == "tft.ppo.economic-contextual"
+    assert row["economic_reward"]["evaluator_independent"] is True
+    assert row["economic_reward"]["ppo_reward_applied"] is True
+    assert row["economic_reward"]["causal_action_event_id"] == row["reward_trace"]["source_action_event_id"]
+    assert row["reward_trace"]["economy"] == row["economic_reward"]["total"]
+    assert row["economic_reward"]["reward_trace_consistent"] is True
+
+
+
+def test_xp_opportunity_requires_target_level_to_be_delivered_to_policy():
+    record = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True, level=7, target_level=8,
+    )
+    record["ppo"]["composition_plan"]["policy_delivery"][
+        "target_level_in_semantic_encoder"
+    ] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["xp_opportunity"] is False
+    assert row["retention_assessment"] == "inconclusive"
+    assert row["strategy_economic_assessment"]["status"] == "resource_preservation_opportunity_evidence_incomplete"
+
+
+def test_shop_opportunity_requires_the_expected_semantic_contract_version():
+    record = _record(
+        gold=120, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False,
+    )
+    record["ppo"]["semantic_input"]["contract_version"] += 1
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["shop_opportunities"] == []
+    assert row["shop_opportunity_status"] == "semantic_candidates_unavailable"
+    assert row["retention_assessment"] == "inconclusive"
+    assert row["strategy_economic_assessment"]["status"] == "resource_preservation_opportunity_evidence_incomplete"
+
+
+
+def test_strategy_decision_trace_validates_ppo_selection_and_persistence():
+    selected = _record(strategy="ACCUMULATE_RESOURCES")
+    audit = build_excess_gold_audit([selected])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "valid_ppo_selection_at_boundary"
+    assert row["strategy_selection"]["active_strategy_id"] == 1
+    assert row["strategy_selection"]["sampled_strategy_id"] == 1
+    assert row["strategy_selection"]["action_policy_conditioning"] is True
+
+    persisted = _record(strategy="ACCUMULATE_RESOURCES", round_number=4, sequence=8)
+    decision = persisted["ppo"]["strategy_decision"]
+    decision.update({
+        "decision_valid": False,
+        "boundary": False,
+        "previous_strategy_id": 1,
+        "previous_strategy": "ACCUMULATE_RESOURCES",
+        "sampled_strategy_id": None,
+        "sampled_strategy": None,
+        "transition": False,
+        "strategy_log_probability": 0.0,
+    })
+    audit = build_excess_gold_audit([persisted])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "valid_strategy_persistence"
+
+
+def test_strategy_trace_rejects_name_id_mismatch_and_missing_conditioning():
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    decision = record["ppo"]["strategy_decision"]
+    decision["active_strategy_id"] = 2
+    decision["sampled_strategy_id"] = 2
+    decision["action_policy_conditioning"] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "invalid_or_missing_active_strategy"
+
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    record["ppo"]["strategy_decision"]["action_policy_conditioning"] = False
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "active_strategy_not_confirmed_as_action_conditioning"
+    assert row["strategy_selection"]["action_policy_conditioning"] is False
+
+
+def test_strategy_economic_cross_tab_keeps_economic_and_trait_coherence_rewards_distinct():
+    records = [
+        _record(strategy=name, round_number=index + 3, sequence=index + 7)
+        for index, name in enumerate(STRATEGY_CHOICES)
+    ]
+    audit = build_excess_gold_audit(records)
+
+    assert set(audit["strategy_metrics"]) == set(STRATEGY_CHOICES)
+    for name in STRATEGY_CHOICES:
+        metrics = audit["strategy_metrics"][name]
+        assert metrics["decision_count"] == 1
+        assert metrics["valid_selection_count"] == 1
+        assert metrics["conditioned_decision_count"] == 1
+        assert metrics["economic_reward_mean"] == pytest.approx(0.013)
+        assert metrics["strategic_coherence_reward_mean"] == pytest.approx(0.004)
+
+    markdown = format_excess_gold_audit(audit)
+    assert "Seleção PPO e comportamento econômico por estratégia" in markdown
+    assert "a reward econômica seja condicionada ao rótulo" in markdown
+    assert "PRESERVE_WIN_STREAK" in markdown
+    assert "ACCUMULATE_RESOURCES" in markdown
+    assert "retention_with_confirmed_opportunity" in markdown
+    assert "target_level_semantic_feature_delivered" in markdown
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["future_projection_metadata"]["status"] == "provided"
+    assert row["future_projection_policy_status"] == "target_level_semantic_feature_delivered"
+
+
+
+def test_loss_streak_is_strategic_context_not_automatic_economic_urgency():
+    record = _record(
+        gold=40, action="BUY", cost=4, hp=85, loss_streak=3,
+        strategy="PRESERVE_LOSS_STREAK",
+    )
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    metrics = audit["strategy_metrics"]["PRESERVE_LOSS_STREAK"]
+
+    assert row["loss_streak"] == 3
+    assert row["urgency_evidence"] == []
+    assert row["below_interest_cap_spend_status"] == "urgency_not_evidenced"
+    assert metrics["loss_streak_context_count"] == 1
+    assert metrics["urgency_count"] == 0
+
+
+
+def test_strategy_audit_detects_policy_conditioning_id_mismatch():
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    record["ppo"]["policy_input"]["hierarchical"]["active_strategy_id"] = 2
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_selection"]["status"] == "active_strategy_not_delivered_to_action_policy"
+    assert row["strategy_selection"]["active_strategy_id"] == 1
+    assert row["strategy_selection"]["policy_active_strategy_id"] == 2
+    assert row["delivery"]["strategy_context_status"] == "unavailable"
+
+
+
+def test_strategy_economic_assessment_checks_each_posture_against_contextual_evidence():
+    records = [
+        _record(
+            strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=3, sequence=7,
+        ),
+        _record(
+            strategy="PRESERVE_WIN_STREAK", gold=45, hp=90, win_streak=3,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=4, sequence=8,
+        ),
+        _record(
+            strategy="PRESERVE_LOSS_STREAK", gold=45, hp=85, loss_streak=3,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=5, sequence=9,
+        ),
+        _record(
+            strategy="EMERGENCY_INVESTMENT", gold=45, hp=30,
+            action="BUY", cost=5, round_number=6, sequence=10,
+        ),
+        _record(
+            strategy="STABILIZE_BOARD", gold=80, hp=70,
+            action="BUY", cost=5, board_power=0.45, board_power_after=0.7,
+            round_number=7, sequence=11,
+        ),
+    ]
+    audit = build_excess_gold_audit(records)
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_economic_assessment"]["status"] == "consistent_resource_preservation"
+    assert rows[1]["strategy_economic_assessment"]["status"] == "consistent_win_streak_preservation"
+    assert rows[2]["strategy_economic_assessment"]["status"] == "consistent_controlled_loss_preservation"
+    assert rows[3]["strategy_economic_assessment"]["status"] == "supported_emergency_investment"
+    assert rows[4]["strategy_economic_assessment"]["status"] == "supported_board_stabilization"
+
+
+def test_accumulation_with_an_actionable_unspent_shop_opportunity_is_flagged_for_review():
+    record = _record(
+        strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+        action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False,
+    )
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_economic_assessment"]["status"] == "retention_with_confirmed_opportunity"
+    assert row["strategy_economic_assessment"]["evidence"] == ["actionable_opportunity_not_taken"]
+
+
+
+def test_accumulation_investment_is_inconclusive_when_target_level_evidence_is_missing():
+    record = _record(
+        strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+        action="BUY_XP", cost=5, buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True,
+    )
+    record["ppo"]["composition_plan"]["policy_delivery"][
+        "target_level_in_semantic_encoder"
+    ] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_economic_assessment"]["status"] == "investment_opportunity_evidence_incomplete"

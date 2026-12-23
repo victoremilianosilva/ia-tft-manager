@@ -10,6 +10,7 @@ from math import isfinite
 from typing import Any, Iterable
 
 try:
+    from hierarchical_rollout_contract import STRATEGY_CHOICES
     from semantic_observation import (
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_ENTITY_SLOTS,
@@ -19,6 +20,7 @@ try:
         SEMANTIC_STATE_CONTRACT_VERSION,
     )
 except ImportError:
+    from ..hierarchical_rollout_contract import STRATEGY_CHOICES
     from ..semantic_observation import (
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_ENTITY_SLOTS,
@@ -63,6 +65,165 @@ def _number(value: Any) -> float | None:
     return result if isfinite(result) else None
 
 
+def _strategy_selection_audit(strategy: dict, policy_active_strategy_id=None) -> dict:
+    """Validate PPO strategy selection/persistence from its own decision trace."""
+    active_id = _number(strategy.get("active_strategy_id"))
+    previous_id = _number(strategy.get("previous_strategy_id"))
+    sampled_id = _number(strategy.get("sampled_strategy_id"))
+    active_name = strategy.get("active_strategy")
+    boundary = strategy.get("boundary")
+    transition = strategy.get("transition")
+    log_probability = _number(strategy.get("strategy_log_probability"))
+    context = strategy.get("strategy_context")
+    context_valid = (
+        isinstance(context, list) and len(context) == 2
+        and all(_number(value) is not None for value in context)
+    )
+    valid_active_id = (
+        active_id is not None and active_id.is_integer()
+        and 0 <= int(active_id) < len(STRATEGY_CHOICES)
+    )
+    active_matches_catalog = (
+        valid_active_id and active_name == STRATEGY_CHOICES[int(active_id)]
+    )
+    if not active_matches_catalog:
+        status = "invalid_or_missing_active_strategy"
+    elif boundary is True:
+        sampled_valid = (
+            sampled_id is not None and sampled_id.is_integer()
+            and int(sampled_id) == int(active_id)
+        )
+        previous_valid = (
+            previous_id is not None and previous_id.is_integer()
+            and -1 <= int(previous_id) < len(STRATEGY_CHOICES)
+        )
+        expected_transition = previous_valid and int(previous_id) != int(active_id)
+        if (
+            strategy.get("decision_valid") is True
+            and sampled_valid and previous_valid
+            and transition is expected_transition
+            and log_probability is not None
+            and context_valid
+        ):
+            status = "valid_ppo_selection_at_boundary"
+        else:
+            status = "invalid_or_incomplete_boundary_selection"
+    elif boundary is False:
+        if (
+            previous_id is not None and previous_id.is_integer()
+            and int(previous_id) == int(active_id)
+            and sampled_id is None
+            and transition is False
+            and context_valid
+        ):
+            status = "valid_strategy_persistence"
+        else:
+            status = "invalid_or_incomplete_strategy_persistence"
+    else:
+        status = "strategy_boundary_evidence_unavailable"
+    policy_active_id = _number(policy_active_strategy_id)
+    policy_active_matches = (
+        policy_active_id is not None and policy_active_id.is_integer()
+        and valid_active_id and int(policy_active_id) == int(active_id)
+    )
+    conditioned = (
+        active_matches_catalog
+        and policy_active_matches
+        and strategy.get("action_policy_conditioning") is True
+    )
+    if status.startswith("valid_") and not policy_active_matches:
+        status = "active_strategy_not_delivered_to_action_policy"
+    elif status.startswith("valid_") and not conditioned:
+        status = "active_strategy_not_confirmed_as_action_conditioning"
+    return {
+        "status": status,
+        "active_strategy_id": int(active_id) if valid_active_id else None,
+        "policy_active_strategy_id": int(policy_active_id) if policy_active_id is not None and policy_active_id.is_integer() else None,
+        "previous_strategy_id": int(previous_id) if previous_id is not None and previous_id.is_integer() else None,
+        "sampled_strategy_id": int(sampled_id) if sampled_id is not None and sampled_id.is_integer() else None,
+        "boundary": boundary if isinstance(boundary, bool) else None,
+        "transition": transition if isinstance(transition, bool) else None,
+        "strategy_log_probability": log_probability,
+        "strategy_context": context if context_valid else None,
+        "action_policy_conditioning": conditioned,
+    }
+
+
+def _strategy_economic_assessment(
+    strategy: str | None,
+    action: str,
+    action_source: str | None,
+    execution_evidence: str,
+    gold: float,
+    hp: float | None,
+    win_streak: float | None,
+    loss_streak: float | None,
+    urgency_evidence: list[str],
+    has_actionable_opportunity: bool,
+    opportunity_evidence_complete: bool,
+    immediate_benefit_evidence: str,
+) -> dict:
+    """Classify only evidence-backed posture/action coherence; never emits reward."""
+    spend_action = action in {"BUY", "BUY_XP", "REROLL"}
+    preserve_action = action in {"PASS", "HOLD"}
+    if action_source not in {"policy", "ppo"} or execution_evidence != "executed":
+        return {"status": "not_a_confirmed_policy_action", "evidence": []}
+    if strategy not in STRATEGY_CHOICES:
+        return {"status": "strategy_unavailable", "evidence": []}
+    urgent = bool(urgency_evidence)
+    benefit = immediate_benefit_evidence == "present"
+    if strategy == "ACCUMULATE_RESOURCES":
+        if preserve_action and gold > INTEREST_CAP_GOLD and not urgent:
+            if has_actionable_opportunity:
+                return {"status": "retention_with_confirmed_opportunity", "evidence": ["actionable_opportunity_not_taken"]}
+            if not opportunity_evidence_complete:
+                return {"status": "resource_preservation_opportunity_evidence_incomplete", "evidence": ["shop_or_target_level_evidence_incomplete"]}
+            return {"status": "consistent_resource_preservation", "evidence": ["gold_above_interest_cap", "no_actionable_opportunity", "no_hp_urgency"]}
+        if spend_action and (urgent or has_actionable_opportunity or benefit):
+            return {"status": "investment_supported_by_context", "evidence": ["investment_has_opportunity_or_urgency_or_measured_benefit"]}
+        if spend_action and not opportunity_evidence_complete and not urgent and not benefit:
+            return {"status": "investment_opportunity_evidence_incomplete", "evidence": ["shop_or_target_level_evidence_incomplete"]}
+        if spend_action:
+            return {"status": "investment_without_supporting_evidence", "evidence": ["no_urgency_opportunity_or_measured_benefit"]}
+    elif strategy == "EMERGENCY_INVESTMENT":
+        if urgent and spend_action and (has_actionable_opportunity or benefit):
+            return {"status": "supported_emergency_investment", "evidence": ["hp_critical", "investment_executed", "opportunity_or_benefit"]}
+        if urgent and preserve_action and has_actionable_opportunity:
+            return {"status": "potential_emergency_underinvestment", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
+        if urgent and not opportunity_evidence_complete:
+            return {"status": "emergency_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
+        return {"status": "emergency_context_not_established", "evidence": ["hp_criticality_not_evidenced"] if not urgent else []}
+    elif strategy == "STABILIZE_BOARD":
+        if spend_action and benefit:
+            return {"status": "supported_board_stabilization", "evidence": ["investment_executed", "measured_immediate_benefit"]}
+        if preserve_action and urgent and has_actionable_opportunity:
+            return {"status": "potential_stabilization_gap", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
+        if preserve_action and urgent and not opportunity_evidence_complete:
+            return {"status": "stabilization_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
+        return {"status": "board_stabilization_evidence_inconclusive", "evidence": []}
+    elif strategy == "PRESERVE_WIN_STREAK":
+        if win_streak is not None and win_streak >= 2:
+            if preserve_action and not urgent and not has_actionable_opportunity and opportunity_evidence_complete:
+                return {"status": "consistent_win_streak_preservation", "evidence": ["active_win_streak", "no_urgent_opportunity"]}
+            if spend_action and benefit:
+                return {"status": "supported_win_streak_protection", "evidence": ["active_win_streak", "measured_immediate_benefit"]}
+            return {"status": "win_streak_decision_inconclusive", "evidence": ["active_win_streak"]}
+        return {"status": "win_streak_context_unavailable", "evidence": []}
+    elif strategy == "PRESERVE_LOSS_STREAK":
+        if loss_streak is not None and loss_streak >= 2 and hp is not None and hp > 40:
+            if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
+                return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
+            if preserve_action and not opportunity_evidence_complete:
+                return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
+            if spend_action:
+                return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
+            return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
+        if urgent:
+            return {"status": "loss_streak_strategy_under_health_pressure", "evidence": ["hp_critical"]}
+        return {"status": "loss_streak_context_unavailable", "evidence": []}
+    return {"status": "strategy_action_inconclusive", "evidence": []}
+
+
 def _first_row(value: Any) -> list | None:
     if not isinstance(value, list):
         return None
@@ -102,13 +263,20 @@ def _policy_delivery(ppo: dict) -> dict:
         if gold_normalized is not None else None
     )
     hierarchical = _mapping(policy_input.get("hierarchical"))
+    policy_active_strategy_id = _number(hierarchical.get("active_strategy_id"))
     strategy = _mapping(ppo.get("strategy_decision"))
     plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
+    decision_active_strategy_id = _number(strategy.get("active_strategy_id"))
     strategy_delivered = (
         strategy.get("action_policy_conditioning") is True
-        and _number(hierarchical.get("active_strategy_id")) is not None
-        and int(hierarchical.get("active_strategy_id")) >= 0
+        and policy_active_strategy_id is not None
+        and policy_active_strategy_id.is_integer()
+        and 0 <= policy_active_strategy_id < len(STRATEGY_CHOICES)
+        and decision_active_strategy_id is not None
+        and decision_active_strategy_id.is_integer()
+        and int(policy_active_strategy_id) == int(decision_active_strategy_id)
+        and strategy.get("active_strategy") == STRATEGY_CHOICES[int(policy_active_strategy_id)]
     )
     return {
         "semantic_contract_id": semantic.get("contract_id"),
@@ -120,6 +288,7 @@ def _policy_delivery(ppo: dict) -> dict:
         "gold_feature_normalized": gold_normalized,
         "strategy_context_status": "delivered" if strategy_delivered else "unavailable",
         "active_strategy": strategy.get("active_strategy"),
+        "active_strategy_id": int(policy_active_strategy_id) if policy_active_strategy_id is not None and policy_active_strategy_id.is_integer() else None,
         "composition_membership_status": (
             "delivered" if plan_delivery.get("composition_membership_in_semantic_encoder") is True
             else "unavailable"
@@ -139,9 +308,16 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
     type_mask = _mask_values(masks, "type_mask")
     shop_mask = _mask_values(masks, "shop_mask")
     semantic = _mapping(policy_input.get("semantic_state"))
+    semantic_input = _mapping(ppo.get("semantic_input"))
     numeric = _first_row(semantic.get("numeric"))
     champion_ids = _first_row(semantic.get("champion_ids"))
-    if not isinstance(numeric, list) or len(numeric) != SEMANTIC_NUMERIC_DIM:
+    if (
+        semantic_input.get("valid") is not True
+        or semantic.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        or semantic_input.get("contract_version") != SEMANTIC_STATE_CONTRACT_VERSION
+        or not isinstance(numeric, list)
+        or len(numeric) != SEMANTIC_NUMERIC_DIM
+    ):
         return [], "semantic_candidates_unavailable"
     if type_mask is None or len(type_mask) <= 0 or shop_mask is None:
         return [], "legal_shop_masks_unavailable"
@@ -228,16 +404,44 @@ def _decision_record(record: dict) -> dict | None:
     reward_components = _mapping(reward_trace.get("raw_components"))
     reward_presence = _mapping(reward_trace.get("component_presence"))
     reward_sources = _mapping(reward_trace.get("component_sources"))
+    economic_reward = _mapping(ppo.get("economic_contextual_reward"))
+    economic_reward_record = {
+        "contract_id": economic_reward.get("contract_id"),
+        "contract_version": economic_reward.get("contract_version"),
+        "evidence_available": economic_reward.get("evidence_available"),
+        "evaluator_independent": economic_reward.get("evaluator_independent"),
+        "ppo_reward_applied": economic_reward.get("ppo_reward_applied"),
+        "interest": _number(economic_reward.get("interest")),
+        "xp": _number(economic_reward.get("xp")),
+        "shop_opportunity": _number(economic_reward.get("shop_opportunity")),
+        "total": _number(economic_reward.get("total")),
+        "causal_action_event_id": economic_reward.get("causal_action_event_id"),
+    } if economic_reward else None
     reward_trace_link = {
         "contract_id": reward_trace.get("contract_id"),
         "contract_version": reward_trace.get("contract_version"),
         "source_action_event_id": reward_trace.get("source_action_event_id"),
+        "economy": _number(reward_components.get("economy")),
+        "economy_status": reward_presence.get("economy"),
+        "economy_source_event_id": reward_sources.get("economy"),
         "opportunity_cost": _number(reward_components.get("opportunity_cost")),
         "opportunity_cost_status": reward_presence.get("opportunity_cost"),
         "opportunity_cost_source_event_id": reward_sources.get("opportunity_cost"),
         "reconciliation_delta": _number(reward_trace.get("reconciliation_delta")),
         "ppo_received_reward": _number(reward_trace.get("ppo_received_reward")),
     } if reward_trace else None
+    if economic_reward_record is not None:
+        trace_economy = _number(reward_components.get("economy"))
+        detailed_total = economic_reward_record["total"]
+        trace_event_id = reward_sources.get("economy")
+        detailed_event_id = economic_reward_record["causal_action_event_id"]
+        economic_reward_record["reward_trace_consistent"] = (
+            abs(trace_economy - detailed_total) <= 1e-6
+            and trace_event_id == detailed_event_id
+            if trace_economy is not None and detailed_total is not None
+            and trace_event_id is not None and detailed_event_id is not None
+            else None
+        )
     proposed_action = str(ppo.get("proposed_action") or ppo.get("action") or "UNKNOWN").upper()
     executed_action_raw = ppo.get("executed_action")
     action = str(executed_action_raw).upper() if executed_action_raw is not None else "UNKNOWN"
@@ -250,6 +454,9 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
+    strategy_selection = _strategy_selection_audit(
+        strategy, delivery.get("active_strategy_id")
+    )
     legal_audit = _mapping(ppo.get("legal_action_audit"))
     policy_diagnostics = _mapping(ppo.get("policy_diagnostics"))
     execution_status = ppo.get("execution_status") or policy_diagnostics.get("status")
@@ -270,14 +477,13 @@ def _decision_record(record: dict) -> dict | None:
     xp_opportunity = bool(
         xp_legal and level is not None and isinstance(target_level, (int, float))
         and level < float(target_level)
+        and delivery["target_level_status"] == "delivered"
     )
     hp = _number(before.get("hp"))
     loss_streak = _number(economy.get("loss_streak"))
     urgency_reasons = []
     if hp is not None and hp <= 40.0:
         urgency_reasons.append("low_hp")
-    if loss_streak is not None and loss_streak >= 2.0:
-        urgency_reasons.append("loss_streak")
     urgency = bool(urgency_reasons)
     eliminated_before_decision = (
         (hp is not None and hp <= 0.0)
@@ -316,6 +522,19 @@ def _decision_record(record: dict) -> dict | None:
         else "absent" if measurable_improvement is False
         else "unavailable"
     )
+    win_streak = _number(economy.get("win_streak"))
+    strategy_economic_assessment = _strategy_economic_assessment(
+        strategy.get("active_strategy"), action, action_source, execution_evidence,
+        gold, hp, win_streak, loss_streak, urgency_reasons,
+        bool(
+            xp_opportunity
+            or (opportunities and opportunity_status == "available")
+        ),
+        opportunity_status in {"available", "buy_not_legal"} and (
+            not xp_legal or delivery["target_level_status"] == "delivered"
+        ),
+        immediate_benefit_evidence,
+    )
     return {
         "identity": {
             "match_id": str(identity["match_id"]),
@@ -345,7 +564,18 @@ def _decision_record(record: dict) -> dict | None:
         "board_power_after": board_power_after,
         "immediate_benefit_evidence": immediate_benefit_evidence,
         "loss_streak": loss_streak,
+        "win_streak": win_streak,
         "strategy": strategy.get("active_strategy"),
+        "strategy_selection": strategy_selection,
+        "strategy_economic_assessment": strategy_economic_assessment,
+        "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
+        "future_projection_policy_status": (
+            "target_level_semantic_feature_delivered"
+            if delivery["target_level_status"] == "delivered"
+            else "target_level_semantic_feature_unavailable"
+        ),
+        "economic_reward": economic_reward_record,
+        "strategic_coherence_reward": _mapping(ppo.get("strategic_coherence_reward")),
         "composition": delivery.get("composition_identity"),
         "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
@@ -485,6 +715,40 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         else:
             status = "no_excess_available"
         item["classification"] = status
+        assessment = "not_applicable"
+        assessment_evidence = []
+        if gold > INTEREST_CAP_GOLD and action in {"PASS", "HOLD"}:
+            assessment = "inconclusive"
+            if status == "excess_retained_with_evidenced_opportunity":
+                assessment = "opportunity_confirmed"
+                if item["xp_opportunity"]:
+                    assessment_evidence.append("legal_buy_xp_with_delivered_future_target")
+                if item["shop_opportunities"]:
+                    assessment_evidence.append("affordable_actionable_shop_candidate")
+            elif status == "retention_aligned_with_future_target_level":
+                assessment = "justified_by_explicit_future_plan"
+                assessment_evidence.extend([
+                    "active_strategy_ACCUMULATE_RESOURCES",
+                    "target_level_above_current_level",
+                    "target_level_delivered_to_policy",
+                    "no_urgency_evidence",
+                ])
+            else:
+                if item["delivery"]["reserve_features_status"] != "delivered":
+                    assessment_evidence.append("reserve_feature_delivery_unavailable")
+                if item["shop_opportunity_status"] in {
+                    "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
+                    "candidate_evidence_incomplete",
+                }:
+                    assessment_evidence.append("shop_opportunity_evidence_incomplete")
+                if not item["xp_opportunity"] and not item["shop_opportunities"]:
+                    assessment_evidence.append("no_opportunity_confirmed_from_available_evidence")
+                if item["urgency_evidence"]:
+                    assessment_evidence.extend(
+                        "urgency_" + reason for reason in item["urgency_evidence"]
+                    )
+        item["retention_assessment"] = assessment
+        item["retention_assessment_evidence"] = assessment_evidence
         status_counts[status] += 1
         key = (
             item["identity"]["match_id"],
@@ -494,6 +758,95 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             if item["identity"]["engine_match_id"] is not None else None,
         )
         groups[key].append(item)
+
+    strategy_aggregates = defaultdict(lambda: {
+        "decision_count": 0,
+        "valid_selection_count": 0,
+        "boundary_selection_count": 0,
+        "conditioned_decision_count": 0,
+        "action_counts": Counter(),
+        "assessment_counts": Counter(),
+        "gold_over_50_spend_count": 0,
+        "gold_over_50_retention_count": 0,
+        "urgency_count": 0,
+        "win_streak_context_count": 0,
+        "loss_streak_context_count": 0,
+        "actionable_opportunity_count": 0,
+        "economic_reward_sum": 0.0,
+        "economic_reward_count": 0,
+        "strategic_coherence_reward_sum": 0.0,
+        "strategic_coherence_reward_count": 0,
+    })
+    strategy_selection_status_counts = Counter()
+    for row in decisions:
+        strategy_name = row.get("strategy") or "UNKNOWN"
+        aggregate = strategy_aggregates[strategy_name]
+        selection = row.get("strategy_selection") or {}
+        selection_status = selection.get("status", "strategy_evidence_unavailable")
+        strategy_selection_status_counts[selection_status] += 1
+        aggregate["decision_count"] += 1
+        aggregate["action_counts"][row["action"]] += 1
+        aggregate["assessment_counts"][
+            row["strategy_economic_assessment"]["status"]
+        ] += 1
+        aggregate["valid_selection_count"] += int(selection_status in {
+            "valid_ppo_selection_at_boundary", "valid_strategy_persistence",
+        })
+        aggregate["boundary_selection_count"] += int(
+            selection_status == "valid_ppo_selection_at_boundary"
+        )
+        aggregate["conditioned_decision_count"] += int(
+            selection.get("action_policy_conditioning") is True
+        )
+        aggregate["gold_over_50_spend_count"] += int(
+            row["gold_before"] > INTEREST_CAP_GOLD
+            and row["action"] in {"BUY", "BUY_XP", "REROLL"}
+            and row["gold_spent"] > 0
+        )
+        aggregate["gold_over_50_retention_count"] += int(
+            row["gold_before"] > INTEREST_CAP_GOLD
+            and row["action"] in {"PASS", "HOLD"}
+        )
+        aggregate["urgency_count"] += int(bool(row["urgency_evidence"]))
+        aggregate["win_streak_context_count"] += int(
+            row.get("win_streak") is not None and row["win_streak"] >= 2
+        )
+        aggregate["loss_streak_context_count"] += int(
+            row.get("loss_streak") is not None and row["loss_streak"] >= 2
+        )
+        aggregate["actionable_opportunity_count"] += int(
+            bool(row["xp_opportunity"] or row["shop_opportunities"])
+        )
+        economic_total = _number(_mapping(row.get("economic_reward")).get("total"))
+        if economic_total is not None:
+            aggregate["economic_reward_sum"] += economic_total
+            aggregate["economic_reward_count"] += 1
+        strategic_components = _mapping(
+            _mapping(row.get("strategic_coherence_reward")).get("components")
+        )
+        strategic_total = _number(strategic_components.get("total"))
+        if strategic_total is not None:
+            aggregate["strategic_coherence_reward_sum"] += strategic_total
+            aggregate["strategic_coherence_reward_count"] += 1
+    strategy_metrics = {}
+    for name, aggregate in sorted(strategy_aggregates.items()):
+        strategy_metrics[name] = {
+            **{
+                key: value for key, value in aggregate.items()
+                if key not in {"action_counts", "assessment_counts"}
+            },
+            "action_counts": dict(sorted(aggregate["action_counts"].items())),
+            "assessment_counts": dict(sorted(aggregate["assessment_counts"].items())),
+            "economic_reward_mean": (
+                aggregate["economic_reward_sum"] / aggregate["economic_reward_count"]
+                if aggregate["economic_reward_count"] else None
+            ),
+            "strategic_coherence_reward_mean": (
+                aggregate["strategic_coherence_reward_sum"]
+                / aggregate["strategic_coherence_reward_count"]
+                if aggregate["strategic_coherence_reward_count"] else None
+            ),
+        }
 
     # Keep the familiar match:player key for the common single-engine case,
     # but never merge separate Engine instances/episodes inside one Viewer match.
@@ -586,6 +939,15 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "planned_retention_decisions": sum(
                 r["classification"] == "retention_aligned_with_future_target_level" for r in rows
             ),
+            "retention_opportunities_confirmed": sum(
+                r["retention_assessment"] == "opportunity_confirmed" for r in rows
+            ),
+            "retention_justified_by_explicit_future_plan": sum(
+                r["retention_assessment"] == "justified_by_explicit_future_plan" for r in rows
+            ),
+            "retention_inconclusive": sum(
+                r["retention_assessment"] == "inconclusive" for r in rows
+            ),
             "excess_non_economic_action_decisions": sum(
                 r["classification"] == "excess_retained_non_economic_action" for r in rows
             ),
@@ -615,6 +977,11 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "match_count": len({row["identity"]["match_id"] for row in decisions}),
         "player_match_count": len(by_match_player),
         "status_counts": dict(sorted(status_counts.items())),
+        "strategy_selection_status_counts": dict(sorted(strategy_selection_status_counts.items())),
+        "strategy_metrics": strategy_metrics,
+        "retention_assessment_counts": dict(sorted(Counter(
+            row["retention_assessment"] for row in decisions
+        ).items())),
         "by_match_player": by_match_player,
         "limitations": [
             "O recurso acima de 50 é uma feature factual, não um saldo-alvo ou recompensa.",
@@ -622,13 +989,17 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Retenção alinhada a ACCUMULATE_RESOURCES e target level futuro indica intenção/plano observável, não prova de que esperar foi a melhor decisão.",
             "Perda de HP, queda de força e colocação após retenção são associações temporais, não prova de causalidade.",
             "Gastos abaixo de 50 são descritos como gastos abaixo do teto de juros, nunca como quebra de reserva obrigatória.",
-            "Urgência usa somente HP e loss streak observáveis; a estratégia ativa do PPO não é evidência independente.",
+            "Urgência usa HP crítico como evidência; win/loss streaks são contexto estratégico e não urgência automática, especialmente sob PRESERVE_LOSS_STREAK.",
             "Ação proposta/selecionada permanece separada da ação executada; sem execução explícita, não há classificação de investimento.",
             "Ações após eliminação são explicitamente excluídas das métricas econômicas e da contagem de retenção/hoarding.",
             "Cobertura de action_context conta matched/ambiguous/unmatched nos registros recebidos; contextos sem qualquer evento de ação precisam ser contados pelo auditor de trilha, pois não existem nesta entrada.",
             "Registros inválidos, sem evidência suficiente e duplicados são contabilizados separadamente; não são silenciosamente tratados como decisões válidas.",
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
+            "Retenção justificada significa alinhamento observável com ACCUMULATE_RESOURCES e target level entregue; não prova que esperar foi a ação ótima. Ausência de oportunidade confirmada permanece inconclusiva, não justificativa.",
+            "A recompensa econômica é factual e independente do rótulo de estratégia; o relatório cruza seus valores com a postura PPO sem criar bônus por estratégia.",
+            "A feature de target level do plano futuro é entregue no semantic state e influencia o input do strategy head; outros campos de future_projection registrados no Viewer são metadados de auditoria, não prova de entrada direta no PPO.",
+            "Strategic coherence mede continuidade/pivô de traits do board e não equivale, por si só, a aderência econômica à estratégia PPO. O cruzamento por estratégia é diagnóstico; não é target do Evaluator nem uma nova fórmula de reward.",
         ],
     }
 
@@ -810,6 +1181,7 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "policy_input": policy_input,
                             "semantic_input": semantic_input,
                             "strategy_decision": context.get("ppo_strategy_decision") or {},
+                            "future_projection_delivery": context.get("future_projection_delivery") or {},
                             "composition_plan": context.get("composition_plan_context") or {},
                             "policy_output": context.get("policy_output") or policy_diagnostics,
                             "state_before": payload.get("state_before") or {},
@@ -826,6 +1198,12 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "reward_trace": _mapping(
                                 _mapping(payload.get("reward_audit")).get("player_reward")
                             ).get("reward_trace"),
+                            "economic_contextual_reward": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("economic_contextual_reward"),
+                            "strategic_coherence_reward": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("strategic_coherence_reward"),
                         },
                     })
     return result
@@ -840,6 +1218,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         f"- Combinações partida/jogador: {audit.get('player_match_count', 0)}.",
         f"- Registros recebidos: {audit.get('input_record_count', 0)}; identidade inválida: {audit.get('invalid_identity_record_count', 0)}; sem classificação: {audit.get('unclassified_record_count', 0)}; duplicados: {audit.get('duplicate_record_count', 0)}.",
         f"- Status de correlação do contexto: {audit.get('action_context_status_counts', {})}.",
+        f"- Status da seleção/persistência PPO: {audit.get('strategy_selection_status_counts', {})}.",
         f"- 50 gold é tratado como referência do teto de juros, não como meta obrigatória de saldo.",
         "",
         "## Classificação das decisões",
@@ -850,6 +1229,46 @@ def format_excess_gold_audit(audit: dict) -> str:
     for name, count in sorted((audit.get("status_counts") or {}).items()):
         lines.append(f"| {name} | {count} |")
     lines.extend([
+        "",
+        "## Seleção PPO e comportamento econômico por estratégia",
+        "",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        action_counts = ", ".join(
+            f"{action}:{count}" for action, count in metrics["action_counts"].items()
+        ) or "—"
+        economic_mean = metrics["economic_reward_mean"]
+        coherence_mean = metrics["strategic_coherence_reward_mean"]
+        economic_label = f"{economic_mean:.5f}" if economic_mean is not None else "—"
+        coherence_label = f"{coherence_mean:.5f}" if coherence_mean is not None else "—"
+        assessment_counts = ", ".join(
+            f"{status}:{count}" for status, count in metrics["assessment_counts"].items()
+        ) or "—"
+        lines.append(
+            f"| {name} | {metrics['decision_count']} | {metrics['valid_selection_count']} | "
+            f"{metrics['boundary_selection_count']} | {metrics['conditioned_decision_count']} | "
+            f"{action_counts} | {metrics['gold_over_50_spend_count']} | "
+            f"{metrics['gold_over_50_retention_count']} | {metrics['urgency_count']} | "
+            f"{metrics['win_streak_context_count']} | {metrics['loss_streak_context_count']} | "
+            f"{metrics['actionable_opportunity_count']} | {assessment_counts} | "
+            f"{economic_label} | {coherence_label} |"
+        )
+    lines.extend([
+        "",
+        "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A coerência econômica usa apenas sinais observáveis e inconclusivos permanecem explicitamente separados. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
+        "",
+        "## Avaliação da retenção de excesso",
+        "",
+        "| Avaliação | Decisões |",
+        "|---|---:|",
+    ])
+    for name, count in sorted((audit.get("retention_assessment_counts") or {}).items()):
+        lines.append(f"| {name} | {count} |")
+    lines.extend([
+        "",
+        "Oportunidade confirmada exige evidência legal e acionável; retenção justificada exige plano futuro explícito entregue ao PPO. Ausência de oportunidade ou de evidência suficiente permanece inconclusiva.",
         "",
         "## Resultado por partida e jogador",
         "",
@@ -874,8 +1293,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|---|---|",
+        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Seleção estratégia | Coerência econômica | Plano futuro PPO | Metadados future projection | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
         relevant_decisions = [
@@ -911,6 +1330,10 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('interest_if_resolved_before') if row.get('interest_if_resolved_before') is not None else '—'}→{row.get('interest_if_resolved_after') if row.get('interest_if_resolved_after') is not None else '—'} | "
                 f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
                 f"{row.get('strategy') or '—'} | "
+                f"{(row.get('strategy_selection') or {}).get('status', '—')} | "
+                f"{(row.get('strategy_economic_assessment') or {}).get('status', '—')} | "
+                f"{row.get('future_projection_policy_status') or '—'} | "
+                f"{_mapping(row.get('future_projection_metadata')).get('status') or '—'} | "
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
                 f"{row.get('target_level') or '—'} | {row.get('proposed_action') or '—'} → {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
@@ -919,7 +1342,33 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('action_source') or '—'} | "
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
-                f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"
+                f"{row['below_interest_cap_spend_status']} | {outcome_summary} | "
+                f"{row['classification']} | {row['retention_assessment']} |"
+            )
+    lines.extend([
+        "",
+        "## Breakdown do reward econômico por decisão",
+        "",
+        "| Partida | Jogador | Rodada | Seq. jogador | Estratégia | Ação | Interest | XP | Shop opportunity | Total | Evidência | PPO aplicado | Trace consistente? | Evento causal |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ])
+    for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
+        for row in metrics["decisions"]:
+            reward = row.get("economic_reward")
+            if not reward:
+                continue
+            identity = row["identity"]
+            lines.append(
+                f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
+                f"{identity['player_decision_sequence']} | {row.get('strategy') or '—'} | "
+                f"{row['action']} | {reward.get('interest') if reward.get('interest') is not None else '—'} | "
+                f"{reward.get('xp') if reward.get('xp') is not None else '—'} | "
+                f"{reward.get('shop_opportunity') if reward.get('shop_opportunity') is not None else '—'} | "
+                f"{reward.get('total') if reward.get('total') is not None else '—'} | "
+                f"{reward.get('evidence_available') if reward.get('evidence_available') is not None else '—'} | "
+                f"{reward.get('ppo_reward_applied') if reward.get('ppo_reward_applied') is not None else '—'} | "
+                f"{reward.get('reward_trace_consistent') if reward.get('reward_trace_consistent') is not None else '—'} | "
+                f"{reward.get('causal_action_event_id') or '—'} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))

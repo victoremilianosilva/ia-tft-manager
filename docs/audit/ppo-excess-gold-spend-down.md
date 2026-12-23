@@ -64,3 +64,97 @@ To aggregate other completed sessions in the same report, pass
 each additional match. The loader reads each SQLite database in read-only mode
 and joins decisions only by match, engine instance, engine episode, player and
 player-decision sequence; it never joins players or sessions by round alone.
+
+
+## Decision assessment and reward reconciliation
+
+For excess-gold PASS/HOLD decisions, the Viewer now emits a separate
+`retention_assessment`:
+
+- `opportunity_confirmed`: a legal BUY_XP target-level opportunity or an
+  affordable, actionable shop candidate is present in the captured native
+  masks and semantic state.
+- `justified_by_explicit_future_plan`: the PPO posture is
+  `ACCUMULATE_RESOURCES`, a higher target level is selected and delivered to
+  the policy, and no recorded urgency signal conflicts with waiting.
+- `inconclusive`: neither of those evidence paths is established, including
+  cases where the shop/semantic evidence is incomplete.
+
+The planned-retention label means the action is aligned with an explicit plan;
+it does not claim that waiting was optimal. Absence of a confirmed opportunity
+is not itself proof that retention was justified. The original operational
+classification remains available alongside this assessment.
+
+The action audit also extracts the detailed native
+`economic_contextual_reward` from the same action outcome record:
+`interest`, `xp`, `shop_opportunity`, and `total`, including its contract,
+evidence flag, PPO-applied flag, and causal action event ID. These values are
+reconciled against the aggregate `economy` component and source event in the
+PPO reward trace. A missing breakdown remains unavailable; it is never
+reconstructed from unrelated values. This makes the posture, executed action,
+economic reward, opportunity-cost reward, and identity-linked later outcome
+inspectable together without changing the reward calculation or training path.
+
+
+## PPO strategy and economic behavior
+
+The Viewer cross-tabulates each action against the PPO-owned active strategy.
+The decision trace validates the strategy ID/name pair, sampled strategy at a
+strategic boundary, previous/active strategy transition, log probability,
+age/outcome context, and confirmation that the active strategy conditioned the
+action policy. Between boundaries, the active strategy must persist without a
+new sample. The policy tests separately verify that all five legal strategies
+can be sampled and that changing the active strategy changes the action
+distribution without changing native action legality.
+
+The strategy head receives the recurrent representation of the current
+semantic state, previous strategy, and compact age/recent-outcome context.
+Current economy features and the native composition target-level feature are
+part of the semantic projection; the target-level feature is checked at the
+strategy-head input boundary. This is the verified future-plan signal. The
+Viewer also records additional native `future_projection_delivery` metadata,
+but that metadata is not itself passed as a separate policy argument and must
+not be reported as a consumed PPO feature.
+
+## Reward relationship boundary
+
+The economic contextual reward is deliberately factual and independent of the
+strategy ID. It measures interest, XP progression, and actionable shop
+opportunity from the native action outcome. This avoids changing the score of
+the same factual economic outcome merely because a strategy label changed.
+The existing `strategic_coherence_reward` is a separate native reward for
+trait continuity and justified/unproductive composition pivots; it is not a
+direct reward for following one of the five economic strategy labels.
+
+The Viewer therefore reports the economic reward and strategic-coherence
+reward separately, grouped by active PPO strategy, alongside actual action
+counts, gold retained/spent, urgency, and confirmed opportunities. This is a
+diagnostic cross-tab, not proof of causality and not a new training target.
+If this evidence shows that a strategy's economic intent is not reflected in
+actions or later outcomes, that gap should be addressed explicitly rather than
+silently coupling the existing economic reward to a strategy ID.
+
+
+## Expected economic posture (diagnostic, not hard rules)
+
+| PPO posture | Expected economic behavior to inspect |
+|---|---|
+| `PRESERVE_WIN_STREAK` | Protect an active winning board; investment is supported when it protects the streak, while a stable board may preserve resources. |
+| `ACCUMULATE_RESOURCES` | Preserve interest and future flexibility; invest when a concrete upgrade, level plan or risk justifies the opportunity cost. |
+| `EMERGENCY_INVESTMENT` | Convert reserves into immediate stabilization when factual danger is present; retaining gold through critical HP and actionable opportunities deserves review. |
+| `PRESERVE_LOSS_STREAK` | Preserve a controlled loss/economy while health allows; a loss streak alone is not evidence that the agent must spend. |
+| `STABILIZE_BOARD` | Prefer immediate board-strength investment when useful legal opportunities exist; do not assume every spend or reroll is beneficial. |
+
+These are expectations for audit comparison, not action masks or deterministic
+rules. HP, board quality, legal opportunities, current/future target level,
+streak context and later outcomes must be considered together. Win/loss streaks
+are context; HP-critical evidence is treated separately as urgency.
+
+
+The per-decision `strategy_economic_assessment` uses three levels of
+interpretation: evidence-backed consistency, a review flag when an actionable
+opportunity or risk appears to conflict with the active posture, and explicit
+inconclusive/unavailable states. A review flag is not automatically a policy
+error: it is a prompt to inspect the exact action, legal masks, board context
+and later outcome. The assessment never contributes to PPO reward or action
+selection.
