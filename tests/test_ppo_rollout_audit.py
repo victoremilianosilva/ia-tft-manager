@@ -123,6 +123,7 @@ def test_rollout_audit_links_strategy_action_native_reward_and_causal_event(tmp_
     assert record["outcome_snapshot_identity"]["decision_sequence"] == 11
     assert record["action_event_id"] == rollout.event_id
     assert record["correlation_status"] == "exact"
+    assert record["execution"]["policy_action_matches_requested"] is True
     assert record["reward_components"]["total"] == 0.6
     assert record["ppo_reward_after_temporal_attribution"] == 0.42
     assert record["action_outcome_event"]["economic_interest_reward"] == 0.002
