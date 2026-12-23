@@ -48,6 +48,15 @@ class _FakeRollout:
         }
         self.transition = {
             "decision_identity": self.identity,
+            "outcome_snapshot_identity": {
+                "engine_instance_id": "engine-a",
+                "episode_id": 4,
+                "decision_sequence": 11,
+                "player_decision_sequence": 11,
+                "player_id": 0,
+                "round": 1,
+                "stage": 2,
+            },
             "decision_hash": "a" * 64,
             "next_identity": {
                 "engine_instance_id": "engine-a",
