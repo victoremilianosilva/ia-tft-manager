@@ -50,6 +50,13 @@ def _session(path):
                     "strategy_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
                     "strategy_probabilities": [0.1, 0.1, 0.6, 0.1, 0.1],
                     "strategy_mask": [True, True, True, True, True],
+                    "strategy_pre_mask_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
+                    "strategy_head_input_contract": "tft.ppo.strategy-head-input.v1",
+                    "strategy_head_input": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7],
+                    "strategy_recurrent_features": [0.1, 0.2],
+                    "strategy_previous_id_input": -1,
+                    "sampling_status": "sampled_at_boundary",
+                    "strategy_context": [0.5, -0.2],
                 },
                 "neural_trace": {
                     "hierarchical_heads": [{
@@ -57,6 +64,37 @@ def _session(path):
                         "probabilities": [0.1, 0.1, 0.6, 0.1, 0.1],
                         "selected": 2,
                     }],
+                },
+            },
+        },
+    ])
+    store.append_decision_context([
+        {
+            "record_type": "policy_decision_context",
+            "player_id": 0,
+            "player_decision_sequence": 2,
+            "engine_match_id": 7,
+            "decision_sequence": 12,
+            "stage": "4-2",
+            "deterministic": True,
+            "native_player_state": {"gold": 100, "hp": 30, "level": 6, "xp": 12},
+            "policy_input": {"action_masks": [[True, True, True, False, False, True, True]]},
+            "policy_output": {
+                "action_name": "BUY",
+                "action": [0, 0, 0, 0, 0, 0],
+                "distributions": [{
+                    "head": "type",
+                    "logits": [0.2, 0.2, 0.2, 0.0, 0.0, -0.1, 0.3],
+                    "probabilities": [0.2, 0.2, 0.2, 0.0, 0.0, 0.1, 0.3],
+                    "mask": [True, True, True, False, False, True, True],
+                    "selected": 0,
+                    "selected_probability": 0.2,
+                }],
+                "strategy_decision": {
+                    "decision_valid": False,
+                    "active_strategy_id": 2,
+                    "active_strategy": "EMERGENCY_INVESTMENT",
+                    "sampling_status": "retained_previous_strategy",
                 },
             },
         },
@@ -71,15 +109,27 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
 
     result = export(database, out, gold_min=50, critical_hp=20)
 
-    assert result["decisions"] == 1
-    assert result["filtered"] == 1
-    row = json.loads((out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8"))
+    assert result["decisions"] == 2
+    assert result["filtered"] == 2
+    rows = [
+        json.loads(line)
+        for line in (out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    row = rows[0]
+    assert rows[1]["strategy"]["selected_name"] == "EMERGENCY_INVESTMENT"
+    assert rows[1]["strategy"]["sampling_status"] == "retained_previous_strategy"
     assert row["action"]["logits"][2] == -0.5
     assert row["action"]["mask"][2] is True
     assert row["strategy"]["selected_name"] == "EMERGENCY_INVESTMENT"
     assert row["strategy"]["evidence_status"] == "complete"
     assert row["strategy"]["logits"][2] == 1.4
     assert row["strategy"]["mask"] == [True, True, True, True, True]
+    assert row["strategy"]["pre_mask_logits"][2] == 1.4
+    assert row["strategy"]["head_input_contract"] == "tft.ppo.strategy-head-input.v1"
+    assert row["strategy"]["head_input"] == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
+    assert row["strategy"]["sampling_status"] == "sampled_at_boundary"
+    assert row["strategy"]["provenance_status"] == "complete"
     assert row["executed_action_name"] == "PASS"
     assert row["execution_matches_policy"] is True
     assert row["event_match_count"] == 1
@@ -93,6 +143,14 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     report = (out / "ppo_decision_logits.md").read_text(encoding="utf-8")
     assert "matched=1" in report
     assert "strategy logits/masks" in report.lower()
+    assert "Strategy boundary → PPO action distribution" in report
+    assert "EMERGENCY_INVESTMENT | PASS | 1" in report
+    assert "Strategy selection → best legal alternative" in report
+    assert "EMERGENCY_INVESTMENT | 1 | 0.600000 | 0.100000 | 0.500000 | 1.400000" in report
+    assert "Active strategy → PPO action probabilities" in report
+    assert "EMERGENCY_INVESTMENT | BUY | 2 | 0.175000 | 1 | 0.200000" in report
+    assert "EMERGENCY_INVESTMENT | PASS | 2 | 0.385000 | 1 | 0.470000" in report
+    assert "Exact strategy-head input provenance" in report
 
 
 def test_export_is_deterministic_for_same_database(tmp_path):

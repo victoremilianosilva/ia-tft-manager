@@ -902,6 +902,9 @@ class Trainer:
             "Preparando treinamento",
             total=total_updates,
         )
+        # Reward provenance capture is opt-in; default training retains the
+        # original v3 transition sidecar without reward-array copies.
+        rollout_audit_path = os.environ.get("TFT_PPO_ROLLOUT_AUDIT_PATH")
 
         for update in range(
             start,
@@ -1372,13 +1375,17 @@ class Trainer:
                     raise RuntimeError(
                         "Native StepResult rewards lost their shared transition owner."
                     )
-                validate_reward_batch_components(
-                    native_rewards,
-                    native_next_payload.get("action_rewards"),
-                    native_next_payload.get("combat_rewards"),
-                    native_next_payload.get("placement_rewards"),
-                    expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
-                )
+                if not rollout_audit_path:
+                    # Preserve the existing reward-contract validation on the
+                    # default path; opt-in audit mode validates the same carriers
+                    # while constructing the compact v4 provenance sidecar.
+                    validate_reward_batch_components(
+                        native_rewards,
+                        native_next_payload.get("action_rewards"),
+                        native_next_payload.get("combat_rewards"),
+                        native_next_payload.get("placement_rewards"),
+                        expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
+                    )
                 validate_native_action_event_contexts(
                     native_next_payload.get("rollout_action_contexts"),
                     expected_lobbies=self.num_envs,
@@ -1389,7 +1396,17 @@ class Trainer:
                 # Retain only the compact native transition provenance; the
                 # helper keeps Trainer and economic fine-tuning on one contract.
                 native_transition_metadata = build_native_rollout_transition_metadata(
-                    ppo_input, next_ppo_input
+                    ppo_input,
+                    next_ppo_input,
+                    reward_components=(
+                        {
+                            "total": native_rewards,
+                            "action": native_next_payload.get("action_rewards"),
+                            "combat": native_next_payload.get("combat_rewards"),
+                            "placement": native_next_payload.get("placement_rewards"),
+                        }
+                        if rollout_audit_path else None
+                    ),
                 )
                 current_ppo_input = next_ppo_input
 
@@ -1563,6 +1580,19 @@ class Trainer:
                 gae_lambda=self.config.gae_lambda,
                 next_state_valid=~memory_episode_start,
             )
+
+            # Optional, cold-path audit export: one write at the completed
+            # rollout/update boundary, never per action or native Engine step.
+            # Unset by default; records exact transition identities and native
+            # reward carriers without changing PPO inputs or optimization.
+            if rollout_audit_path:
+                from ppo_rollout_audit import append_rollout_audit
+                append_rollout_audit(
+                    rollout,
+                    rollout_audit_path,
+                    update=int(update),
+                    training_run_manifest=self.training_run_manifest,
+                )
 
             # ========================================================
             # 🔥 ENTROPY COEFFICIENT — PROGRESSO GLOBAL

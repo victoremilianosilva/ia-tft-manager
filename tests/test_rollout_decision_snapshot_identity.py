@@ -40,7 +40,7 @@ def _native_rollout_ppo_input(decision_sequence):
             "engine_instance_id": "engine-native",
             "episode_id": 7,
             "decision_sequence": decision_sequence,
-            "player_decision_sequence": decision_sequence,
+            "player_decision_sequence": decision_sequence + player_id,
             "player_id": player_id,
             "lobby_index": 0,
         }
@@ -92,13 +92,30 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "contract_version": 1,
         "engine_instance_id": "engine-native",
         "episode_id": 7,
-        "decision_sequence": 10,
-        "player_decision_sequences": tuple(range(10, 18)),
+        "decision_sequence": 11,
+        "player_decision_sequences": tuple(range(11, 19)),
         "action_mask_contract_id": "tft.engine.action-mask",
         "action_mask_contract_version": 1,
         "action_mask_layout": (("move", 7),),
         "action_traces": [{} for _ in range(8)],
-        "action_outcome_events": [{} for _ in range(8)],
+        "action_outcome_events": [
+            {
+                "contract_id": "tft.engine.action-outcome-event",
+                "contract_version": 1,
+                "event_id": f"engine-native/episode/7/decision/{10 + player_id}/player/{player_id}/action",
+                "engine_instance_id": "engine-native",
+                "episode_id": 7,
+                "player_id": player_id,
+                "source_player_decision_sequence": 10 + player_id,
+                "outcome_player_decision_sequence": 11 + player_id,
+                "action_type": 6,
+                "handler_applied": True,
+                "execution_status": "applied",
+                "effective_action": [6, 0, 0, 0, 0, 0],
+                "economic_reward": 0.01,
+            }
+            for player_id in range(8)
+        ],
         "temporal_events": [],
     }
     class FakeNativeDecisionIdentity:
@@ -129,7 +146,16 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     action_contexts = FakeNativeRolloutEventCarrier((action_context,))
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 3,
+        "contract_version": 4,
+        "reward_contract_id": "tft.ppo.native-reward-components",
+        "reward_contract_version": 1,
+        "reward_components_validated": True,
+        "reward_components": {
+            "total": np.full((1, 8), 0.6, dtype=np.float32),
+            "action": np.full((1, 8), 0.2, dtype=np.float32),
+            "combat": np.full((1, 8), 0.3, dtype=np.float32),
+            "placement": np.full((1, 8), 0.1, dtype=np.float32),
+        },
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
         "decision_entity_identity": decision_input.entity_identity,
@@ -163,6 +189,33 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         native_metadata=native_metadata,
     )
 
+    legacy_metadata = dict(native_metadata)
+    legacy_metadata["contract_version"] = 3
+    for key in (
+        "reward_contract_id", "reward_contract_version",
+        "reward_components_validated", "reward_components",
+    ):
+        legacy_metadata.pop(key, None)
+    legacy_buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=8,
+        obs_dim=1,
+        action_dim=6,
+        device=torch.device("cpu"),
+    )
+    legacy_buffer.add(
+        obs=decision_input.observations,
+        actions=torch.zeros((8, 6), dtype=torch.long),
+        logprobs=torch.zeros(8),
+        rewards=torch.zeros(8),
+        dones=torch.zeros(8),
+        values=torch.zeros(8),
+        masks_dict=decision_input.masks,
+        semantic_state=decision_input.semantic_state,
+        native_metadata=legacy_metadata,
+    )
+    assert legacy_buffer.get_transition_metadata(0, 3)["reward_components"] is None
+
     mismatched_metadata = dict(native_metadata)
     mismatched_metadata["decision_contract_hash"] = "0" * 64
     rejected_buffer = RolloutBuffer(
@@ -186,7 +239,20 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         )
 
     next_context_identity_ref = weakref.ref(next_context_identity)
-    retained = buffer.get_transition_metadata(0, 0)["native_metadata"]
+    transition = buffer.get_transition_metadata(0, 3)
+    retained = transition["native_metadata"]
+    assert transition["action_outcome_event"]["event_id"] == (
+        "engine-native/episode/7/decision/13/player/3/action"
+    )
+    assert transition["outcome_snapshot_identity"]["decision_sequence"] == 11
+    assert transition["outcome_snapshot_identity"]["player_decision_sequence"] == 14
+    assert transition["reward_components"] == {
+        "total": pytest.approx(0.6),
+        "action": pytest.approx(0.2),
+        "combat": pytest.approx(0.3),
+        "placement": pytest.approx(0.1),
+    }
+    assert retained["reward_components"]["total"] is native_metadata["reward_components"]["total"]
     assert retained is not native_metadata
     assert "next_context_identities" not in retained
     assert "decision_input" not in retained
@@ -203,11 +269,24 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert retained["action_contexts"][0] is action_context
     assert retained["action_contexts"][0]["engine_instance_id"] == "engine-native"
     assert retained["action_contexts"][0]["episode_id"] == 7
-    assert retained["action_contexts"][0]["decision_sequence"] == 10
+    assert retained["action_contexts"][0]["decision_sequence"] == 11
+    assert retained["action_contexts"][0]["player_decision_sequences"] == tuple(range(11, 19))
     assert retained["action_contexts"][0]["player_decision_sequences"] is action_context["player_decision_sequences"]
     assert retained["action_contexts"][0]["action_mask_contract_id"] == "tft.engine.action-mask"
     assert retained["action_contexts"][0]["action_mask_layout"] is action_context["action_mask_layout"]
     assert retained["action_contexts"][0]["action_outcome_events"] is action_context["action_outcome_events"]
+    action_event = action_context["action_outcome_events"][3]
+    original_source_sequence = action_event["source_player_decision_sequence"]
+    action_event["source_player_decision_sequence"] = 999
+    with pytest.raises(ValueError, match="exact PPO transition identity"):
+        buffer.get_transition_metadata(0, 3)
+    action_event["source_player_decision_sequence"] = original_source_sequence
+    original_outcome_sequence = action_event["outcome_player_decision_sequence"]
+    action_event["outcome_player_decision_sequence"] = 999
+    with pytest.raises(ValueError, match="exact PPO transition identity"):
+        buffer.get_transition_metadata(0, 3)
+    action_event["outcome_player_decision_sequence"] = original_outcome_sequence
+
     assert retained["action_contexts"][0]["temporal_events"] is action_context["temporal_events"]
 
     transition = buffer.get_transition_metadata(0, 3)
@@ -219,6 +298,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert transition["action_context"]["action_outcome_events"] is action_context["action_outcome_events"]
     assert "next_snapshot" not in transition
 
+    del legacy_buffer, legacy_metadata
     del native_metadata, mismatched_metadata, next_context_identity
     gc.collect()
     assert next_context_identity_ref() is None

@@ -21,3 +21,70 @@ The action head is read from the persisted policy_output.distributions entry nam
 Event reconciliation uses the exact player/engine/player-decision identity. A legacy fallback is accepted only when the player/decision sequence maps to exactly one event. Missing and ambiguous matches are explicit. The tool never uses Evaluator or EconomicController recommendations as policy labels.
 
 This is an offline export only: it does not load a checkpoint, recompute inference, alter masks/rewards/weights, instrument the training hot path, or require a new Viewer match, benchmark, or training run.
+
+
+## Estratégia: proveniência da cabeça
+
+Nas sessões capturadas com a nova instrumentação Viewer, cada fronteira estratégica persiste:
+- logits pré-máscara e logits/probabilidades/máscara efetivamente usados na seleção;
+- vetor concatenado exato consumido por `strategy_head` (`strategy_head_input`, contrato `tft.ppo.strategy-head-input.v1`);
+- projeção recorrente, estratégia anterior e contexto de idade/resultado que compõem esse vetor;
+- estado da captura (`sampled_at_boundary` ou `retained_previous_strategy`) e metadados de continuidade/reset da GRU.
+
+O exportador mostra a cobertura da proveniência e uma tabela estratégia amostrada na fronteira → ação PPO selecionada. A tabela inclui apenas fronteiras com nova amostragem; decisões que mantêm a estratégia anterior não são contabilizadas como novas escolhas estratégicas.
+
+A captura do vetor exato permite conferir a entrada da cabeça com o checkpoint correspondente. Ela não torna automaticamente reproduzível toda a história anterior da GRU: a proveniência do estado recorrente, identidade e reset continua explícita nos metadados. Sessões antigas sem esses campos permanecem `not_persisted` ou `context_missing`; nunca são completadas por inferência retroativa.
+
+RewardManager não é reconstruído a partir de logs Viewer sem identidade de transição e proveniência do rollout. O relatório não atribui causalidade nem usa o Evaluator como fonte de rótulos.
+
+
+## PPO rollout → RewardManager provenance (opt-in)
+
+Training already receives the native per-player reward carriers `rewards`, `action_rewards`, `combat_rewards`, and `placement_rewards`. The transition builder validates those immutable arrays and copies only the four tiny [lobby, player] scalar carriers into one compact owner, avoiding retention of the much larger native auto-reset snapshot. RolloutBuffer retains the compact owner alongside the exact decision/next-state identities and native ActionContext. No tensor copy, host/device transfer, or per-action serialization is added.
+
+The opt-in versioned transition sidecar (`tft.native-rollout-transition` v4; default remains v3) validates that all four reward arrays are finite, contiguous float32 [lobby, player] carriers and that:
+
+`total = action + combat + placement`
+
+The ActionOutcomeEvent remains the authoritative per-player evidence for RewardManager subterms (economic, strategic coherence, opportunity cost, acquisition, item assignment, unit progression, board quality and action efficiency). The rollout accessor validates its event ID and source player-decision sequence against the exact PPO decision identity. The strategy source is resolved by RolloutBuffer's same-agent/same-episode boundary index; no nearest-time, cross-player or cross-episode matching is permitted.
+
+To persist a diagnostic artifact, opt in explicitly before running the usual training command in PowerShell:
+
+```powershell
+$env:TFT_PPO_ROLLOUT_AUDIT_PATH = "artifacts\audit\ppo_rollout_strategy_reward.jsonl"
+# Execute the usual training command.
+```
+
+At each completed update boundary, after temporal attribution has been finalized, the exporter appends JSONL transition records and a Markdown per-update summary. The JSONL distinguishes native reward components from the final PPO reward after temporal attribution, preserves the action event's RewardManager evidence, links each action row to its exact strategy boundary, and separates requested from effective action/execution status. It also includes causal TemporalEvents when they explicitly reference the ActionOutcomeEvent.
+
+When `TFT_PPO_ROLLOUT_AUDIT_PATH` is unset, the exporter is not imported or called, no reward carrier is copied into RolloutBuffer, and no audit file is written. The Evaluator is never accessed. This is diagnostic evidence, not a reward change or causal claim; only the three native top-level reward components are decomposed in the PPO carrier, while individual RewardManager terms are retained from their versioned ActionOutcomeEvent evidence.
+
+
+Each rollout JSONL row is also bound to the existing training-run manifest:
+manifest/identity hashes, source revision, native Engine artifact hash, seed,
+initial policy-state hash and policy architecture version. The policy update
+index used to collect the rollout is recorded. A per-update checkpoint hash is
+explicitly unavailable in this artifact: computing it would require copying and
+hashing the full model state on the training path, which this audit deliberately
+avoids. The manifest binding and update index must not be misrepresented as a
+per-update checkpoint hash.
+
+
+The Viewer export report also groups the full action-type probability vectors by
+the strategy recorded as active in each decision context, including decisions
+that retain the previous strategy. For each action type it reports the number
+of legal decisions, mean probability conditional on legality, selection count
+and mean probability when selected. This is distinct from the same-step
+strategy-boundary → selected-action count table. It lets the audit compare
+economic action preferences under `PRESERVE_WIN_STREAK`,
+`EMERGENCY_INVESTMENT`, and the other strategies without treating an illegal
+action's masked zero as a low policy preference.
+
+
+For fresh strategy boundaries with complete evidence, the report compares the
+selected strategy's captured probability and pre-mask logit against the
+strongest other legal strategy. This exposes the decision margin behind a
+choice such as `PRESERVE_WIN_STREAK` versus `EMERGENCY_INVESTMENT`. It is
+policy-output evidence, not feature attribution or proof that a particular
+context field caused the choice; the exact head input is retained so a later
+offline sensitivity analysis can be performed without fabricating inputs.

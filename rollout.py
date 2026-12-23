@@ -1021,11 +1021,18 @@ class RolloutBuffer:
         if native_metadata_present:
             if not isinstance(native_metadata, Mapping):
                 raise TypeError("native_metadata must be a mapping.")
+            metadata_version = native_metadata.get("contract_version")
             if (
                 native_metadata.get("contract_id") != "tft.native-rollout-transition"
-                or native_metadata.get("contract_version") != 3
+                or metadata_version not in (3, 4)
             ):
                 raise ValueError("Unsupported native rollout transition contract.")
+            if metadata_version == 4 and (
+                native_metadata.get("reward_contract_id") != "tft.ppo.native-reward-components"
+                or native_metadata.get("reward_contract_version") != 1
+                or native_metadata.get("reward_components_validated") is not True
+            ):
+                raise ValueError("Unsupported native rollout reward contract.")
             if (
                 native_metadata.get("decision_contract_id") != semantic_state.get("contract_id")
                 or native_metadata.get("decision_contract_hash") != semantic_state.get("contract_hash")
@@ -1039,9 +1046,27 @@ class RolloutBuffer:
             next_entity_identity = native_metadata.get("next_entity_identity")
             action_contexts = native_metadata.get("action_contexts")
             next_context_identities = native_metadata.get("next_context_identities")
+            reward_components = native_metadata.get("reward_components")
             if self.num_envs % PLAYERS_PER_LOBBY != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // PLAYERS_PER_LOBBY
+            if metadata_version == 4:
+                if not isinstance(reward_components, Mapping):
+                    raise TypeError("Native rollout reward_components must be a mapping.")
+                expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
+                for reward_name in ("total", "action", "combat", "placement"):
+                    reward_values = reward_components.get(reward_name)
+                    if (
+                        not isinstance(reward_values, np.ndarray)
+                        or reward_values.dtype != np.float32
+                        or reward_values.shape != expected_reward_shape
+                        or not reward_values.flags.c_contiguous
+                    ):
+                        raise ValueError(
+                            f"Native rollout reward component {reward_name!r} is invalid or misaligned."
+                        )
+            elif reward_components is not None:
+                raise ValueError("Native rollout v3 cannot contain unversioned reward components.")
             for name, metadata_rows in (
                 ("decision_identities", decision_identities),
                 ("decision_hashes", decision_hashes),
@@ -1147,6 +1172,13 @@ class RolloutBuffer:
                 "mask_contract_version": native_metadata.get("mask_contract_version"),
                 "mask_contract_hash": native_metadata.get("mask_contract_hash"),
             }
+            if metadata_version == 4:
+                # Retain only the compact four-vector owner created by the
+                # transition builder; the large native auto-reset owner is not pinned.
+                self._native_metadata_records[self.ptr]["reward_components"] = reward_components
+                self._native_metadata_records[self.ptr]["reward_contract_id"] = native_metadata["reward_contract_id"]
+                self._native_metadata_records[self.ptr]["reward_contract_version"] = native_metadata["reward_contract_version"]
+                self._native_metadata_records[self.ptr]["reward_components_validated"] = native_metadata["reward_components_validated"]
 
         # ============================================================
         # SALVAR
@@ -1275,17 +1307,69 @@ class RolloutBuffer:
         if native is not None:
             lobby_index = env_index // PLAYERS_PER_LOBBY
             player_index = env_index % PLAYERS_PER_LOBBY
+            action_context = native["action_contexts"][lobby_index]
+            action_events = action_context.get("action_outcome_events", ())
+            action_event = (
+                action_events[player_index]
+                if isinstance(action_events, Sequence) and len(action_events) == PLAYERS_PER_LOBBY
+                else None
+            )
+            decision_identity = native["decision_identities"][env_index]
+            outcome_player_sequences = action_context.get("player_decision_sequences")
+            if (
+                not isinstance(outcome_player_sequences, Sequence)
+                or isinstance(outcome_player_sequences, (str, bytes))
+                or len(outcome_player_sequences) != PLAYERS_PER_LOBBY
+                or action_context.get("engine_instance_id") != decision_identity.get("engine_instance_id")
+                or action_context.get("episode_id") != decision_identity.get("episode_id")
+            ):
+                raise ValueError("Native outcome snapshot identity is incomplete or belongs to another episode.")
+            outcome_snapshot_identity = {
+                "engine_instance_id": action_context.get("engine_instance_id"),
+                "episode_id": action_context.get("episode_id"),
+                "decision_sequence": action_context.get("decision_sequence"),
+                "player_decision_sequence": outcome_player_sequences[player_index],
+                "player_id": decision_identity.get("player_id"),
+                "round": action_context.get("round"),
+                "stage": action_context.get("stage"),
+            }
+            if isinstance(action_event, Mapping):
+                expected_event_id = (
+                    f"{decision_identity.get('engine_instance_id')}/episode/"
+                    f"{decision_identity.get('episode_id')}/decision/"
+                    f"{decision_identity.get('player_decision_sequence')}/player/"
+                    f"{decision_identity.get('player_id')}/action"
+                )
+                if (
+                    action_event.get("event_id") != expected_event_id
+                    or action_event.get("engine_instance_id") != decision_identity.get("engine_instance_id")
+                    or action_event.get("episode_id") != decision_identity.get("episode_id")
+                    or action_event.get("player_id") != decision_identity.get("player_id")
+                    or action_event.get("source_player_decision_sequence") != decision_identity.get("player_decision_sequence")
+                    or action_event.get("outcome_player_decision_sequence") != outcome_player_sequences[player_index]
+                ):
+                    raise ValueError("Native action outcome event does not match the exact PPO transition identity.")
+            reward_values = native.get("reward_components")
             return {
                 "native_metadata": native,
                 "lobby_index": lobby_index,
                 "player_index": player_index,
-                "decision_identity": native["decision_identities"][env_index],
+                "decision_identity": decision_identity,
+                "outcome_snapshot_identity": outcome_snapshot_identity,
+                "action_outcome_event": action_event,
+                "reward_components": (
+                    {
+                        name: float(values[lobby_index, player_index])
+                        for name, values in reward_values.items()
+                    }
+                    if isinstance(reward_values, Mapping) else None
+                ),
                 "decision_hash": native["decision_hashes"][env_index],
                 "decision_entity_identity": native["decision_entity_identity"][env_index],
                 "next_identity": native["next_identities"][env_index],
                 "next_hash": native["next_hashes"][env_index],
                 "next_entity_identity": native["next_entity_identity"][env_index],
-                "action_context": native["action_contexts"][lobby_index],
+                "action_context": action_context,
             }
     # =================================================================
     # TENSOR HELPER

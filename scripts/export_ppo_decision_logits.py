@@ -61,6 +61,14 @@ def _first(mapping: Mapping[str, Any], *keys: str) -> Any:
     return None
 
 
+def _valid_numeric_vector(value: Any, expected_length: int | None = None) -> bool:
+    if not isinstance(value, list) or not value:
+        return False
+    if expected_length is not None and len(value) != expected_length:
+        return False
+    return all(_number(item) is not None for item in value)
+
+
 def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
     player = _int(_first(record, "player_id", "player"))
     player_sequence = _int(record.get("player_decision_sequence"))
@@ -101,6 +109,30 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
     logits = _first(decision, "strategy_logits", "logits") or head.get("logits")
     probabilities = _first(decision, "strategy_probabilities", "probabilities") or head.get("probabilities")
     mask = _first(decision, "strategy_mask", "mask", "masks") or head.get("mask", head.get("masks"))
+    selected_logits = logits if isinstance(logits, list) else decision.get("logits")
+    selected_probabilities = probabilities if isinstance(probabilities, list) else None
+    selected_mask = mask if isinstance(mask, list) else None
+    pre_mask_logits = _first(decision, "strategy_pre_mask_logits", "pre_mask_logits")
+    head_input = decision.get("strategy_head_input")
+    recurrent_features = decision.get("strategy_recurrent_features")
+    strategy_context = decision.get("strategy_context")
+    previous_strategy_id = _int(decision.get("strategy_previous_id_input"))
+    vectors_valid = (
+        _valid_numeric_vector(selected_logits, len(STRATEGY_NAMES))
+        and _valid_numeric_vector(selected_probabilities, len(STRATEGY_NAMES))
+        and isinstance(selected_mask, list)
+        and len(selected_mask) == len(STRATEGY_NAMES)
+        and all(type(item) is bool for item in selected_mask)
+    )
+    provenance_valid = (
+        decision.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
+        and _valid_numeric_vector(head_input)
+        and _valid_numeric_vector(recurrent_features)
+        and len(head_input) == len(recurrent_features) + len(STRATEGY_NAMES)
+        and _valid_numeric_vector(strategy_context, 2)
+        and previous_strategy_id is not None
+        and -1 <= previous_strategy_id < len(STRATEGY_NAMES)
+    )
     return {
         "selected_id": _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected")),
         "selected_name": _first(decision, "sampled_strategy", "active_strategy"),
@@ -108,12 +140,25 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
         "boundary_reason": decision.get("boundary_reason"),
         "log_probability": _number(decision.get("strategy_log_probability")),
         "entropy": _number(decision.get("strategy_entropy")),
-        "logits": logits if isinstance(logits, list) else decision.get("logits"),
-        "probabilities": probabilities if isinstance(probabilities, list) else None,
-        "mask": mask if isinstance(mask, list) else None,
+        "logits": selected_logits,
+        "probabilities": selected_probabilities,
+        "mask": selected_mask,
+        "pre_mask_logits": pre_mask_logits,
+        "head_input_contract": decision.get("strategy_head_input_contract"),
+        "head_input": head_input,
+        "recurrent_features": recurrent_features,
+        "previous_strategy_id_input": previous_strategy_id,
+        "sampling_status": decision.get("sampling_status"),
+        "strategy_context": strategy_context,
         "evidence_status": (
-            "complete" if isinstance(logits, list) and isinstance(mask, list)
-            else "partial" if isinstance(probabilities, list)
+            "complete" if vectors_valid
+            else "partial" if any(isinstance(value, list) for value in (selected_logits, selected_probabilities, selected_mask))
+            else "not_persisted"
+        ),
+        "provenance_status": (
+            "complete" if provenance_valid
+            else "invalid" if any(value is not None for value in (head_input, recurrent_features, strategy_context, previous_strategy_id))
+            else "context_missing" if vectors_valid
             else "not_persisted"
         ),
     }
@@ -259,6 +304,169 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
     return rows, summary
 
 
+def _strategy_action_probability_summary(
+    rows: Iterable[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Aggregate the PPO action-type distribution under each active strategy."""
+    accumulators: dict[tuple[str, str], dict[str, float]] = defaultdict(
+        lambda: {
+            "legal_decisions": 0,
+            "probability_sum": 0.0,
+            "selected_count": 0,
+            "selected_probability_sum": 0.0,
+        }
+    )
+    strategy_counts: Counter[str] = Counter()
+    boundary_counts: Counter[str] = Counter()
+    retained_counts: Counter[str] = Counter()
+    missing_distribution = 0
+    complete_distribution = 0
+
+    for row in rows:
+        strategy = _mapping(row.get("strategy"))
+        strategy_name = strategy.get("selected_name")
+        if not isinstance(strategy_name, str) or not strategy_name:
+            continue
+        strategy_counts[strategy_name] += 1
+        if strategy.get("sampling_status") == "sampled_at_boundary":
+            boundary_counts[strategy_name] += 1
+        elif strategy.get("sampling_status") == "retained_previous_strategy":
+            retained_counts[strategy_name] += 1
+
+        action = _mapping(row.get("action"))
+        probabilities = action.get("probabilities")
+        mask = action.get("mask")
+        if (
+            not _valid_numeric_vector(probabilities, len(ACTION_NAMES))
+            or not isinstance(mask, list)
+            or len(mask) != len(ACTION_NAMES)
+            or any(type(value) is not bool for value in mask)
+        ):
+            missing_distribution += 1
+            continue
+        complete_distribution += 1
+        selected_id = _int(action.get("selected_id"))
+        selected_probability = _number(action.get("selected_probability"))
+        if (
+            selected_probability is None
+            and selected_id is not None
+            and 0 <= selected_id < len(probabilities)
+        ):
+            selected_probability = _number(probabilities[selected_id])
+
+        for action_id, action_name in ACTION_NAMES.items():
+            if action_id >= len(mask) or not mask[action_id]:
+                continue
+            bucket = accumulators[(strategy_name, action_name)]
+            bucket["legal_decisions"] += 1
+            bucket["probability_sum"] += float(probabilities[action_id])
+            if selected_id == action_id and selected_probability is not None:
+                bucket["selected_count"] += 1
+                bucket["selected_probability_sum"] += selected_probability
+
+    summary_rows = []
+    for (strategy_name, action_name), values in sorted(accumulators.items()):
+        legal_count = int(values["legal_decisions"])
+        selected_count = int(values["selected_count"])
+        summary_rows.append({
+            "strategy": strategy_name,
+            "action": action_name,
+            "legal_decisions": legal_count,
+            "mean_probability_when_legal": (
+                values["probability_sum"] / legal_count if legal_count else None
+            ),
+            "selected_count": selected_count,
+            "mean_probability_when_selected": (
+                values["selected_probability_sum"] / selected_count
+                if selected_count else None
+            ),
+        })
+    coverage = {
+        "strategy_contexts": sum(strategy_counts.values()),
+        "action_distributions_complete": complete_distribution,
+        "action_distributions_missing": missing_distribution,
+        "strategy_boundary_counts": dict(sorted(boundary_counts.items())),
+        "strategy_retained_counts": dict(sorted(retained_counts.items())),
+    }
+    return summary_rows, coverage
+
+
+def _strategy_choice_margin_summary(
+    rows: Iterable[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Summarize the selected strategy's margin over its best legal alternative."""
+    grouped: dict[str, dict[str, float]] = defaultdict(
+        lambda: {
+            "decisions": 0,
+            "selected_probability_sum": 0.0,
+            "alternative_probability_sum": 0.0,
+            "probability_margin_sum": 0.0,
+            "logit_margin_sum": 0.0,
+        }
+    )
+    coverage = Counter()
+    for row in rows:
+        strategy = _mapping(row.get("strategy"))
+        if strategy.get("sampling_status") != "sampled_at_boundary" or strategy.get("decision_valid") is False:
+            continue
+        coverage["strategy_boundaries"] += 1
+        probabilities = strategy.get("probabilities")
+        mask = strategy.get("mask")
+        logits = strategy.get("pre_mask_logits")
+        if not _valid_numeric_vector(probabilities, len(STRATEGY_NAMES)) or (
+            not isinstance(mask, list)
+            or len(mask) != len(STRATEGY_NAMES)
+            or any(type(value) is not bool for value in mask)
+        ):
+            coverage["boundary_evidence_missing"] += 1
+            continue
+        if not _valid_numeric_vector(logits, len(STRATEGY_NAMES)):
+            logits = strategy.get("logits")
+        if not _valid_numeric_vector(logits, len(STRATEGY_NAMES)):
+            coverage["boundary_logits_missing"] += 1
+            continue
+        selected_id = _int(strategy.get("selected_id"))
+        strategy_name = strategy.get("selected_name")
+        if (
+            selected_id is None or not 0 <= selected_id < len(STRATEGY_NAMES)
+            or not isinstance(strategy_name, str) or not strategy_name
+            or not mask[selected_id]
+        ):
+            coverage["boundary_selection_invalid"] += 1
+            continue
+        alternatives = [
+            index for index, legal in enumerate(mask)
+            if legal and index != selected_id
+        ]
+        if not alternatives:
+            coverage["boundary_without_legal_alternative"] += 1
+            continue
+        best_alternative = max(alternatives, key=lambda index: float(probabilities[index]))
+        selected_probability = float(probabilities[selected_id])
+        alternative_probability = float(probabilities[best_alternative])
+        logit_margin = float(logits[selected_id]) - float(logits[best_alternative])
+        bucket = grouped[strategy_name]
+        bucket["decisions"] += 1
+        bucket["selected_probability_sum"] += selected_probability
+        bucket["alternative_probability_sum"] += alternative_probability
+        bucket["probability_margin_sum"] += selected_probability - alternative_probability
+        bucket["logit_margin_sum"] += logit_margin
+        coverage["boundary_evidence_complete"] += 1
+
+    result = []
+    for strategy_name, values in sorted(grouped.items()):
+        count = int(values["decisions"])
+        result.append({
+            "selected_strategy": strategy_name,
+            "decisions": count,
+            "mean_selected_probability": values["selected_probability_sum"] / count,
+            "mean_best_alternative_probability": values["alternative_probability_sum"] / count,
+            "mean_probability_margin": values["probability_margin_sum"] / count,
+            "mean_logit_margin": values["logit_margin_sum"] / count,
+        })
+    return result, dict(sorted(coverage.items()))
+
+
 def _filtered(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> bool:
     action = _mapping(row.get("action"))
     mask = action.get("mask")
@@ -335,6 +543,24 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
 
     action_counts = Counter(str(_mapping(row["action"]).get("selected_name")) for row in rows)
     strategy_counts = Counter(str(_mapping(row["strategy"]).get("selected_name")) for row in rows)
+    strategy_action_counts = Counter(
+        (
+            str(_mapping(row["strategy"]).get("selected_name") or "UNKNOWN"),
+            str(_mapping(row["action"]).get("selected_name") or "UNKNOWN"),
+        )
+        for row in rows
+        if _mapping(row.get("strategy")).get("sampling_status") == "sampled_at_boundary"
+    )
+    strategy_provenance_counts = Counter(
+        str(_mapping(row["strategy"]).get("provenance_status") or "unknown")
+        for row in rows
+    )
+    strategy_action_probability_rows, strategy_action_probability_coverage = (
+        _strategy_action_probability_summary(rows)
+    )
+    strategy_choice_margin_rows, strategy_choice_margin_coverage = (
+        _strategy_choice_margin_summary(rows)
+    )
     matched = summary["reconciliation"].get("event_matched", 0)
     report = [
         "# Offline PPO logits and masks export", "",
@@ -346,6 +572,7 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "", "## Evidence coverage", "",
         f"- Action logits/masks: complete={summary['reconciliation'].get('action_evidence_complete', 0)}, partial={summary['reconciliation'].get('action_evidence_partial', 0)}, missing={summary['reconciliation'].get('action_evidence_not_persisted', 0)}.",
         f"- Strategy logits/masks: complete={summary['reconciliation'].get('strategy_evidence_complete', 0)}, partial={summary['reconciliation'].get('strategy_evidence_partial', 0)}, missing={summary['reconciliation'].get('strategy_evidence_not_persisted', 0)}.",
+        f"- Exact strategy-head input provenance: {dict(sorted(strategy_provenance_counts.items()))}.",
         "", "## Policy selections", "",
         "| Action | Decisions |", "|---|---:|",
     ]
@@ -353,11 +580,60 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     report.extend(["", "| Strategy | Decisions |", "|---|---:|"])
     report.extend(f"| {name} | {count} |" for name, count in sorted(strategy_counts.items()))
     report.extend([
+        "", "## Strategy boundary → PPO action distribution", "",
+        "| Strategy sampled at boundary | PPO action selected | Decisions |",
+        "|---|---|---:|",
+    ])
+    report.extend(
+        f"| {strategy_name} | {action_name} | {count} |"
+        for (strategy_name, action_name), count in sorted(strategy_action_counts.items())
+    )
+    report.extend([
+        "", "## Strategy selection → best legal alternative", "",
+        f"- Coverage: {strategy_choice_margin_coverage}.",
+        "- Margins compare the selected strategy's captured probability/logit with the strongest other legal strategy at the same fresh boundary; this measures the policy's preference, not causal feature attribution.",
+        "",
+        "| Selected strategy | Decisions | Mean P(selected) | Mean P(best alternative) | Mean probability margin | Mean logit margin |",
+        "|---|---:|---:|---:|---:|---:|",
+    ])
+    for item in strategy_choice_margin_rows:
+        report.append(
+            f"| {item['selected_strategy']} | {item['decisions']} | "
+            f"{item['mean_selected_probability']:.6f} | "
+            f"{item['mean_best_alternative_probability']:.6f} | "
+            f"{item['mean_probability_margin']:.6f} | "
+            f"{item['mean_logit_margin']:.6f} |"
+        )
+    report.extend([
+        "", "## Active strategy → PPO action probabilities", "",
+        f"- Coverage: {strategy_action_probability_coverage}.",
+        "- Rows are grouped by the strategy recorded as active in each decision context, including retained strategies; means are conditional on that action being legal under the captured mask.",
+        "",
+        "| Active strategy | PPO action | Legal decisions | Mean P(action) when legal | Selected | Mean P(action) when selected |",
+        "|---|---|---:|---:|---:|---:|",
+    ])
+    for item in strategy_action_probability_rows:
+        mean_legal = (
+            f"{item['mean_probability_when_legal']:.6f}"
+            if item["mean_probability_when_legal"] is not None else "n/a"
+        )
+        mean_selected = (
+            f"{item['mean_probability_when_selected']:.6f}"
+            if item["mean_probability_when_selected"] is not None else "n/a"
+        )
+        report.append(
+            f"| {item['strategy']} | {item['action']} | {item['legal_decisions']} | "
+            f"{mean_legal} | {item['selected_count']} | {mean_selected} |"
+        )
+    report.extend([
         "", "## Interpretation guardrails", "",
         "- Logits are the persisted decision-time values; probabilities are reported as captured by the policy.",
         "- With deterministic inference, the selected action is the masked argmax; a legal action with low probability is not the same as an illegal action.",
         "- Event reconciliation is exact only when identity is unique. Ambiguous or missing matches are retained as such, never guessed.",
-        "- Missing historical strategy logits/masks are reported as unavailable; this exporter does not recompute the policy or invent values.",
+        "- Missing historical strategy logits/masks or exact head inputs are reported as unavailable; this exporter does not recompute the policy or invent values.",
+        "- The boundary cross-tab counts actions on the same decision as a fresh strategy sample; the probability table above instead groups all rows by the active strategy, including retained strategies.",
+        "- Mean action probabilities are computed only across decisions where the action was legal; selected-action probability is averaged only where that action was selected.",
+        "- The persisted strategy-head input is the exact concatenated feature vector consumed by strategy_head; recurrent/previous-strategy/context components are retained separately when captured.",
         "- This export is offline and read-only. It does not alter rewards, masks, policy weights, or Evaluator/Controller inputs.",
         "", "## SQLite record counts", "",
     ])

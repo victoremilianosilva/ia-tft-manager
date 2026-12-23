@@ -140,3 +140,45 @@ stored from native validity flags. The policy's semantic target-level features
 remain gated by current evidence. Composition and target-level revision
 counters are packed monotonically for rollout transition validation. Plan
 revision markers are derived from native metadata changes, not evaluator actions.
+
+
+## Native transition and reward provenance
+
+The native transition sidecar remains version 3 on the default training path.
+Only when `TFT_PPO_ROLLOUT_AUDIT_PATH` is set before training does the producer
+emit `tft.native-rollout-transition` version 4. In that opt-in mode it pairs
+the exact pre-action decision identity/hash with the post-step identity/hash
+and the immutable ActionContext for that Engine step. It validates shape,
+finiteness and `total = action + combat + placement` once, then copies only
+the four tiny float32 [lobby, player] reward carriers into one compact owner.
+This avoids pinning the much larger native auto-reset snapshot for the rollout
+lifetime. The compact sidecar does not enter policy tensors or transfer to the
+training device. When audit is disabled, no reward-array copies or audit writes
+are performed.
+
+Each per-agent transition accessor validates the ActionOutcomeEvent event ID,
+Engine/episode/player identity and source player-decision sequence against the
+pre-action PPO row. RewardManager subterms already emitted by that event are
+kept as source evidence. Strategy attribution uses the exact strategy-boundary
+row indexed by RolloutBuffer for the same agent and episode.
+
+The optional `TFT_PPO_ROLLOUT_AUDIT_PATH` export is invoked only after a
+rollout has completed and temporal attribution has been finalized. It writes
+the native reward decomposition, RewardManager event evidence, PPO action,
+effective execution, exact strategy source, next-state identity and any
+explicitly causal TemporalEvents. The final PPO reward is separate from native
+reward components because delayed temporal attribution may adjust it. No
+Evaluator recommendation is used.
+
+The native transition sidecar is provenance only: it is not passed to the
+policy, loss, reward calculation, or Evaluator. Rollout tensors remain
+ephemeral; the optional JSONL/Markdown artifacts are explicit diagnostic
+exports and are not checkpoint state.
+
+
+For auto-reset transitions, the post-action outcome snapshot identity is
+kept separately from `next_identity`: the latter can already describe the
+new episode's reset observation. ActionOutcomeEvent's outcome player sequence
+must match the exact per-player sequence in the ActionContext. Reports use
+`outcome_snapshot_identity` for the state that emitted the reward and retain
+`next_identity` only as the next observation/bootstrap provenance.
