@@ -925,3 +925,20 @@ def test_accumulation_with_an_actionable_unspent_shop_opportunity_is_flagged_for
 
     assert row["strategy_economic_assessment"]["status"] == "retention_with_confirmed_opportunity"
     assert row["strategy_economic_assessment"]["evidence"] == ["actionable_opportunity_not_taken"]
+
+
+
+def test_accumulation_investment_is_inconclusive_when_target_level_evidence_is_missing():
+    record = _record(
+        strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+        action="BUY_XP", cost=5, buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True,
+    )
+    record["ppo"]["composition_plan"]["policy_delivery"][
+        "target_level_in_semantic_encoder"
+    ] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_economic_assessment"]["status"] == "investment_opportunity_evidence_incomplete"
