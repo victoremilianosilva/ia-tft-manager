@@ -515,7 +515,11 @@ def _decision_record(record: dict) -> dict | None:
     strategy_economic_assessment = _strategy_economic_assessment(
         strategy.get("active_strategy"), action, action_source, execution_evidence,
         gold, hp, win_streak, loss_streak, urgency_reasons,
-        bool(xp_opportunity or opportunities), immediate_benefit_evidence,
+        bool(
+            xp_opportunity
+            or (opportunities and opportunity_status == "available")
+        ),
+        immediate_benefit_evidence,
     )
     return {
         "identity": {
