@@ -6,7 +6,7 @@ been finalized. The default training path never imports or calls this exporter.
 """
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 import json
 from pathlib import Path
