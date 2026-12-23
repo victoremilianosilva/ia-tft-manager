@@ -36,3 +36,25 @@ O exportador mostra a cobertura da proveniência e uma tabela estratégia amostr
 A captura do vetor exato permite conferir a entrada da cabeça com o checkpoint correspondente. Ela não torna automaticamente reproduzível toda a história anterior da GRU: a proveniência do estado recorrente, identidade e reset continua explícita nos metadados. Sessões antigas sem esses campos permanecem `not_persisted` ou `context_missing`; nunca são completadas por inferência retroativa.
 
 RewardManager não é reconstruído a partir de logs Viewer sem identidade de transição e proveniência do rollout. O relatório não atribui causalidade nem usa o Evaluator como fonte de rótulos.
+
+
+## PPO rollout → RewardManager provenance (opt-in)
+
+Training already receives the native per-player reward carriers `rewards`, `action_rewards`, `combat_rewards`, and `placement_rewards`. The rollout now retains references to those immutable arrays alongside the exact decision/next-state identities and native ActionContext. No tensor copy, host/device transfer, or per-action serialization is added.
+
+The versioned transition sidecar (`tft.native-rollout-transition` v4) validates that all four reward arrays are finite, contiguous float32 [lobby, player] carriers and that:
+
+`total = action + combat + placement`
+
+The ActionOutcomeEvent remains the authoritative per-player evidence for RewardManager subterms (economic, strategic coherence, opportunity cost, acquisition, item assignment, unit progression, board quality and action efficiency). The rollout accessor validates its event ID and source player-decision sequence against the exact PPO decision identity. The strategy source is resolved by RolloutBuffer's same-agent/same-episode boundary index; no nearest-time, cross-player or cross-episode matching is permitted.
+
+To persist a diagnostic artifact, opt in explicitly before running the usual training command in PowerShell:
+
+```powershell
+$env:TFT_PPO_ROLLOUT_AUDIT_PATH = "artifacts\audit\ppo_rollout_strategy_reward.jsonl"
+# Execute the usual training command.
+```
+
+At each completed update boundary, after temporal attribution has been finalized, the exporter appends JSONL transition records and a Markdown per-update summary. The JSONL distinguishes native reward components from the final PPO reward after temporal attribution, preserves the action event's RewardManager evidence, links each action row to its exact strategy boundary, and separates requested from effective action/execution status. It also includes causal TemporalEvents when they explicitly reference the ActionOutcomeEvent.
+
+When `TFT_PPO_ROLLOUT_AUDIT_PATH` is unset, the exporter is not imported or called and no audit file is written. The Evaluator is never accessed. This is diagnostic evidence, not a reward change or causal claim; only the three native top-level reward components are decomposed in the PPO carrier, while individual RewardManager terms are retained from their versioned ActionOutcomeEvent evidence.
