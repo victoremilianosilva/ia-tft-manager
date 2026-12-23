@@ -660,6 +660,7 @@ def test_composition_intents_are_correlated_only_with_exact_ppo_decision_identit
     }
     action = _action()
     action["reward_components"] = {"action": 0.15}
+    action["unit_changes"] = {"added": [{"champion_id": 22, "uuid": "new-copy"}], "removed": []}
     audit = build_end_to_end_decision_trace(
         {"records": [_evaluator_record()]}, [action], [composition], [],
         decision_context_records=[_context()], match_id="session-a",
@@ -670,8 +671,8 @@ def test_composition_intents_are_correlated_only_with_exact_ppo_decision_identit
     assert metrics["by_intent_and_ppo_action"] == {"UPGRADE": {"BUY": 1}, "SEEK": {"BUY": 1}}
     examples = {item["champion_id"]: item for item in metrics["correlated_examples"]}
     assert examples[10]["action_relation"] == "purchase_action"
-    assert examples[10]["observed_unit_change"] == "not_available_in_decision_trace; consult_purchase_unit_lifecycle_audit"
-    assert examples[22]["observed_unit_change"] == "not_available_in_decision_trace; consult_purchase_unit_lifecycle_audit"
+    assert examples[10]["observed_unit_change"] == "no_matching_add_or_remove_delta_observed"
+    assert examples[22]["observed_unit_change"] == "unit_added"
     assert examples[22]["action_reward"] == 0.15
     assert examples[22]["interpretation"] == "exact_decision_correlation_not_causality"
     assert "Intenção da composição × ação PPO" in format_end_to_end_decision_trace(audit)
