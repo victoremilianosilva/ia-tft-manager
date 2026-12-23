@@ -1121,6 +1121,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         f"- Combinações partida/jogador: {audit.get('player_match_count', 0)}.",
         f"- Registros recebidos: {audit.get('input_record_count', 0)}; identidade inválida: {audit.get('invalid_identity_record_count', 0)}; sem classificação: {audit.get('unclassified_record_count', 0)}; duplicados: {audit.get('duplicate_record_count', 0)}.",
         f"- Status de correlação do contexto: {audit.get('action_context_status_counts', {})}.",
+        f"- Status da seleção/persistência PPO: {audit.get('strategy_selection_status_counts', {})}.",
         f"- 50 gold é tratado como referência do teto de juros, não como meta obrigatória de saldo.",
         "",
         "## Classificação das decisões",
