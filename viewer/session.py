@@ -1312,6 +1312,7 @@ class ViewerSession:
                     compute_entropy=True,
                     previous_strategies=previous_strategies,
                     strategy_context=strategy_context,
+                    include_diagnostics=True,
                 )
                 sampled_strategies = strategy_sample["actions"]
                 strategy_logprob = strategy_sample["logprobs"]
@@ -1494,6 +1495,33 @@ class ViewerSession:
                 strategy_sample["masks"][0].detach().cpu().tolist()
                 if isinstance(strategy_sample, Mapping) else None
             ),
+            "strategy_pre_mask_logits": (
+                strategy_sample["pre_mask_logits"][0].cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_head_input_contract": (
+                "tft.ppo.strategy-head-input.v1"
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_head_input": (
+                strategy_sample["head_input"][0].cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_recurrent_features": (
+                strategy_sample["recurrent_features"][0].cpu().tolist()
+                if isinstance(strategy_sample, Mapping) else None
+            ),
+            "strategy_previous_id_input": (
+                int(strategy_sample["previous_strategies"][0].item())
+                if isinstance(strategy_sample, Mapping)
+                and isinstance(strategy_sample.get("previous_strategies"), torch.Tensor)
+                else previous_strategy_id
+            ),
+            "sampling_status": (
+                "sampled_at_boundary"
+                if bool(strategy_decision_valid[0].item())
+                else "retained_previous_strategy"
+            ),
             "strategy_context": [float(value) for value in strategy_context[0].detach().cpu().tolist()],
             "age_before_decision": max(0, int(self.strategy_age[player_id].item()) - (0 if bool(strategy_transition[0].item()) else 1)),
             "outcome_ema": float(self.strategy_outcome_ema[player_id].item()),
@@ -1659,8 +1687,10 @@ class ViewerSession:
                     "version": 1,
                     "hidden_size": int(self.policy.recurrent_hidden_size),
                     "state_scope": "engine-episode-player",
-                    "state_norm": float(next_recurrent_state[0].norm().item()),
+                    "state_input_norm": float(initial_recurrent_state[0].norm().item()),
+                    "state_output_norm": float(next_recurrent_state[0].norm().item()),
                     "reset_reason": memory_reset_reason,
+                    "strategy_head_input_is_exact_recurrent_projection": True,
                 },
                 "deterministic": bool(self.config.deterministic),
                 "timestamp": datetime.now(timezone.utc).isoformat(),
