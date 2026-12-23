@@ -33,6 +33,7 @@ def _record(
     board_power_after=None,
     level=7,
     target_level=8,
+    win_streak=0,
     loss_streak=0,
     buy_legal=True,
     shop_legal=True,
@@ -66,7 +67,7 @@ def _record(
         champion_ids[37] = 123
     before = {
         "gold": gold, "hp": hp, "level": level, "board_power": board_power,
-        "xp": 4, "loss_streak": loss_streak,
+        "xp": 4, "win_streak": win_streak, "loss_streak": loss_streak,
     }
     after = {
         "gold": gold if gold_after is None else gold_after,
@@ -96,6 +97,7 @@ def _record(
             "state_before": before, "state_after": after,
             "economy_context": {
                 "gold": gold, "level": level, "xp": 4,
+                "win_streak": win_streak,
                 "loss_streak": loss_streak,
                 "gold_before_interest": gold,
                 "interest_if_resolved_now": min(gold // 10, 5),
@@ -869,3 +871,54 @@ def test_strategy_audit_detects_policy_conditioning_id_mismatch():
     assert row["strategy_selection"]["active_strategy_id"] == 1
     assert row["strategy_selection"]["policy_active_strategy_id"] == 2
     assert row["delivery"]["strategy_context_status"] == "unavailable"
+
+
+
+def test_strategy_economic_assessment_checks_each_posture_against_contextual_evidence():
+    records = [
+        _record(
+            strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=3, sequence=7,
+        ),
+        _record(
+            strategy="PRESERVE_WIN_STREAK", gold=45, hp=90, win_streak=3,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=4, sequence=8,
+        ),
+        _record(
+            strategy="PRESERVE_LOSS_STREAK", gold=45, hp=85, loss_streak=3,
+            buy_legal=False, shop_legal=False, useful_shop_candidate=False,
+            xp_legal=False, round_number=5, sequence=9,
+        ),
+        _record(
+            strategy="EMERGENCY_INVESTMENT", gold=45, hp=30,
+            action="BUY", cost=5, round_number=6, sequence=10,
+        ),
+        _record(
+            strategy="STABILIZE_BOARD", gold=80, hp=70,
+            action="BUY", cost=5, board_power=0.45, board_power_after=0.7,
+            round_number=7, sequence=11,
+        ),
+    ]
+    audit = build_excess_gold_audit(records)
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_economic_assessment"]["status"] == "consistent_resource_preservation"
+    assert rows[1]["strategy_economic_assessment"]["status"] == "consistent_win_streak_preservation"
+    assert rows[2]["strategy_economic_assessment"]["status"] == "consistent_controlled_loss_preservation"
+    assert rows[3]["strategy_economic_assessment"]["status"] == "supported_emergency_investment"
+    assert rows[4]["strategy_economic_assessment"]["status"] == "supported_board_stabilization"
+
+
+def test_accumulation_with_an_actionable_unspent_shop_opportunity_is_flagged_for_review():
+    record = _record(
+        strategy="ACCUMULATE_RESOURCES", gold=150, hp=90,
+        action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False,
+    )
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_economic_assessment"]["status"] == "retention_with_confirmed_opportunity"
+    assert row["strategy_economic_assessment"]["evidence"] == ["actionable_opportunity_not_taken"]
