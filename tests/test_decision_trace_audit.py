@@ -1,4 +1,7 @@
+from unittest.mock import patch
+
 from viewer.decision_trace_audit import (
+    _decode_outcome_rows,
     build_end_to_end_decision_trace,
     format_end_to_end_decision_trace,
 )
@@ -7,6 +10,18 @@ from semantic_observation import (
     SEMANTIC_STATE_CONTRACT_ID,
     SEMANTIC_STATE_CONTRACT_VERSION,
 )
+
+
+def test_outcome_rows_decode_each_payload_exactly_once():
+    import json
+
+    rows = [(12, '{"placement": 2}'), (13, '{"placement": 1}')]
+
+    with patch("viewer.decision_trace_audit.json.loads", wraps=json.loads) as decode:
+        decoded = _decode_outcome_rows(rows)
+
+    assert decoded == [(12, {"placement": 2}), (13, {"placement": 1})]
+    assert decode.call_count == len(rows)
 
 
 def _context():
