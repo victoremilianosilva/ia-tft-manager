@@ -160,6 +160,7 @@ def _strategy_economic_assessment(
     loss_streak: float | None,
     urgency_evidence: list[str],
     has_actionable_opportunity: bool,
+    opportunity_evidence_complete: bool,
     immediate_benefit_evidence: str,
 ) -> dict:
     """Classify only evidence-backed posture/action coherence; never emits reward."""
@@ -175,6 +176,8 @@ def _strategy_economic_assessment(
         if preserve_action and gold > INTEREST_CAP_GOLD and not urgent:
             if has_actionable_opportunity:
                 return {"status": "retention_with_confirmed_opportunity", "evidence": ["actionable_opportunity_not_taken"]}
+            if not opportunity_evidence_complete:
+                return {"status": "resource_preservation_opportunity_evidence_incomplete", "evidence": ["shop_or_target_level_evidence_incomplete"]}
             return {"status": "consistent_resource_preservation", "evidence": ["gold_above_interest_cap", "no_actionable_opportunity", "no_hp_urgency"]}
         if spend_action and (urgent or has_actionable_opportunity or benefit):
             return {"status": "investment_supported_by_context", "evidence": ["investment_has_opportunity_or_urgency_or_measured_benefit"]}
@@ -185,16 +188,20 @@ def _strategy_economic_assessment(
             return {"status": "supported_emergency_investment", "evidence": ["hp_critical", "investment_executed", "opportunity_or_benefit"]}
         if urgent and preserve_action and has_actionable_opportunity:
             return {"status": "potential_emergency_underinvestment", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
+        if urgent and not opportunity_evidence_complete:
+            return {"status": "emergency_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
         return {"status": "emergency_context_not_established", "evidence": ["hp_criticality_not_evidenced"] if not urgent else []}
     elif strategy == "STABILIZE_BOARD":
         if spend_action and benefit:
             return {"status": "supported_board_stabilization", "evidence": ["investment_executed", "measured_immediate_benefit"]}
         if preserve_action and urgent and has_actionable_opportunity:
             return {"status": "potential_stabilization_gap", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
+        if preserve_action and urgent and not opportunity_evidence_complete:
+            return {"status": "stabilization_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
         return {"status": "board_stabilization_evidence_inconclusive", "evidence": []}
     elif strategy == "PRESERVE_WIN_STREAK":
         if win_streak is not None and win_streak >= 2:
-            if preserve_action and not urgent and not has_actionable_opportunity:
+            if preserve_action and not urgent and not has_actionable_opportunity and opportunity_evidence_complete:
                 return {"status": "consistent_win_streak_preservation", "evidence": ["active_win_streak", "no_urgent_opportunity"]}
             if spend_action and benefit:
                 return {"status": "supported_win_streak_protection", "evidence": ["active_win_streak", "measured_immediate_benefit"]}
@@ -202,8 +209,10 @@ def _strategy_economic_assessment(
         return {"status": "win_streak_context_unavailable", "evidence": []}
     elif strategy == "PRESERVE_LOSS_STREAK":
         if loss_streak is not None and loss_streak >= 2 and hp is not None and hp > 40:
-            if preserve_action and not has_actionable_opportunity:
+            if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
                 return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
+            if preserve_action and not opportunity_evidence_complete:
+                return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
             if spend_action:
                 return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
             return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
@@ -518,6 +527,9 @@ def _decision_record(record: dict) -> dict | None:
         bool(
             xp_opportunity
             or (opportunities and opportunity_status == "available")
+        ),
+        opportunity_status == "available" and (
+            not xp_legal or delivery["target_level_status"] == "delivered"
         ),
         immediate_benefit_evidence,
     )
