@@ -149,6 +149,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "contract_version": 4,
         "reward_contract_id": "tft.ppo.native-reward-components",
         "reward_contract_version": 1,
+        "reward_components_validated": True,
         "reward_components": {
             "total": np.full((1, 8), 0.6, dtype=np.float32),
             "action": np.full((1, 8), 0.2, dtype=np.float32),
