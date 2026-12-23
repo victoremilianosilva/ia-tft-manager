@@ -1099,6 +1099,30 @@ def format_excess_gold_audit(audit: dict) -> str:
         lines.append(f"| {name} | {count} |")
     lines.extend([
         "",
+        "## Seleção PPO e comportamento econômico por estratégia",
+        "",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | Urgência | Oportunidades | Reward econômico médio | Strategic coherence médio |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        action_counts = ", ".join(
+            f"{action}:{count}" for action, count in metrics["action_counts"].items()
+        ) or "—"
+        economic_mean = metrics["economic_reward_mean"]
+        coherence_mean = metrics["strategic_coherence_reward_mean"]
+        economic_label = f"{economic_mean:.5f}" if economic_mean is not None else "—"
+        coherence_label = f"{coherence_mean:.5f}" if coherence_mean is not None else "—"
+        lines.append(
+            f"| {name} | {metrics['decision_count']} | {metrics['valid_selection_count']} | "
+            f"{metrics['boundary_selection_count']} | {metrics['conditioned_decision_count']} | "
+            f"{action_counts} | {metrics['gold_over_50_spend_count']} | "
+            f"{metrics['gold_over_50_retention_count']} | {metrics['urgency_count']} | "
+            f"{metrics['actionable_opportunity_count']} | {economic_label} | {coherence_label} |"
+        )
+    lines.extend([
+        "",
+        "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
+        "",
         "## Avaliação da retenção de excesso",
         "",
         "| Avaliação | Decisões |",
@@ -1133,7 +1157,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
+        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Seleção estratégia | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -1170,6 +1194,7 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('interest_if_resolved_before') if row.get('interest_if_resolved_before') is not None else '—'}→{row.get('interest_if_resolved_after') if row.get('interest_if_resolved_after') is not None else '—'} | "
                 f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
                 f"{row.get('strategy') or '—'} | "
+                f"{(row.get('strategy_selection') or {}).get('status', '—')} | "
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
                 f"{row.get('target_level') or '—'} | {row.get('proposed_action') or '—'} → {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
