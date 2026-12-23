@@ -107,10 +107,22 @@ def _record(
             "reward_trace": {
                 "contract_id": "tft.ppo.reward-trace", "contract_version": 1,
                 "source_action_event_id": "action-event-7",
-                "raw_components": {"opportunity_cost": -0.012},
-                "component_presence": {"opportunity_cost": "available"},
-                "component_sources": {"opportunity_cost": "action-event-7"},
+                "raw_components": {"economy": 0.013, "opportunity_cost": -0.012},
+                "component_presence": {"economy": "available", "opportunity_cost": "available"},
+                "component_sources": {"economy": "action-event-7", "opportunity_cost": "action-event-7"},
                 "reconciliation_delta": 0.0, "ppo_received_reward": 0.03,
+            },
+            "economic_contextual_reward": {
+                "contract_id": "tft.ppo.economic-contextual",
+                "contract_version": 1,
+                "evidence_available": True,
+                "evaluator_independent": True,
+                "ppo_reward_applied": True,
+                "interest": 0.01,
+                "xp": 0.005,
+                "shop_opportunity": -0.002,
+                "total": 0.013,
+                "causal_action_event_id": "action-event-7",
             },
             "legal_action_audit": {
                 "action_source": "policy",
@@ -358,11 +370,23 @@ def _write_sqlite_session(path, match_id, action, *, include_provenance=True):
                             "contract_id": "tft.ppo.reward-trace",
                             "contract_version": 1,
                             "source_action_event_id": "sqlite-action-event",
-                            "raw_components": {"opportunity_cost": -0.025},
-                            "component_presence": {"opportunity_cost": "available"},
-                            "component_sources": {"opportunity_cost": "sqlite-action-event"},
+                            "raw_components": {"economy": 0.013, "opportunity_cost": -0.025},
+                            "component_presence": {"economy": "available", "opportunity_cost": "available"},
+                            "component_sources": {"economy": "sqlite-action-event", "opportunity_cost": "sqlite-action-event"},
                             "reconciliation_delta": 0.0,
                             "ppo_received_reward": 0.02,
+                        },
+                        "economic_contextual_reward": {
+                            "contract_id": "tft.ppo.economic-contextual",
+                            "contract_version": 1,
+                            "evidence_available": True,
+                            "evaluator_independent": True,
+                            "ppo_reward_applied": True,
+                            "interest": 0.01,
+                            "xp": 0.005,
+                            "shop_opportunity": -0.002,
+                            "total": 0.013,
+                            "causal_action_event_id": "sqlite-action-event",
                         },
                     },
                 },
@@ -420,8 +444,16 @@ def test_sqlite_loader_aggregates_multiple_completed_matches_with_exact_player_i
     assert audit["by_match_player"]["match-a:player-0"]["decisions"][0]["outcome"]["hp_after"] == 82
     linked = audit["by_match_player"]["match-b:player-0"]["decisions"][0]["reward_trace"]
     assert linked["source_action_event_id"] == "sqlite-action-event"
+    assert linked["economy"] == 0.013
+    assert linked["economy_status"] == "available"
     assert linked["opportunity_cost"] == -0.025
     assert linked["opportunity_cost_status"] == "available"
+    economic = audit["by_match_player"]["match-b:player-0"]["decisions"][0]["economic_reward"]
+    assert economic["interest"] == 0.01
+    assert economic["xp"] == 0.005
+    assert economic["shop_opportunity"] == -0.002
+    assert economic["total"] == 0.013
+    assert economic["causal_action_event_id"] == "sqlite-action-event"
 
 
 
@@ -622,3 +654,48 @@ def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
         "ppo_received_reward": 0.03,
     }
 
+
+
+
+def test_retention_assessment_separates_confirmed_opportunity_planned_wait_and_unknown():
+    opportunity = _record(
+        gold=120, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False,
+    )
+    planned = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=7, target_level=8,
+        strategy="ACCUMULATE_RESOURCES", hp=90,
+    )
+    unknown = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=False, level=8, target_level=8,
+        strategy="PRESERVE_WIN_STREAK", hp=90,
+    )
+
+    audit = build_excess_gold_audit([opportunity, planned, unknown])
+    rows = [
+        audit["by_match_player"]["match-a:player-0"]["decisions"][0],
+        audit["by_match_player"]["match-a:player-0"]["decisions"][1],
+        audit["by_match_player"]["match-a:player-0"]["decisions"][2],
+    ]
+
+    assert rows[0]["retention_assessment"] == "opportunity_confirmed"
+    assert "affordable_actionable_shop_candidate" in rows[0]["retention_assessment_evidence"]
+    assert rows[1]["retention_assessment"] == "justified_by_explicit_future_plan"
+    assert rows[2]["retention_assessment"] == "inconclusive"
+    assert audit["by_match_player"]["match-a:player-0"]["retention_opportunities_confirmed"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["retention_justified_by_explicit_future_plan"] == 1
+    assert audit["by_match_player"]["match-a:player-0"]["retention_inconclusive"] == 1
+
+
+def test_detailed_economic_reward_is_linked_to_the_same_policy_action_and_reward_trace():
+    record = _record(gold=120, gold_after=116, action="BUY", cost=4)
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["economic_reward"]["contract_id"] == "tft.ppo.economic-contextual"
+    assert row["economic_reward"]["evaluator_independent"] is True
+    assert row["economic_reward"]["ppo_reward_applied"] is True
+    assert row["economic_reward"]["causal_action_event_id"] == row["reward_trace"]["source_action_event_id"]
+    assert row["reward_trace"]["economy"] == row["economic_reward"]["total"]
