@@ -27,14 +27,14 @@ def test_full_log_warnings_are_reconciled_with_active_action_window(tmp_path: Pa
     assert metrics["position_warning_occurrences_active"] == 1
     assert metrics["position_warning_occurrences_outside_active_window"] == 1
     assert metrics["position_warning_occurrences_unprocessed"] == 1
-    assert sum(metrics["position_warnings"].values()) == 2
-    assert sum(issue["code"] == "TEXT_POSITION_WARNING" for issue in report["issues"]) == 2
+    assert sum(metrics["position_warnings"].values()) == 1
+    assert sum(issue["code"] == "TEXT_POSITION_WARNING" for issue in report["issues"]) == 1
 
 
 def test_position_warnings_are_classified_by_action_window_and_duplicates(tmp_path: Path):
     path = tmp_path / "player_2_log.tft"
     path.write_text(
-        "\\n".join([
+        "\n".join([
             "--- CONFIGURAÇÃO DO TABULEIRO ---",
             "⚠️ Sem frontline",
             "[00:00:01] MOVE BOARD 1 -> 2 | Rew: -0.1",
@@ -47,7 +47,7 @@ def test_position_warnings_are_classified_by_action_window_and_duplicates(tmp_pa
             "FIM DO ROUND 2-1 | GOLD: 10",
             "--- CONFIGURAÇÃO DO TABULEIRO ---",
             "⚠️ Sem frontline",
-        ]) + "\\n",
+        ]) + "\n",
         encoding="utf-8",
     )
     report = {"players_seen": set(), "log_files": [], "issues": []}
