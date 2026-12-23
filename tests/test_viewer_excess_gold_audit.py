@@ -855,3 +855,17 @@ def test_loss_streak_is_strategic_context_not_automatic_economic_urgency():
     assert row["below_interest_cap_spend_status"] == "urgency_not_evidenced"
     assert metrics["loss_streak_context_count"] == 1
     assert metrics["urgency_count"] == 0
+
+
+
+def test_strategy_audit_detects_policy_conditioning_id_mismatch():
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    record["ppo"]["policy_input"]["hierarchical"]["active_strategy_id"] = 2
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_selection"]["status"] == "active_strategy_not_delivered_to_action_policy"
+    assert row["strategy_selection"]["active_strategy_id"] == 1
+    assert row["strategy_selection"]["policy_active_strategy_id"] == 2
+    assert row["delivery"]["strategy_context_status"] == "delivered"
