@@ -181,6 +181,8 @@ def _strategy_economic_assessment(
             return {"status": "consistent_resource_preservation", "evidence": ["gold_above_interest_cap", "no_actionable_opportunity", "no_hp_urgency"]}
         if spend_action and (urgent or has_actionable_opportunity or benefit):
             return {"status": "investment_supported_by_context", "evidence": ["investment_has_opportunity_or_urgency_or_measured_benefit"]}
+        if spend_action and not opportunity_evidence_complete and not urgent and not benefit:
+            return {"status": "investment_opportunity_evidence_incomplete", "evidence": ["shop_or_target_level_evidence_incomplete"]}
         if spend_action:
             return {"status": "investment_without_supporting_evidence", "evidence": ["no_urgency_opportunity_or_measured_benefit"]}
     elif strategy == "EMERGENCY_INVESTMENT":
