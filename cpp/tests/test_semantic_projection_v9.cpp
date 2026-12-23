@@ -402,6 +402,16 @@ int main() {
     assert(close(stale_target_projection.numeric[71], 0.0));
     assert(stale_target_projection.sha256 != original_hash);
 
+    auto wrong_target_stage = std::make_unique<AuditSnapshot>(*snapshot);
+    wrong_target_stage->players[0].strategic_state
+        .composition_target_level_evidence.stage = snapshot->stage - 1;
+    assert(rejects(*wrong_target_stage));
+
+    auto wrong_target_round = std::make_unique<AuditSnapshot>(*snapshot);
+    wrong_target_round->players[0].strategic_state
+        .composition_target_level_evidence.round = snapshot->round - 1;
+    assert(rejects(*wrong_target_round));
+
     auto changed = std::make_unique<AuditSnapshot>(*snapshot);
     changed->players[0].strategic_state.unit_priorities[0].priority = 60;
     const auto changed_projection = project_for_test(*changed);
