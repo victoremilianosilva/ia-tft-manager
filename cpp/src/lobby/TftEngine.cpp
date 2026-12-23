@@ -8533,16 +8533,12 @@ StepResult TFTEngine::step(
             // that combined value a second time.
             impl_->player_envs[i].round_reward_total = round_rewards[i];
             impl_->player_envs[i].total_reward += round_rewards[i] - rewards_before_combat[i];
-            if (impl_->player_envs[i].info.alive) {
-                impl_->refresh_native_strategic_state(i);
-            }
         }
 
         // O bônus de vitória já foi creditado no ouro pelo combate.
         // Limpa apenas o acumulador do relatório desta rodada.
         for (auto& player_env : impl_->player_envs) {
-        auto& economy = player_env.economy;
-            economy.round_win_gold = 0;
+            player_env.economy.round_win_gold = 0;
         }
 
         // A lobby Python só avança se ainda houver pelo menos dois
@@ -8550,9 +8546,7 @@ StepResult TFTEngine::step(
         if (!impl_->done && impl_->alive_players > 1) {
             ++impl_->round;
 
-            const std::uint32_t public_round =
-                impl_->round + 1;
-
+            const std::uint32_t public_round = impl_->round + 1;
             impl_->stage = stage_for_round(public_round);
 
             // Start a fresh anti-loop local history for the new preparation,
@@ -8569,6 +8563,20 @@ StepResult TFTEngine::step(
             }
             impl_->reset_round_completion();
         }
+
+        // Publish strategic context only after the public decision round/stage
+        // has reached its final boundary. refresh_native_strategic_state()
+        // derives its identity from round + 1 and stage_for_round(round + 1);
+        // calling it before the increment attached completed-round evidence to
+        // the next PPO observation and made target-level evidence stale.
+        // Terminal lobbies do not advance, so the same call naturally retains
+        // the final round/stage rather than fabricating a next-round context.
+        for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
+            if (impl_->player_envs[i].info.alive) {
+                impl_->refresh_native_strategic_state(i);
+            }
+        }
+
         // All combat, PvE reward, economy, shop and AntiLoop mutations for the
         // resolved round are complete. Publish one coherent mask generation.
         for (std::size_t i = 0; i < kPlayersPerLobby; ++i) {
