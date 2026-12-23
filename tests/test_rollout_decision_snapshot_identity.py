@@ -298,6 +298,7 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert transition["action_context"]["action_outcome_events"] is action_context["action_outcome_events"]
     assert "next_snapshot" not in transition
 
+    del legacy_buffer, legacy_metadata
     del native_metadata, mismatched_metadata, next_context_identity
     gc.collect()
     assert next_context_identity_ref() is None
