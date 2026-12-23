@@ -189,6 +189,33 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         native_metadata=native_metadata,
     )
 
+    legacy_metadata = dict(native_metadata)
+    legacy_metadata["contract_version"] = 3
+    for key in (
+        "reward_contract_id", "reward_contract_version",
+        "reward_components_validated", "reward_components",
+    ):
+        legacy_metadata.pop(key, None)
+    legacy_buffer = RolloutBuffer(
+        num_steps=1,
+        num_envs=8,
+        obs_dim=1,
+        action_dim=6,
+        device=torch.device("cpu"),
+    )
+    legacy_buffer.add(
+        obs=decision_input.observations,
+        actions=torch.zeros((8, 6), dtype=torch.long),
+        logprobs=torch.zeros(8),
+        rewards=torch.zeros(8),
+        dones=torch.zeros(8),
+        values=torch.zeros(8),
+        masks_dict=decision_input.masks,
+        semantic_state=decision_input.semantic_state,
+        native_metadata=legacy_metadata,
+    )
+    assert legacy_buffer.get_transition_metadata(0, 3)["reward_components"] is None
+
     mismatched_metadata = dict(native_metadata)
     mismatched_metadata["decision_contract_hash"] = "0" * 64
     rejected_buffer = RolloutBuffer(
