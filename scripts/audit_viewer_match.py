@@ -2798,6 +2798,14 @@ def markdown_report(report: dict) -> str:
                 f"{metrics.get('composition_changes', 0)} | {metrics.get('position_warning_occurrences_active', sum(metrics.get('position_warnings', {}).values()))}/{metrics.get('position_warning_occurrences_raw', sum(metrics.get('position_warnings', {}).values()))} |"
             )
             lines.append(f"- {player} — ações por estratégia: " + ", ".join(f"{k}: {v}" for k, v in sorted(metrics.get("strategy_action_counts", {}).items())))
+            warning_classes = metrics.get("position_warning_classifications", {})
+            lines.append(
+                f"- {player} — warnings de posicionamento: ativos={metrics.get('position_warning_occurrences_active', 0)}, "
+                f"fora da janela={metrics.get('position_warning_occurrences_outside_active_window', 0)}, "
+                f"repetidos={metrics.get('position_warning_occurrences_duplicate', 0)}, "
+                f"não processados pelo limite={metrics.get('position_warning_occurrences_unprocessed', 0)} "
+                f"({', '.join(f'{name}: {count}' for name, count in sorted(warning_classes.items())) or 'sem classificação'})."
+            )
             lines.append(f"- {player} — recompensas por ação: " + ", ".join(f"{k}: média {v.get('mean', 0):.4f} (n={v.get('count', 0)})" for k, v in sorted(metrics.get("reward_by_action", {}).items())))
         lines += ["", "### Timeline por decisão", "",
                   "| Jogador | Round | Horário | Ação | Estratégia | Motivo | Ouro observado | Juros | Comp direction | Focus | Recompensa | Sinal para revisar |",
