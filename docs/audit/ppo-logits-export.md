@@ -40,7 +40,7 @@ RewardManager não é reconstruído a partir de logs Viewer sem identidade de tr
 
 ## PPO rollout → RewardManager provenance (opt-in)
 
-Training already receives the native per-player reward carriers `rewards`, `action_rewards`, `combat_rewards`, and `placement_rewards`. The rollout now retains references to those immutable arrays alongside the exact decision/next-state identities and native ActionContext. No tensor copy, host/device transfer, or per-action serialization is added.
+Training already receives the native per-player reward carriers `rewards`, `action_rewards`, `combat_rewards`, and `placement_rewards`. The transition builder validates those immutable arrays and copies only the four tiny [lobby, player] scalar carriers into one compact owner, avoiding retention of the much larger native auto-reset snapshot. RolloutBuffer retains the compact owner alongside the exact decision/next-state identities and native ActionContext. No tensor copy, host/device transfer, or per-action serialization is added.
 
 The versioned transition sidecar (`tft.native-rollout-transition` v4) validates that all four reward arrays are finite, contiguous float32 [lobby, player] carriers and that:
 
