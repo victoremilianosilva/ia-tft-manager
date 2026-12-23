@@ -647,6 +647,79 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         )
         groups[key].append(item)
 
+    strategy_aggregates = defaultdict(lambda: {
+        "decision_count": 0,
+        "valid_selection_count": 0,
+        "boundary_selection_count": 0,
+        "conditioned_decision_count": 0,
+        "action_counts": Counter(),
+        "gold_over_50_spend_count": 0,
+        "gold_over_50_retention_count": 0,
+        "urgency_count": 0,
+        "actionable_opportunity_count": 0,
+        "economic_reward_sum": 0.0,
+        "economic_reward_count": 0,
+        "strategic_coherence_reward_sum": 0.0,
+        "strategic_coherence_reward_count": 0,
+    })
+    strategy_selection_status_counts = Counter()
+    for row in decisions:
+        strategy_name = row.get("strategy") or "UNKNOWN"
+        aggregate = strategy_aggregates[strategy_name]
+        selection = row.get("strategy_selection") or {}
+        selection_status = selection.get("status", "strategy_evidence_unavailable")
+        strategy_selection_status_counts[selection_status] += 1
+        aggregate["decision_count"] += 1
+        aggregate["action_counts"][row["action"]] += 1
+        aggregate["valid_selection_count"] += int(selection_status in {
+            "valid_ppo_selection_at_boundary", "valid_strategy_persistence",
+        })
+        aggregate["boundary_selection_count"] += int(
+            selection_status == "valid_ppo_selection_at_boundary"
+        )
+        aggregate["conditioned_decision_count"] += int(
+            selection.get("action_policy_conditioning") is True
+        )
+        aggregate["gold_over_50_spend_count"] += int(
+            row["gold_before"] > INTEREST_CAP_GOLD
+            and row["action"] in {"BUY", "BUY_XP", "REROLL"}
+            and row["gold_spent"] > 0
+        )
+        aggregate["gold_over_50_retention_count"] += int(
+            row["gold_before"] > INTEREST_CAP_GOLD
+            and row["action"] in {"PASS", "HOLD"}
+        )
+        aggregate["urgency_count"] += int(bool(row["urgency_evidence"]))
+        aggregate["actionable_opportunity_count"] += int(
+            bool(row["xp_opportunity"] or row["shop_opportunities"])
+        )
+        economic_total = _number(_mapping(row.get("economic_reward")).get("total"))
+        if economic_total is not None:
+            aggregate["economic_reward_sum"] += economic_total
+            aggregate["economic_reward_count"] += 1
+        strategic_components = _mapping(
+            _mapping(row.get("strategic_coherence_reward")).get("components")
+        )
+        strategic_total = _number(strategic_components.get("total"))
+        if strategic_total is not None:
+            aggregate["strategic_coherence_reward_sum"] += strategic_total
+            aggregate["strategic_coherence_reward_count"] += 1
+    strategy_metrics = {}
+    for name, aggregate in sorted(strategy_aggregates.items()):
+        strategy_metrics[name] = {
+            **{key: value for key, value in aggregate.items() if key != "action_counts"},
+            "action_counts": dict(sorted(aggregate["action_counts"].items())),
+            "economic_reward_mean": (
+                aggregate["economic_reward_sum"] / aggregate["economic_reward_count"]
+                if aggregate["economic_reward_count"] else None
+            ),
+            "strategic_coherence_reward_mean": (
+                aggregate["strategic_coherence_reward_sum"]
+                / aggregate["strategic_coherence_reward_count"]
+                if aggregate["strategic_coherence_reward_count"] else None
+            ),
+        }
+
     # Keep the familiar match:player key for the common single-engine case,
     # but never merge separate Engine instances/episodes inside one Viewer match.
     group_counts = Counter((key[0], key[1]) for key in groups)
@@ -776,6 +849,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "match_count": len({row["identity"]["match_id"] for row in decisions}),
         "player_match_count": len(by_match_player),
         "status_counts": dict(sorted(status_counts.items())),
+        "strategy_selection_status_counts": dict(sorted(strategy_selection_status_counts.items())),
+        "strategy_metrics": strategy_metrics,
         "retention_assessment_counts": dict(sorted(Counter(
             row["retention_assessment"] for row in decisions
         ).items())),
@@ -794,7 +869,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
             "Retenção justificada significa alinhamento observável com ACCUMULATE_RESOURCES e target level entregue; não prova que esperar foi a ação ótima. Ausência de oportunidade confirmada permanece inconclusiva, não justificativa.",
-            "A recompensa econômica é reportada pelos componentes nativos interest/XP/shop_opportunity e vinculada ao mesmo ActionOutcomeEvent; quando o breakdown detalhado não está presente, o total do reward trace não é expandido por inferência.",
+            "A recompensa econômica é factual e independente do rótulo de estratégia; o relatório cruza seus valores com a postura PPO sem criar bônus por estratégia.",
+            "Strategic coherence mede continuidade/pivô de traits do board e não equivale, por si só, a aderência econômica à estratégia PPO. O cruzamento por estratégia é diagnóstico; não é target do Evaluator nem uma nova fórmula de reward.",
         ],
     }
 
