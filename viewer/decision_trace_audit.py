@@ -95,6 +95,16 @@ def _identity(record: dict, default_match: Any = None) -> tuple | None:
             snapshot_sequence)
 
 
+def _decode_outcome_rows(rows: Iterable[tuple[Any, str]]) -> list[tuple[Any, dict]]:
+    """Decode each SQLite outcome payload once while preserving row order."""
+    decoded = []
+    for step, encoded_payload in rows:
+        payload = json.loads(encoded_payload)
+        if isinstance(payload, dict):
+            decoded.append((step, payload))
+    return decoded
+
+
 def _timestamp_ms(value: Any) -> int | None:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return int(value)
@@ -717,7 +727,7 @@ def build_end_to_end_decision_trace(
                 f"SELECT step,payload FROM outcomes WHERE k=? AND {outcome_predicate} ORDER BY step",
                 outcome_params,
             ).fetchall()
-            decoded_rows = [(row[0], json.loads(row[1])) for row in rows if isinstance(json.loads(row[1]), dict)]
+            decoded_rows = _decode_outcome_rows(rows)
             if decoded_rows:
                 earliest_step = decoded_rows[0][0]
                 earliest_candidates = [payload for step, payload in decoded_rows if step == earliest_step]
