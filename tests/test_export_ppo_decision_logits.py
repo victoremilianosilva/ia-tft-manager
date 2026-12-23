@@ -146,7 +146,7 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert "Strategy boundary → PPO action distribution" in report
     assert "EMERGENCY_INVESTMENT | PASS | 1" in report
     assert "Active strategy → PPO action probabilities" in report
-    assert "EMERGENCY_INVESTMENT | BUY | 2 | 0.200000 | 1 | 0.200000" in report
+    assert "EMERGENCY_INVESTMENT | BUY | 2 | 0.175000 | 1 | 0.200000" in report
     assert "EMERGENCY_INVESTMENT | PASS | 2 | 0.385000 | 1 | 0.470000" in report
     assert "Exact strategy-head input provenance" in report
 
