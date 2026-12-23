@@ -752,6 +752,7 @@ def test_xp_opportunity_requires_target_level_to_be_delivered_to_policy():
 
     assert row["xp_opportunity"] is False
     assert row["retention_assessment"] == "inconclusive"
+    assert row["strategy_economic_assessment"]["status"] == "resource_preservation_opportunity_evidence_incomplete"
 
 
 def test_shop_opportunity_requires_the_expected_semantic_contract_version():
@@ -767,6 +768,7 @@ def test_shop_opportunity_requires_the_expected_semantic_contract_version():
     assert row["shop_opportunities"] == []
     assert row["shop_opportunity_status"] == "semantic_candidates_unavailable"
     assert row["retention_assessment"] == "inconclusive"
+    assert row["strategy_economic_assessment"]["status"] == "resource_preservation_opportunity_evidence_incomplete"
 
 
 
