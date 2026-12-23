@@ -1129,6 +1129,9 @@ def build_end_to_end_decision_trace(
     composition_intent_status_counts: Counter[str] = Counter()
     for trace_record in records:
         trace_status = trace_record.get("status") or {}
+        if trace_status.get("action_context") != "matched":
+            composition_intent_status_counts["action_not_exactly_matched"] += 1
+            continue
         if trace_status.get("composition") != "matched":
             composition_intent_status_counts["composition_not_exactly_matched"] += 1
             continue
@@ -1146,11 +1149,6 @@ def build_end_to_end_decision_trace(
         identity = trace_record.get("identity") or {}
         reward_components = ppo_payload.get("reward_components")
         action_reward = reward_components.get("action") if isinstance(reward_components, dict) else None
-        unit_changes = ppo_payload.get("unit_changes") or {}
-        added_ids = {str(item.get("champion_id")) for item in unit_changes.get("added", [])
-                     if isinstance(item, dict) and item.get("champion_id") is not None}
-        removed_ids = {str(item.get("champion_id")) for item in unit_changes.get("removed", [])
-                       if isinstance(item, dict) and item.get("champion_id") is not None}
         valid_intentions = [item for item in unit_intentions if isinstance(item, dict)]
         if not valid_intentions:
             composition_intent_status_counts["no_unit_intentions"] += 1
@@ -1174,12 +1172,7 @@ def build_end_to_end_decision_trace(
                 action_relation = "no_direct_unit_action"
             else:
                 action_relation = "action_relation_unknown"
-            if champion_key is not None and champion_key in added_ids:
-                observed_change = "unit_added"
-            elif champion_key is not None and champion_key in removed_ids:
-                observed_change = "unit_removed"
-            else:
-                observed_change = "not_identified_in_unit_change_delta"
+            observed_change = "not_available_in_decision_trace; consult_purchase_unit_lifecycle_audit"
             composition_intent_counts[intent_name] += 1
             composition_intent_action_counts[intent_name][action_name] += 1
             composition_intent_rows.append({
