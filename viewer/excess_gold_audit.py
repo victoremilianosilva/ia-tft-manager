@@ -65,7 +65,7 @@ def _number(value: Any) -> float | None:
     return result if isfinite(result) else None
 
 
-def _strategy_selection_audit(strategy: dict) -> dict:
+def _strategy_selection_audit(strategy: dict, policy_active_strategy_id=None) -> dict:
     """Validate PPO strategy selection/persistence from its own decision trace."""
     active_id = _number(strategy.get("active_strategy_id"))
     previous_id = _number(strategy.get("previous_strategy_id"))
@@ -121,15 +121,24 @@ def _strategy_selection_audit(strategy: dict) -> dict:
             status = "invalid_or_incomplete_strategy_persistence"
     else:
         status = "strategy_boundary_evidence_unavailable"
+    policy_active_id = _number(policy_active_strategy_id)
+    policy_active_matches = (
+        policy_active_id is not None and policy_active_id.is_integer()
+        and valid_active_id and int(policy_active_id) == int(active_id)
+    )
     conditioned = (
         active_matches_catalog
+        and policy_active_matches
         and strategy.get("action_policy_conditioning") is True
     )
-    if status.startswith("valid_") and not conditioned:
+    if status.startswith("valid_") and not policy_active_matches:
+        status = "active_strategy_not_delivered_to_action_policy"
+    elif status.startswith("valid_") and not conditioned:
         status = "active_strategy_not_confirmed_as_action_conditioning"
     return {
         "status": status,
         "active_strategy_id": int(active_id) if valid_active_id else None,
+        "policy_active_strategy_id": int(policy_active_id) if policy_active_id is not None and policy_active_id.is_integer() else None,
         "previous_strategy_id": int(previous_id) if previous_id is not None and previous_id.is_integer() else None,
         "sampled_strategy_id": int(sampled_id) if sampled_id is not None and sampled_id.is_integer() else None,
         "boundary": boundary if isinstance(boundary, bool) else None,
@@ -179,13 +188,15 @@ def _policy_delivery(ppo: dict) -> dict:
         if gold_normalized is not None else None
     )
     hierarchical = _mapping(policy_input.get("hierarchical"))
+    policy_active_strategy_id = _number(hierarchical.get("active_strategy_id"))
     strategy = _mapping(ppo.get("strategy_decision"))
     plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
     strategy_delivered = (
         strategy.get("action_policy_conditioning") is True
-        and _number(hierarchical.get("active_strategy_id")) is not None
-        and int(hierarchical.get("active_strategy_id")) >= 0
+        and policy_active_strategy_id is not None
+        and policy_active_strategy_id.is_integer()
+        and policy_active_strategy_id >= 0
     )
     return {
         "semantic_contract_id": semantic.get("contract_id"),
@@ -197,6 +208,7 @@ def _policy_delivery(ppo: dict) -> dict:
         "gold_feature_normalized": gold_normalized,
         "strategy_context_status": "delivered" if strategy_delivered else "unavailable",
         "active_strategy": strategy.get("active_strategy"),
+        "active_strategy_id": int(policy_active_strategy_id) if policy_active_strategy_id is not None and policy_active_strategy_id.is_integer() else None,
         "composition_membership_status": (
             "delivered" if plan_delivery.get("composition_membership_in_semantic_encoder") is True
             else "unavailable"
@@ -362,7 +374,9 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
-    strategy_selection = _strategy_selection_audit(strategy)
+    strategy_selection = _strategy_selection_audit(
+        strategy, delivery.get("active_strategy_id")
+    )
     legal_audit = _mapping(ppo.get("legal_action_audit"))
     policy_diagnostics = _mapping(ppo.get("policy_diagnostics"))
     execution_status = ppo.get("execution_status") or policy_diagnostics.get("status")
