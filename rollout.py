@@ -1178,6 +1178,7 @@ class RolloutBuffer:
                 self._native_metadata_records[self.ptr]["reward_components"] = reward_components
                 self._native_metadata_records[self.ptr]["reward_contract_id"] = native_metadata["reward_contract_id"]
                 self._native_metadata_records[self.ptr]["reward_contract_version"] = native_metadata["reward_contract_version"]
+                self._native_metadata_records[self.ptr]["reward_components_validated"] = native_metadata["reward_components_validated"]
 
         # ============================================================
         # SALVAR
