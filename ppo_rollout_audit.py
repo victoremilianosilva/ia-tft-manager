@@ -154,6 +154,13 @@ def iter_rollout_transition_records(
                     "execution_status": event.get("execution_status") if isinstance(event, Mapping) else None,
                     "requested_action": event.get("requested_action") if isinstance(event, Mapping) else None,
                     "effective_action": event.get("effective_action") if isinstance(event, Mapping) else None,
+                    "policy_action_matches_requested": (
+                        list(event.get("requested_action", ())) == policy_action
+                        if isinstance(event, Mapping)
+                        and isinstance(event.get("requested_action"), Sequence)
+                        and not isinstance(event.get("requested_action"), (str, bytes))
+                        else None
+                    ),
                 },
                 "reward_components": native_rewards,
                 "ppo_reward_after_temporal_attribution": float(
