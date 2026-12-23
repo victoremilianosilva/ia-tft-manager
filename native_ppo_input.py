@@ -587,8 +587,13 @@ def build_native_rollout_transition_metadata(
         raise TypeError("Native rollout reward components must be a mapping.")
     expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
     required_reward_fields = ("total", "action", "combat", "placement")
-    retained_rewards = {}
-    for name in required_reward_fields:
+    # Copy only the four tiny [lobby, player] scalar reward carriers into one
+    # compact owner. Keeping a NumPy view of the native batch could otherwise
+    # pin its much larger auto-reset semantic snapshot for the whole rollout.
+    packed_rewards = np.empty(
+        (len(required_reward_fields), *expected_reward_shape), dtype=np.float32
+    )
+    for component_index, name in enumerate(required_reward_fields):
         values = reward_components.get(name)
         if (
             not isinstance(values, np.ndarray)
@@ -602,7 +607,11 @@ def build_native_rollout_transition_metadata(
             )
         if not np.isfinite(values).all():
             raise ValueError(f"Native rollout reward component {name!r} contains non-finite values.")
-        retained_rewards[name] = values
+        np.copyto(packed_rewards[component_index], values)
+    retained_rewards = {
+        name: packed_rewards[index]
+        for index, name in enumerate(required_reward_fields)
+    }
     if not np.allclose(
         retained_rewards["total"],
         retained_rewards["action"] + retained_rewards["combat"] + retained_rewards["placement"],
