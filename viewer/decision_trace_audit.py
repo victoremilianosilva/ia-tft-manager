@@ -913,6 +913,7 @@ def build_end_to_end_decision_trace(
                 },
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
+                "unit_changes": action_event.get("unit_changes") or {},
                 "economic_diagnostics": action_event.get("economic_diagnostics") or {},
                 "legal_action_audit": action_event.get("legal_action_audit") or {},
                 "economy_context": {
@@ -1122,6 +1123,99 @@ def build_end_to_end_decision_trace(
                 plan_transitions["target_level_changes_between_decisions"] += 1
                 plan_by_player[player_label]["target_level_changes_between_decisions"] += 1
 
+    # Exact, read-only composition-intent -> PPO-action correlations.
+    composition_intent_rows: list[dict] = []
+    composition_intent_counts: Counter[str] = Counter()
+    composition_intent_action_counts: dict[str, Counter[str]] = defaultdict(Counter)
+    composition_intent_status_counts: Counter[str] = Counter()
+    for trace_record in records:
+        trace_status = trace_record.get("status") or {}
+        if trace_status.get("action_context") != "matched":
+            composition_intent_status_counts["action_not_exactly_matched"] += 1
+            continue
+        if trace_status.get("composition") != "matched":
+            composition_intent_status_counts["composition_not_exactly_matched"] += 1
+            continue
+        composition_payload = trace_record.get("composition_evidence")
+        if not isinstance(composition_payload, dict):
+            composition_intent_status_counts["composition_payload_missing"] += 1
+            continue
+        composition_diagnostics = composition_payload.get("diagnostics") or {}
+        unit_intentions = composition_diagnostics.get("unit_intentions")
+        if not isinstance(unit_intentions, list):
+            composition_intent_status_counts["unit_intentions_unavailable"] += 1
+            continue
+        ppo_payload = trace_record.get("ppo") or {}
+        action_name = str(ppo_payload.get("executed_action") or ppo_payload.get("action") or "UNKNOWN").upper()
+        identity = trace_record.get("identity") or {}
+        reward_components = ppo_payload.get("reward_components")
+        action_reward = reward_components.get("action") if isinstance(reward_components, dict) else None
+        valid_intentions = [item for item in unit_intentions if isinstance(item, dict)]
+        if not valid_intentions:
+            composition_intent_status_counts["no_unit_intentions"] += 1
+            continue
+        composition_intent_status_counts["exact_decision_with_unit_intentions"] += 1
+        for intention in valid_intentions:
+            intent_name = str(intention.get("intent") or "UNKNOWN").upper()
+            champion_id = intention.get("champion_id")
+            champion_key = str(champion_id) if champion_id is not None else None
+            if action_name == "BUY":
+                action_relation = "purchase_action"
+            elif action_name in {"REROLL", "REROLL_SHOP"}:
+                action_relation = "shop_refresh_no_direct_unit_selection"
+            elif action_name in {"BUY_XP", "BUY_EXPERIENCE"}:
+                action_relation = "experience_action_no_direct_unit_selection"
+            elif action_name in {"MOVE_BENCH", "MOVE_BOARD", "DEPLOY_OR_MOVE"}:
+                action_relation = "board_or_bench_action"
+            elif action_name in {"SELL", "SELL_UNIT"}:
+                action_relation = "sale_action"
+            elif action_name in {"PASS", "HOLD"}:
+                action_relation = "no_direct_unit_action"
+            else:
+                action_relation = "action_relation_unknown"
+            unit_changes = ppo_payload.get("unit_changes") or {}
+            added_ids = {
+                str(item.get("champion_id")) for item in unit_changes.get("added", [])
+                if isinstance(item, dict) and item.get("champion_id") is not None
+            }
+            removed_ids = {
+                str(item.get("champion_id")) for item in unit_changes.get("removed", [])
+                if isinstance(item, dict) and item.get("champion_id") is not None
+            }
+            if champion_key is not None and champion_key in added_ids:
+                observed_change = "unit_added"
+            elif champion_key is not None and champion_key in removed_ids:
+                observed_change = "unit_removed"
+            else:
+                observed_change = "no_matching_add_or_remove_delta_observed"
+            composition_intent_counts[intent_name] += 1
+            composition_intent_action_counts[intent_name][action_name] += 1
+            composition_intent_rows.append({
+                "player_id": identity.get("player_id"), "round": identity.get("round"),
+                "player_decision_sequence": identity.get("player_decision_sequence"),
+                "composition_id": identity.get("composition_id"),
+                "composition_version": identity.get("composition_version"),
+                "champion_id": champion_id, "intent": intent_name,
+                "relation": intention.get("relation"),
+                "copies_owned": intention.get("copies_owned"),
+                "highest_star": intention.get("highest_star"),
+                "target_star": intention.get("target_star"),
+                "action": action_name, "action_relation": action_relation,
+                "observed_unit_change": observed_change, "action_reward": action_reward,
+                "interpretation": "exact_decision_correlation_not_causality",
+            })
+    composition_intent_metrics = {
+        "intent_observation_count": len(composition_intent_rows),
+        "intent_counts": dict(composition_intent_counts),
+        "by_intent_and_ppo_action": {
+            intent: dict(actions) for intent, actions in composition_intent_action_counts.items()
+        },
+        "decision_status_counts": dict(composition_intent_status_counts),
+        "correlated_examples": composition_intent_rows[:100],
+        "correlation_scope": "exact_engine_player_round_global_sequence_composition_identity",
+        "interpretation": "correlation_only_not_causality",
+    }
+
     result = {
         "schema_version": TRACE_SCHEMA_VERSION,
         "match_id": match_id,
@@ -1144,6 +1238,7 @@ def build_end_to_end_decision_trace(
             "by_player": {key: dict(value) for key, value in memory_by_player.items()},
         },
         "unit_intent_metrics": dict(unit_intent_counts),
+        "composition_intent_action_metrics": composition_intent_metrics,
         "evidence_domain_counts": {key: dict(value) for key, value in evidence_counts.items()},
         "by_player": {key: dict(value) for key, value in by_player.items()},
         "by_round": {key: dict(value) for key, value in by_round.items()},
@@ -1205,6 +1300,26 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     lines.extend(["", "## Intenção de unidade observada na ação PPO", ""])
     for name, count in sorted((audit.get("unit_intent_metrics") or {}).items()):
         lines.append(f"- {name}: {count}")
+    composition_intent_metrics = audit.get("composition_intent_action_metrics") or {}
+    lines.extend(["", "## Intenção da composição × ação PPO (correlação exata)", ""])
+    lines.append(f"- Intenções correlacionadas a uma decisão PPO: {composition_intent_metrics.get('intent_observation_count', 0)}.")
+    lines.append(f"- Escopo do vínculo: {composition_intent_metrics.get('correlation_scope', 'indisponível')}.")
+    lines.append("- Contagens por intenção e ação PPO:")
+    for intent, action_counts in sorted((composition_intent_metrics.get("by_intent_and_ppo_action") or {}).items()):
+        lines.append(f"  - {intent}: " + ", ".join(f"{action}={count}" for action, count in sorted(action_counts.items())))
+    lines.append("- Estado da cobertura:")
+    for status_name, count in sorted((composition_intent_metrics.get("decision_status_counts") or {}).items()):
+        lines.append(f"  - {status_name}: {count}")
+    lines.append("- Exemplos correlacionados (limitados a 100; correlação não prova causalidade):")
+    for example in composition_intent_metrics.get("correlated_examples", []):
+        lines.append(
+            f"  - jogador={example.get('player_id')} round={example.get('round')} "
+            f"seq={example.get('player_decision_sequence')} unidade={example.get('champion_id')} "
+            f"intenção={example.get('intent')} ação={example.get('action')} "
+            f"relação={example.get('action_relation')} mudança={example.get('observed_unit_change')} "
+            f"reward_ação={example.get('action_reward') if example.get('action_reward') is not None else '—'}."
+        )
+    lines.append("- Vínculos usam identidade exata; ausência de delta identificável não significa compra ignorada ou decisão errada.")
     lines.append("- Intenções do Planner/Evaluator permanecem evidência shadow separada; não são alvo nem entrada da policy.")
     controller_statuses = audit.get("status_counts") or {}
     lines.extend(["", "## Controller shadow (referência separada)", ""])
