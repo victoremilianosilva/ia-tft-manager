@@ -90,7 +90,7 @@ def test_native_combat_and_one_time_terminal_placement_rewards_remain():
     source, _ = _reward_path()
     assert "reward_model::combat(" in source
     assert "placement_reward_given" in source
-    assert "const double placement_reward = 1.0 - 2.0 *" in source
+    assert "const double placement_reward = reward_model::placement(placement, static_cast<int>(kPlayersPerLobby));" in source
 
 
 
