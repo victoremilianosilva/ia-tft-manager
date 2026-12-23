@@ -391,6 +391,82 @@ def _strategy_action_probability_summary(
     return summary_rows, coverage
 
 
+def _strategy_choice_margin_summary(
+    rows: Iterable[Mapping[str, Any]],
+) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Summarize the selected strategy's margin over its best legal alternative."""
+    grouped: dict[str, dict[str, float]] = defaultdict(
+        lambda: {
+            "decisions": 0,
+            "selected_probability_sum": 0.0,
+            "alternative_probability_sum": 0.0,
+            "probability_margin_sum": 0.0,
+            "logit_margin_sum": 0.0,
+        }
+    )
+    coverage = Counter()
+    for row in rows:
+        strategy = _mapping(row.get("strategy"))
+        if strategy.get("sampling_status") != "sampled_at_boundary" or strategy.get("decision_valid") is False:
+            continue
+        coverage["strategy_boundaries"] += 1
+        probabilities = strategy.get("probabilities")
+        mask = strategy.get("mask")
+        logits = strategy.get("pre_mask_logits")
+        if not _valid_numeric_vector(probabilities, len(STRATEGY_NAMES)) or (
+            not isinstance(mask, list)
+            or len(mask) != len(STRATEGY_NAMES)
+            or any(type(value) is not bool for value in mask)
+        ):
+            coverage["boundary_evidence_missing"] += 1
+            continue
+        if not _valid_numeric_vector(logits, len(STRATEGY_NAMES)):
+            logits = strategy.get("logits")
+        if not _valid_numeric_vector(logits, len(STRATEGY_NAMES)):
+            coverage["boundary_logits_missing"] += 1
+            continue
+        selected_id = _int(strategy.get("selected_id"))
+        strategy_name = strategy.get("selected_name")
+        if (
+            selected_id is None or not 0 <= selected_id < len(STRATEGY_NAMES)
+            or not isinstance(strategy_name, str) or not strategy_name
+            or not mask[selected_id]
+        ):
+            coverage["boundary_selection_invalid"] += 1
+            continue
+        alternatives = [
+            index for index, legal in enumerate(mask)
+            if legal and index != selected_id
+        ]
+        if not alternatives:
+            coverage["boundary_without_legal_alternative"] += 1
+            continue
+        best_alternative = max(alternatives, key=lambda index: float(probabilities[index]))
+        selected_probability = float(probabilities[selected_id])
+        alternative_probability = float(probabilities[best_alternative])
+        logit_margin = float(logits[selected_id]) - float(logits[best_alternative])
+        bucket = grouped[strategy_name]
+        bucket["decisions"] += 1
+        bucket["selected_probability_sum"] += selected_probability
+        bucket["alternative_probability_sum"] += alternative_probability
+        bucket["probability_margin_sum"] += selected_probability - alternative_probability
+        bucket["logit_margin_sum"] += logit_margin
+        coverage["boundary_evidence_complete"] += 1
+
+    result = []
+    for strategy_name, values in sorted(grouped.items()):
+        count = int(values["decisions"])
+        result.append({
+            "selected_strategy": strategy_name,
+            "decisions": count,
+            "mean_selected_probability": values["selected_probability_sum"] / count,
+            "mean_best_alternative_probability": values["alternative_probability_sum"] / count,
+            "mean_probability_margin": values["probability_margin_sum"] / count,
+            "mean_logit_margin": values["logit_margin_sum"] / count,
+        })
+    return result, dict(sorted(coverage.items()))
+
+
 def _filtered(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> bool:
     action = _mapping(row.get("action"))
     mask = action.get("mask")
@@ -482,6 +558,9 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     strategy_action_probability_rows, strategy_action_probability_coverage = (
         _strategy_action_probability_summary(rows)
     )
+    strategy_choice_margin_rows, strategy_choice_margin_coverage = (
+        _strategy_choice_margin_summary(rows)
+    )
     matched = summary["reconciliation"].get("event_matched", 0)
     report = [
         "# Offline PPO logits and masks export", "",
@@ -509,6 +588,22 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         f"| {strategy_name} | {action_name} | {count} |"
         for (strategy_name, action_name), count in sorted(strategy_action_counts.items())
     )
+    report.extend([
+        "", "## Strategy selection → best legal alternative", "",
+        f"- Coverage: {strategy_choice_margin_coverage}.",
+        "- Margins compare the selected strategy's captured probability/logit with the strongest other legal strategy at the same fresh boundary; this measures the policy's preference, not causal feature attribution.",
+        "",
+        "| Selected strategy | Decisions | Mean P(selected) | Mean P(best alternative) | Mean probability margin | Mean logit margin |",
+        "|---|---:|---:|---:|---:|---:|",
+    ])
+    for item in strategy_choice_margin_rows:
+        report.append(
+            f"| {item['selected_strategy']} | {item['decisions']} | "
+            f"{item['mean_selected_probability']:.6f} | "
+            f"{item['mean_best_alternative_probability']:.6f} | "
+            f"{item['mean_probability_margin']:.6f} | "
+            f"{item['mean_logit_margin']:.6f} |"
+        )
     report.extend([
         "", "## Active strategy → PPO action probabilities", "",
         f"- Coverage: {strategy_action_probability_coverage}.",
