@@ -40,7 +40,7 @@ def _native_rollout_ppo_input(decision_sequence):
             "engine_instance_id": "engine-native",
             "episode_id": 7,
             "decision_sequence": decision_sequence,
-            "player_decision_sequence": decision_sequence,
+            "player_decision_sequence": decision_sequence + player_id,
             "player_id": player_id,
             "lobby_index": 0,
         }
@@ -98,7 +98,24 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         "action_mask_contract_version": 1,
         "action_mask_layout": (("move", 7),),
         "action_traces": [{} for _ in range(8)],
-        "action_outcome_events": [{} for _ in range(8)],
+        "action_outcome_events": [
+            {
+                "contract_id": "tft.engine.action-outcome-event",
+                "contract_version": 1,
+                "event_id": f"engine-native/episode/7/decision/{10 + player_id}/player/{player_id}/action",
+                "engine_instance_id": "engine-native",
+                "episode_id": 7,
+                "player_id": player_id,
+                "source_player_decision_sequence": 10 + player_id,
+                "outcome_player_decision_sequence": 11 + player_id,
+                "action_type": 6,
+                "handler_applied": True,
+                "execution_status": "applied",
+                "effective_action": [6, 0, 0, 0, 0, 0],
+                "economic_reward": 0.01,
+            }
+            for player_id in range(8)
+        ],
         "temporal_events": [],
     }
     class FakeNativeDecisionIdentity:
@@ -129,7 +146,15 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     action_contexts = FakeNativeRolloutEventCarrier((action_context,))
     native_metadata = {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 3,
+        "contract_version": 4,
+        "reward_contract_id": "tft.ppo.native-reward-components",
+        "reward_contract_version": 1,
+        "reward_components": {
+            "total": np.full((1, 8), 0.6, dtype=np.float32),
+            "action": np.full((1, 8), 0.2, dtype=np.float32),
+            "combat": np.full((1, 8), 0.3, dtype=np.float32),
+            "placement": np.full((1, 8), 0.1, dtype=np.float32),
+        },
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
         "decision_entity_identity": decision_input.entity_identity,
@@ -186,7 +211,18 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
         )
 
     next_context_identity_ref = weakref.ref(next_context_identity)
-    retained = buffer.get_transition_metadata(0, 0)["native_metadata"]
+    transition = buffer.get_transition_metadata(0, 3)
+    retained = transition["native_metadata"]
+    assert transition["action_outcome_event"]["event_id"] == (
+        "engine-native/episode/7/decision/13/player/3/action"
+    )
+    assert transition["reward_components"] == {
+        "total": pytest.approx(0.6),
+        "action": pytest.approx(0.2),
+        "combat": pytest.approx(0.3),
+        "placement": pytest.approx(0.1),
+    }
+    assert retained["reward_components"]["total"] is native_metadata["reward_components"]["total"]
     assert retained is not native_metadata
     assert "next_context_identities" not in retained
     assert "decision_input" not in retained
