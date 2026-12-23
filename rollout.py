@@ -1021,14 +1021,18 @@ class RolloutBuffer:
         if native_metadata_present:
             if not isinstance(native_metadata, Mapping):
                 raise TypeError("native_metadata must be a mapping.")
+            metadata_version = native_metadata.get("contract_version")
             if (
                 native_metadata.get("contract_id") != "tft.native-rollout-transition"
-                or native_metadata.get("contract_version") != 4
-                or native_metadata.get("reward_contract_id") != "tft.ppo.native-reward-components"
+                or metadata_version not in (3, 4)
+            ):
+                raise ValueError("Unsupported native rollout transition contract.")
+            if metadata_version == 4 and (
+                native_metadata.get("reward_contract_id") != "tft.ppo.native-reward-components"
                 or native_metadata.get("reward_contract_version") != 1
                 or native_metadata.get("reward_components_validated") is not True
             ):
-                raise ValueError("Unsupported native rollout transition/reward contract.")
+                raise ValueError("Unsupported native rollout reward contract.")
             if (
                 native_metadata.get("decision_contract_id") != semantic_state.get("contract_id")
                 or native_metadata.get("decision_contract_hash") != semantic_state.get("contract_hash")
@@ -1043,23 +1047,26 @@ class RolloutBuffer:
             action_contexts = native_metadata.get("action_contexts")
             next_context_identities = native_metadata.get("next_context_identities")
             reward_components = native_metadata.get("reward_components")
-            if not isinstance(reward_components, Mapping):
-                raise TypeError("Native rollout reward_components must be a mapping.")
             if self.num_envs % PLAYERS_PER_LOBBY != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // PLAYERS_PER_LOBBY
-            expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
-            for reward_name in ("total", "action", "combat", "placement"):
-                reward_values = reward_components.get(reward_name)
-                if (
-                    not isinstance(reward_values, np.ndarray)
-                    or reward_values.dtype != np.float32
-                    or reward_values.shape != expected_reward_shape
-                    or not reward_values.flags.c_contiguous
-                ):
-                    raise ValueError(
-                        f"Native rollout reward component {reward_name!r} is invalid or misaligned."
-                    )
+            if metadata_version == 4:
+                if not isinstance(reward_components, Mapping):
+                    raise TypeError("Native rollout reward_components must be a mapping.")
+                expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
+                for reward_name in ("total", "action", "combat", "placement"):
+                    reward_values = reward_components.get(reward_name)
+                    if (
+                        not isinstance(reward_values, np.ndarray)
+                        or reward_values.dtype != np.float32
+                        or reward_values.shape != expected_reward_shape
+                        or not reward_values.flags.c_contiguous
+                    ):
+                        raise ValueError(
+                            f"Native rollout reward component {reward_name!r} is invalid or misaligned."
+                        )
+            elif reward_components is not None:
+                raise ValueError("Native rollout v3 cannot contain unversioned reward components.")
             for name, metadata_rows in (
                 ("decision_identities", decision_identities),
                 ("decision_hashes", decision_hashes),
@@ -1153,11 +1160,6 @@ class RolloutBuffer:
                 "decision_contract_id": native_metadata["decision_contract_id"],
                 "decision_contract_hash": native_metadata["decision_contract_hash"],
                 "action_contexts": retained_action_contexts,
-                # Retain only the compact four-vector reward owner created by
-                # the transition builder; the large native auto-reset owner is not pinned.
-                "reward_components": reward_components,
-                "reward_contract_id": native_metadata["reward_contract_id"],
-                "reward_contract_version": native_metadata["reward_contract_version"],
                 "next_identities": next_identities,
                 "next_hashes": next_hashes,
                 "next_entity_identity": next_entity_identity,
@@ -1170,6 +1172,12 @@ class RolloutBuffer:
                 "mask_contract_version": native_metadata.get("mask_contract_version"),
                 "mask_contract_hash": native_metadata.get("mask_contract_hash"),
             }
+            if metadata_version == 4:
+                # Retain only the compact four-vector owner created by the
+                # transition builder; the large native auto-reset owner is not pinned.
+                self._native_metadata_records[self.ptr]["reward_components"] = reward_components
+                self._native_metadata_records[self.ptr]["reward_contract_id"] = native_metadata["reward_contract_id"]
+                self._native_metadata_records[self.ptr]["reward_contract_version"] = native_metadata["reward_contract_version"]
 
         # ============================================================
         # SALVAR
@@ -1340,7 +1348,7 @@ class RolloutBuffer:
                     or action_event.get("outcome_player_decision_sequence") != outcome_player_sequences[player_index]
                 ):
                     raise ValueError("Native action outcome event does not match the exact PPO transition identity.")
-            reward_values = native["reward_components"]
+            reward_values = native.get("reward_components")
             return {
                 "native_metadata": native,
                 "lobby_index": lobby_index,
@@ -1348,10 +1356,13 @@ class RolloutBuffer:
                 "decision_identity": decision_identity,
                 "outcome_snapshot_identity": outcome_snapshot_identity,
                 "action_outcome_event": action_event,
-                "reward_components": {
-                    name: float(values[lobby_index, player_index])
-                    for name, values in reward_values.items()
-                },
+                "reward_components": (
+                    {
+                        name: float(values[lobby_index, player_index])
+                        for name, values in reward_values.items()
+                    }
+                    if isinstance(reward_values, Mapping) else None
+                ),
                 "decision_hash": native["decision_hashes"][env_index],
                 "decision_entity_identity": native["decision_entity_identity"][env_index],
                 "next_identity": native["next_identities"][env_index],
