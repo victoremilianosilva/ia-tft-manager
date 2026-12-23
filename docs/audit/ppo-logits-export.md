@@ -79,3 +79,12 @@ strategy-boundary → selected-action count table. It lets the audit compare
 economic action preferences under `PRESERVE_WIN_STREAK`,
 `EMERGENCY_INVESTMENT`, and the other strategies without treating an illegal
 action's masked zero as a low policy preference.
+
+
+For fresh strategy boundaries with complete evidence, the report compares the
+selected strategy's captured probability and pre-mask logit against the
+strongest other legal strategy. This exposes the decision margin behind a
+choice such as `PRESERVE_WIN_STREAK` versus `EMERGENCY_INVESTMENT`. It is
+policy-output evidence, not feature attribution or proof that a particular
+context field caused the choice; the exact head input is retained so a later
+offline sensitivity analysis can be performed without fabricating inputs.
