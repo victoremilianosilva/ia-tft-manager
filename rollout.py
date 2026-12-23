@@ -1153,8 +1153,8 @@ class RolloutBuffer:
                 "decision_contract_id": native_metadata["decision_contract_id"],
                 "decision_contract_hash": native_metadata["decision_contract_hash"],
                 "action_contexts": retained_action_contexts,
-                # Keep native immutable reward carriers by reference; no per-step
-                # copies or device transfers are introduced in the PPO hot path.
+                # Retain only the compact four-vector reward owner created by
+                # the transition builder; the large native auto-reset owner is not pinned.
                 "reward_components": reward_components,
                 "reward_contract_id": native_metadata["reward_contract_id"],
                 "reward_contract_version": native_metadata["reward_contract_version"],
