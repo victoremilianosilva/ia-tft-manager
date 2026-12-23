@@ -50,6 +50,13 @@ def _session(path):
                     "strategy_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
                     "strategy_probabilities": [0.1, 0.1, 0.6, 0.1, 0.1],
                     "strategy_mask": [True, True, True, True, True],
+                    "strategy_pre_mask_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
+                    "strategy_head_input_contract": "tft.ppo.strategy-head-input.v1",
+                    "strategy_head_input": [0.1, 0.2, 0.3, 0.4],
+                    "strategy_recurrent_features": [0.1, 0.2],
+                    "strategy_previous_id_input": -1,
+                    "sampling_status": "sampled_at_boundary",
+                    "strategy_context": [0.5, -0.2],
                 },
                 "neural_trace": {
                     "hierarchical_heads": [{
@@ -80,6 +87,11 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert row["strategy"]["evidence_status"] == "complete"
     assert row["strategy"]["logits"][2] == 1.4
     assert row["strategy"]["mask"] == [True, True, True, True, True]
+    assert row["strategy"]["pre_mask_logits"][2] == 1.4
+    assert row["strategy"]["head_input_contract"] == "tft.ppo.strategy-head-input.v1"
+    assert row["strategy"]["head_input"] == [0.1, 0.2, 0.3, 0.4]
+    assert row["strategy"]["sampling_status"] == "sampled_at_boundary"
+    assert row["strategy"]["provenance_status"] == "complete"
     assert row["executed_action_name"] == "PASS"
     assert row["execution_matches_policy"] is True
     assert row["event_match_count"] == 1
@@ -93,6 +105,9 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     report = (out / "ppo_decision_logits.md").read_text(encoding="utf-8")
     assert "matched=1" in report
     assert "strategy logits/masks" in report.lower()
+    assert "Strategy boundary → PPO action distribution" in report
+    assert "EMERGENCY_INVESTMENT | PASS | 1" in report
+    assert "Exact strategy-head input provenance" in report
 
 
 def test_export_is_deterministic_for_same_database(tmp_path):
