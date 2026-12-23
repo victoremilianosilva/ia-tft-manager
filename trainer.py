@@ -1571,6 +1571,17 @@ class Trainer:
                 next_state_valid=~memory_episode_start,
             )
 
+            # Optional, cold-path audit export: one write at the completed
+            # rollout/update boundary, never per action or native Engine step.
+            # Unset by default; records exact transition identities and native
+            # reward carriers without changing PPO inputs or optimization.
+            rollout_audit_path = os.environ.get("TFT_PPO_ROLLOUT_AUDIT_PATH")
+            if rollout_audit_path:
+                from ppo_rollout_audit import append_rollout_audit
+                append_rollout_audit(
+                    rollout, rollout_audit_path, update=int(update)
+                )
+
             # ========================================================
             # 🔥 ENTROPY COEFFICIENT — PROGRESSO GLOBAL
             # ========================================================
