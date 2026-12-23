@@ -94,3 +94,42 @@ PPO reward trace. A missing breakdown remains unavailable; it is never
 reconstructed from unrelated values. This makes the posture, executed action,
 economic reward, opportunity-cost reward, and identity-linked later outcome
 inspectable together without changing the reward calculation or training path.
+
+
+## PPO strategy and economic behavior
+
+The Viewer cross-tabulates each action against the PPO-owned active strategy.
+The decision trace validates the strategy ID/name pair, sampled strategy at a
+strategic boundary, previous/active strategy transition, log probability,
+age/outcome context, and confirmation that the active strategy conditioned the
+action policy. Between boundaries, the active strategy must persist without a
+new sample. The policy tests separately verify that all five legal strategies
+can be sampled and that changing the active strategy changes the action
+distribution without changing native action legality.
+
+The strategy head receives the recurrent representation of the current
+semantic state, previous strategy, and compact age/recent-outcome context.
+Current economy features and the native composition target-level feature are
+part of the semantic projection; the target-level feature is checked at the
+strategy-head input boundary. This is the verified future-plan signal. The
+Viewer also records additional native `future_projection_delivery` metadata,
+but that metadata is not itself passed as a separate policy argument and must
+not be reported as a consumed PPO feature.
+
+## Reward relationship boundary
+
+The economic contextual reward is deliberately factual and independent of the
+strategy ID. It measures interest, XP progression, and actionable shop
+opportunity from the native action outcome. This avoids changing the score of
+the same factual economic outcome merely because a strategy label changed.
+The existing `strategic_coherence_reward` is a separate native reward for
+trait continuity and justified/unproductive composition pivots; it is not a
+direct reward for following one of the five economic strategy labels.
+
+The Viewer therefore reports the economic reward and strategic-coherence
+reward separately, grouped by active PPO strategy, alongside actual action
+counts, gold retained/spent, urgency, and confirmed opportunities. This is a
+diagnostic cross-tab, not proof of causality and not a new training target.
+If this evidence shows that a strategy's economic intent is not reflected in
+actions or later outcomes, that gap should be addressed explicitly rather than
+silently coupling the existing economic reward to a strategy ID.
