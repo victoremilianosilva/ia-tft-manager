@@ -217,6 +217,8 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert transition["action_outcome_event"]["event_id"] == (
         "engine-native/episode/7/decision/13/player/3/action"
     )
+    assert transition["outcome_snapshot_identity"]["decision_sequence"] == 11
+    assert transition["outcome_snapshot_identity"]["player_decision_sequence"] == 14
     assert transition["reward_components"] == {
         "total": pytest.approx(0.6),
         "action": pytest.approx(0.2),
