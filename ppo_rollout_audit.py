@@ -101,6 +101,11 @@ def iter_rollout_transition_records(
             transition = rollout.get_transition_metadata(step_index, env_index)
             if transition is None:
                 continue
+            if not isinstance(transition.get("reward_components"), Mapping):
+                raise ValueError(
+                    "Rollout reward provenance was not captured; enable "
+                    "TFT_PPO_ROLLOUT_AUDIT_PATH before training."
+                )
             identity = transition["decision_identity"]
             event = transition.get("action_outcome_event")
             action_context = transition["action_context"]
