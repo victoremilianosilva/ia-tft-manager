@@ -390,8 +390,6 @@ def _decision_record(record: dict) -> dict | None:
     urgency_reasons = []
     if hp is not None and hp <= 40.0:
         urgency_reasons.append("low_hp")
-    if loss_streak is not None and loss_streak >= 2.0:
-        urgency_reasons.append("loss_streak")
     urgency = bool(urgency_reasons)
     eliminated_before_decision = (
         (hp is not None and hp <= 0.0)
@@ -867,7 +865,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Retenção alinhada a ACCUMULATE_RESOURCES e target level futuro indica intenção/plano observável, não prova de que esperar foi a melhor decisão.",
             "Perda de HP, queda de força e colocação após retenção são associações temporais, não prova de causalidade.",
             "Gastos abaixo de 50 são descritos como gastos abaixo do teto de juros, nunca como quebra de reserva obrigatória.",
-            "Urgência usa somente HP e loss streak observáveis; a estratégia ativa do PPO não é evidência independente.",
+            "Urgência usa HP crítico como evidência; win/loss streaks são contexto estratégico e não urgência automática, especialmente sob PRESERVE_LOSS_STREAK.",
             "Ação proposta/selecionada permanece separada da ação executada; sem execução explícita, não há classificação de investimento.",
             "Ações após eliminação são explicitamente excluídas das métricas econômicas e da contagem de retenção/hoarding.",
             "Cobertura de action_context conta matched/ambiguous/unmatched nos registros recebidos; contextos sem qualquer evento de ação precisam ser contados pelo auditor de trilha, pois não existem nesta entrada.",
