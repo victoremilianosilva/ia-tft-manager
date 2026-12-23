@@ -854,3 +854,44 @@ def test_strategy_sampling_returns_masked_decision_logits_and_probabilities():
     assert mask.gather(1, result["actions"].unsqueeze(-1)).all()
     selected_probability = result["probabilities"].gather(1, result["actions"].unsqueeze(-1)).squeeze(-1)
     torch.testing.assert_close(result["logprobs"], selected_probability.log())
+
+
+
+def test_strategy_head_receives_current_economy_and_future_target_level_features():
+    policy, obs, semantic, _ = _policy_and_semantic(batch_size=1, hidden_size=16)
+    masks = _complete_mask_bundle({}, batch_size=1)
+    recurrent = torch.zeros(1, policy.recurrent_hidden_size)
+    strategy_inputs = []
+    hook = policy.strategy_head.register_forward_pre_hook(
+        lambda _module, inputs: strategy_inputs.append(inputs[0].detach().clone())
+    )
+
+    current = {
+        key: value.clone() if isinstance(value, torch.Tensor) else value
+        for key, value in semantic.items()
+    }
+    current["numeric"][:, 5] = 0.25  # current gold
+    current["numeric"][:, 70] = 1.0  # future target-level plan available
+    current["numeric"][:, 71] = 0.6  # selected target level
+
+    changed_projection = {
+        key: value.clone() if isinstance(value, torch.Tensor) else value
+        for key, value in current.items()
+    }
+    changed_projection["numeric"][:, 71] = 0.9
+
+    with torch.no_grad():
+        policy.get_action_and_value(
+            obs, masks=masks, deterministic=True, semantic_state=current,
+            recurrent_state=recurrent, episode_start=torch.tensor([True]),
+            return_strategy_decision=True,
+        )
+        policy.get_action_and_value(
+            obs, masks=masks, deterministic=True, semantic_state=changed_projection,
+            recurrent_state=recurrent, episode_start=torch.tensor([True]),
+            return_strategy_decision=True,
+        )
+    hook.remove()
+
+    assert len(strategy_inputs) == 2
+    assert not torch.allclose(strategy_inputs[0], strategy_inputs[1])
