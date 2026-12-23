@@ -691,6 +691,13 @@ class DiskBackedJsonEntries:
                 "CREATE TABLE entries (ordinal INTEGER PRIMARY KEY, player_key TEXT NOT NULL, "
                 "sequence_key INTEGER, step_key INTEGER, payload TEXT NOT NULL)"
             )
+            # Player audits replay the active-entry stream through several
+            # independent analyses. Keep this ordering indexed so each replay
+            # does not sort the full payload table into a temporary B-tree.
+            self._connection.execute(
+                "CREATE INDEX entries_sequence_order "
+                "ON entries(sequence_key, step_key, ordinal)"
+            )
         except BaseException:
             self._temporary.cleanup()
             raise
