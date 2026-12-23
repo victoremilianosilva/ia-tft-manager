@@ -1026,6 +1026,7 @@ class RolloutBuffer:
                 or native_metadata.get("contract_version") != 4
                 or native_metadata.get("reward_contract_id") != "tft.ppo.native-reward-components"
                 or native_metadata.get("reward_contract_version") != 1
+                or native_metadata.get("reward_components_validated") is not True
             ):
                 raise ValueError("Unsupported native rollout transition/reward contract.")
             if (
@@ -1052,17 +1053,10 @@ class RolloutBuffer:
                     or reward_values.dtype != np.float32
                     or reward_values.shape != expected_reward_shape
                     or not reward_values.flags.c_contiguous
-                    or not np.isfinite(reward_values).all()
                 ):
                     raise ValueError(
                         f"Native rollout reward component {reward_name!r} is invalid or misaligned."
                     )
-            if not np.allclose(
-                reward_components["total"],
-                reward_components["action"] + reward_components["combat"] + reward_components["placement"],
-                rtol=0.0, atol=1e-5,
-            ):
-                raise ValueError("Native rollout reward components do not sum to the native total.")
             if self.num_envs % PLAYERS_PER_LOBBY != 0:
                 raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
             lobby_count = self.num_envs // PLAYERS_PER_LOBBY
