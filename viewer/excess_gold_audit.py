@@ -660,6 +660,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "gold_over_50_spend_count": 0,
         "gold_over_50_retention_count": 0,
         "urgency_count": 0,
+        "win_streak_context_count": 0,
+        "loss_streak_context_count": 0,
         "actionable_opportunity_count": 0,
         "economic_reward_sum": 0.0,
         "economic_reward_count": 0,
@@ -694,6 +696,12 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             and row["action"] in {"PASS", "HOLD"}
         )
         aggregate["urgency_count"] += int(bool(row["urgency_evidence"]))
+        aggregate["win_streak_context_count"] += int(
+            row.get("win_streak") is not None and row["win_streak"] >= 2
+        )
+        aggregate["loss_streak_context_count"] += int(
+            row.get("loss_streak") is not None and row["loss_streak"] >= 2
+        )
         aggregate["actionable_opportunity_count"] += int(
             bool(row["xp_opportunity"] or row["shop_opportunities"])
         )
@@ -1107,8 +1115,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Seleção PPO e comportamento econômico por estratégia",
         "",
-        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | Urgência | Oportunidades | Reward econômico médio | Strategic coherence médio |",
-        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Reward econômico médio | Strategic coherence médio |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         action_counts = ", ".join(
@@ -1123,6 +1131,7 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['boundary_selection_count']} | {metrics['conditioned_decision_count']} | "
             f"{action_counts} | {metrics['gold_over_50_spend_count']} | "
             f"{metrics['gold_over_50_retention_count']} | {metrics['urgency_count']} | "
+            f"{metrics['win_streak_context_count']} | {metrics['loss_streak_context_count']} | "
             f"{metrics['actionable_opportunity_count']} | {economic_label} | {coherence_label} |"
         )
     lines.extend([
