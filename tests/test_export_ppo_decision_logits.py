@@ -52,7 +52,7 @@ def _session(path):
                     "strategy_mask": [True, True, True, True, True],
                     "strategy_pre_mask_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
                     "strategy_head_input_contract": "tft.ppo.strategy-head-input.v1",
-                    "strategy_head_input": [0.1, 0.2, 0.3, 0.4],
+                    "strategy_head_input": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7],
                     "strategy_recurrent_features": [0.1, 0.2],
                     "strategy_previous_id_input": -1,
                     "sampling_status": "sampled_at_boundary",
@@ -89,7 +89,7 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert row["strategy"]["mask"] == [True, True, True, True, True]
     assert row["strategy"]["pre_mask_logits"][2] == 1.4
     assert row["strategy"]["head_input_contract"] == "tft.ppo.strategy-head-input.v1"
-    assert row["strategy"]["head_input"] == [0.1, 0.2, 0.3, 0.4]
+    assert row["strategy"]["head_input"] == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]
     assert row["strategy"]["sampling_status"] == "sampled_at_boundary"
     assert row["strategy"]["provenance_status"] == "complete"
     assert row["executed_action_name"] == "PASS"
