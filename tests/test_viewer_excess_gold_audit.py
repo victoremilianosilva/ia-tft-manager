@@ -709,3 +709,35 @@ def test_detailed_economic_reward_is_linked_to_the_same_policy_action_and_reward
     assert row["economic_reward"]["causal_action_event_id"] == row["reward_trace"]["source_action_event_id"]
     assert row["reward_trace"]["economy"] == row["economic_reward"]["total"]
     assert row["economic_reward"]["reward_trace_consistent"] is True
+
+
+
+def test_xp_opportunity_requires_target_level_to_be_delivered_to_policy():
+    record = _record(
+        gold=120, action="PASS", buy_legal=False, shop_legal=False,
+        useful_shop_candidate=False, xp_legal=True, level=7, target_level=8,
+    )
+    record["ppo"]["composition_plan"]["policy_delivery"][
+        "target_level_in_semantic_encoder"
+    ] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["xp_opportunity"] is False
+    assert row["retention_assessment"] == "inconclusive"
+
+
+def test_shop_opportunity_requires_the_expected_semantic_contract_version():
+    record = _record(
+        gold=120, action="PASS", buy_legal=True, shop_legal=True,
+        useful_shop_candidate=True, xp_legal=False,
+    )
+    record["ppo"]["semantic_input"]["contract_version"] += 1
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["shop_opportunities"] == []
+    assert row["shop_opportunity_status"] == "semantic_candidates_unavailable"
+    assert row["retention_assessment"] == "inconclusive"
