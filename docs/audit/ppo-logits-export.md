@@ -42,7 +42,7 @@ RewardManager não é reconstruído a partir de logs Viewer sem identidade de tr
 
 Training already receives the native per-player reward carriers `rewards`, `action_rewards`, `combat_rewards`, and `placement_rewards`. The transition builder validates those immutable arrays and copies only the four tiny [lobby, player] scalar carriers into one compact owner, avoiding retention of the much larger native auto-reset snapshot. RolloutBuffer retains the compact owner alongside the exact decision/next-state identities and native ActionContext. No tensor copy, host/device transfer, or per-action serialization is added.
 
-The versioned transition sidecar (`tft.native-rollout-transition` v4) validates that all four reward arrays are finite, contiguous float32 [lobby, player] carriers and that:
+The opt-in versioned transition sidecar (`tft.native-rollout-transition` v4; default remains v3) validates that all four reward arrays are finite, contiguous float32 [lobby, player] carriers and that:
 
 `total = action + combat + placement`
 
@@ -57,7 +57,7 @@ $env:TFT_PPO_ROLLOUT_AUDIT_PATH = "artifacts\audit\ppo_rollout_strategy_reward.j
 
 At each completed update boundary, after temporal attribution has been finalized, the exporter appends JSONL transition records and a Markdown per-update summary. The JSONL distinguishes native reward components from the final PPO reward after temporal attribution, preserves the action event's RewardManager evidence, links each action row to its exact strategy boundary, and separates requested from effective action/execution status. It also includes causal TemporalEvents when they explicitly reference the ActionOutcomeEvent.
 
-When `TFT_PPO_ROLLOUT_AUDIT_PATH` is unset, the exporter is not imported or called and no audit file is written. The Evaluator is never accessed. This is diagnostic evidence, not a reward change or causal claim; only the three native top-level reward components are decomposed in the PPO carrier, while individual RewardManager terms are retained from their versioned ActionOutcomeEvent evidence.
+When `TFT_PPO_ROLLOUT_AUDIT_PATH` is unset, the exporter is not imported or called, no reward carrier is copied into RolloutBuffer, and no audit file is written. The Evaluator is never accessed. This is diagnostic evidence, not a reward change or causal claim; only the three native top-level reward components are decomposed in the PPO carrier, while individual RewardManager terms are retained from their versioned ActionOutcomeEvent evidence.
 
 
 Each rollout JSONL row is also bound to the existing training-run manifest:
