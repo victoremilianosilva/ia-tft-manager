@@ -751,6 +751,7 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "boundary_selection_count": 0,
         "conditioned_decision_count": 0,
         "action_counts": Counter(),
+        "assessment_counts": Counter(),
         "gold_over_50_spend_count": 0,
         "gold_over_50_retention_count": 0,
         "urgency_count": 0,
@@ -771,6 +772,9 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         strategy_selection_status_counts[selection_status] += 1
         aggregate["decision_count"] += 1
         aggregate["action_counts"][row["action"]] += 1
+        aggregate["assessment_counts"][
+            row["strategy_economic_assessment"]["status"]
+        ] += 1
         aggregate["valid_selection_count"] += int(selection_status in {
             "valid_ppo_selection_at_boundary", "valid_strategy_persistence",
         })
@@ -813,8 +817,12 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
     strategy_metrics = {}
     for name, aggregate in sorted(strategy_aggregates.items()):
         strategy_metrics[name] = {
-            **{key: value for key, value in aggregate.items() if key != "action_counts"},
+            **{
+                key: value for key, value in aggregate.items()
+                if key not in {"action_counts", "assessment_counts"}
+            },
             "action_counts": dict(sorted(aggregate["action_counts"].items())),
+            "assessment_counts": dict(sorted(aggregate["assessment_counts"].items())),
             "economic_reward_mean": (
                 aggregate["economic_reward_sum"] / aggregate["economic_reward_count"]
                 if aggregate["economic_reward_count"] else None
@@ -1210,8 +1218,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Seleção PPO e comportamento econômico por estratégia",
         "",
-        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Reward econômico médio | Strategic coherence médio |",
-        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
+        "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---|---:|---:|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         action_counts = ", ".join(
@@ -1221,17 +1229,21 @@ def format_excess_gold_audit(audit: dict) -> str:
         coherence_mean = metrics["strategic_coherence_reward_mean"]
         economic_label = f"{economic_mean:.5f}" if economic_mean is not None else "—"
         coherence_label = f"{coherence_mean:.5f}" if coherence_mean is not None else "—"
+        assessment_counts = ", ".join(
+            f"{status}:{count}" for status, count in metrics["assessment_counts"].items()
+        ) or "—"
         lines.append(
             f"| {name} | {metrics['decision_count']} | {metrics['valid_selection_count']} | "
             f"{metrics['boundary_selection_count']} | {metrics['conditioned_decision_count']} | "
             f"{action_counts} | {metrics['gold_over_50_spend_count']} | "
             f"{metrics['gold_over_50_retention_count']} | {metrics['urgency_count']} | "
             f"{metrics['win_streak_context_count']} | {metrics['loss_streak_context_count']} | "
-            f"{metrics['actionable_opportunity_count']} | {economic_label} | {coherence_label} |"
+            f"{metrics['actionable_opportunity_count']} | {assessment_counts} | "
+            f"{economic_label} | {coherence_label} |"
         )
     lines.extend([
         "",
-        "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
+        "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A coerência econômica usa apenas sinais observáveis e inconclusivos permanecem explicitamente separados. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
         "",
         "## Avaliação da retenção de excesso",
         "",
