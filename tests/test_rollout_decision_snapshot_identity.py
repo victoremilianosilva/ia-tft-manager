@@ -245,6 +245,13 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert retained["action_contexts"][0]["action_mask_contract_id"] == "tft.engine.action-mask"
     assert retained["action_contexts"][0]["action_mask_layout"] is action_context["action_mask_layout"]
     assert retained["action_contexts"][0]["action_outcome_events"] is action_context["action_outcome_events"]
+    action_event = action_context["action_outcome_events"][3]
+    original_source_sequence = action_event["source_player_decision_sequence"]
+    action_event["source_player_decision_sequence"] = 999
+    with pytest.raises(ValueError, match="exact PPO transition identity"):
+        buffer.get_transition_metadata(0, 3)
+    action_event["source_player_decision_sequence"] = original_source_sequence
+
     assert retained["action_contexts"][0]["temporal_events"] is action_context["temporal_events"]
 
     transition = buffer.get_transition_metadata(0, 3)
