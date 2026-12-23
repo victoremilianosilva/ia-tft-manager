@@ -228,10 +228,26 @@ def _decision_record(record: dict) -> dict | None:
     reward_components = _mapping(reward_trace.get("raw_components"))
     reward_presence = _mapping(reward_trace.get("component_presence"))
     reward_sources = _mapping(reward_trace.get("component_sources"))
+    economic_reward = _mapping(ppo.get("economic_contextual_reward"))
+    economic_reward_record = {
+        "contract_id": economic_reward.get("contract_id"),
+        "contract_version": economic_reward.get("contract_version"),
+        "evidence_available": economic_reward.get("evidence_available"),
+        "evaluator_independent": economic_reward.get("evaluator_independent"),
+        "ppo_reward_applied": economic_reward.get("ppo_reward_applied"),
+        "interest": _number(economic_reward.get("interest")),
+        "xp": _number(economic_reward.get("xp")),
+        "shop_opportunity": _number(economic_reward.get("shop_opportunity")),
+        "total": _number(economic_reward.get("total")),
+        "causal_action_event_id": economic_reward.get("causal_action_event_id"),
+    } if economic_reward else None
     reward_trace_link = {
         "contract_id": reward_trace.get("contract_id"),
         "contract_version": reward_trace.get("contract_version"),
         "source_action_event_id": reward_trace.get("source_action_event_id"),
+        "economy": _number(reward_components.get("economy")),
+        "economy_status": reward_presence.get("economy"),
+        "economy_source_event_id": reward_sources.get("economy"),
         "opportunity_cost": _number(reward_components.get("opportunity_cost")),
         "opportunity_cost_status": reward_presence.get("opportunity_cost"),
         "opportunity_cost_source_event_id": reward_sources.get("opportunity_cost"),
@@ -345,7 +361,9 @@ def _decision_record(record: dict) -> dict | None:
         "board_power_after": board_power_after,
         "immediate_benefit_evidence": immediate_benefit_evidence,
         "loss_streak": loss_streak,
+        "win_streak": _number(economy.get("win_streak")),
         "strategy": strategy.get("active_strategy"),
+        "economic_reward": economic_reward_record,
         "composition": delivery.get("composition_identity"),
         "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
@@ -485,6 +503,40 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         else:
             status = "no_excess_available"
         item["classification"] = status
+        assessment = "not_applicable"
+        assessment_evidence = []
+        if gold > INTEREST_CAP_GOLD and action in {"PASS", "HOLD"}:
+            assessment = "inconclusive"
+            if status == "excess_retained_with_evidenced_opportunity":
+                assessment = "opportunity_confirmed"
+                if item["xp_opportunity"]:
+                    assessment_evidence.append("legal_buy_xp_with_delivered_future_target")
+                if item["shop_opportunities"]:
+                    assessment_evidence.append("affordable_actionable_shop_candidate")
+            elif status == "retention_aligned_with_future_target_level":
+                assessment = "justified_by_explicit_future_plan"
+                assessment_evidence.extend([
+                    "active_strategy_ACCUMULATE_RESOURCES",
+                    "target_level_above_current_level",
+                    "target_level_delivered_to_policy",
+                    "no_urgency_evidence",
+                ])
+            else:
+                if item["delivery"]["reserve_features_status"] != "delivered":
+                    assessment_evidence.append("reserve_feature_delivery_unavailable")
+                if item["shop_opportunity_status"] in {
+                    "legal_shop_masks_unavailable", "semantic_candidates_unavailable",
+                    "candidate_evidence_incomplete",
+                }:
+                    assessment_evidence.append("shop_opportunity_evidence_incomplete")
+                if not item["xp_opportunity"] and not item["shop_opportunities"]:
+                    assessment_evidence.append("no_opportunity_confirmed_from_available_evidence")
+                if item["urgency_evidence"]:
+                    assessment_evidence.extend(
+                        "urgency_" + reason for reason in item["urgency_evidence"]
+                    )
+        item["retention_assessment"] = assessment
+        item["retention_assessment_evidence"] = assessment_evidence
         status_counts[status] += 1
         key = (
             item["identity"]["match_id"],
@@ -586,6 +638,15 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "planned_retention_decisions": sum(
                 r["classification"] == "retention_aligned_with_future_target_level" for r in rows
             ),
+            "retention_opportunities_confirmed": sum(
+                r["retention_assessment"] == "opportunity_confirmed" for r in rows
+            ),
+            "retention_justified_by_explicit_future_plan": sum(
+                r["retention_assessment"] == "justified_by_explicit_future_plan" for r in rows
+            ),
+            "retention_inconclusive": sum(
+                r["retention_assessment"] == "inconclusive" for r in rows
+            ),
             "excess_non_economic_action_decisions": sum(
                 r["classification"] == "excess_retained_non_economic_action" for r in rows
             ),
@@ -629,6 +690,8 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
             "Registros inválidos, sem evidência suficiente e duplicados são contabilizados separadamente; não são silenciosamente tratados como decisões válidas.",
             "A entrega da feature é reconstruída do semantic v9 capturado e da fórmula do encoder; isso não prova que os pesos aprenderam a usá-la.",
             "Recomendações do Evaluator e Controller permanecem diagnósticos e nunca são usadas como alvo.",
+            "Retenção justificada significa alinhamento observável com ACCUMULATE_RESOURCES e target level entregue; não prova que esperar foi a ação ótima. Ausência de oportunidade confirmada permanece inconclusiva, não justificativa.",
+            "A recompensa econômica é reportada pelos componentes nativos interest/XP/shop_opportunity e vinculada ao mesmo ActionOutcomeEvent; quando o breakdown detalhado não está presente, o total do reward trace não é expandido por inferência.",
         ],
     }
 
@@ -826,6 +889,9 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "reward_trace": _mapping(
                                 _mapping(payload.get("reward_audit")).get("player_reward")
                             ).get("reward_trace"),
+                            "economic_contextual_reward": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("economic_contextual_reward"),
                         },
                     })
     return result
