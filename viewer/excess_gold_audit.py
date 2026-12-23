@@ -528,7 +528,7 @@ def _decision_record(record: dict) -> dict | None:
             xp_opportunity
             or (opportunities and opportunity_status == "available")
         ),
-        opportunity_status == "available" and (
+        opportunity_status in {"available", "buy_not_legal"} and (
             not xp_legal or delivery["target_level_status"] == "delivered"
         ),
         immediate_benefit_evidence,
