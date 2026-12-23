@@ -1571,7 +1571,10 @@ class Trainer:
             if rollout_audit_path:
                 from ppo_rollout_audit import append_rollout_audit
                 append_rollout_audit(
-                    rollout, rollout_audit_path, update=int(update)
+                    rollout,
+                    rollout_audit_path,
+                    update=int(update),
+                    training_run_manifest=self.training_run_manifest,
                 )
 
             # ========================================================
