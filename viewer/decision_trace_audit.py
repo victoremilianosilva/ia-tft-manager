@@ -464,6 +464,7 @@ def build_end_to_end_decision_trace(
             records = []
 
     statuses: Counter[str] = Counter()
+    target_level_status_reasons: Counter[str] = Counter()
     evidence_counts: dict[str, Counter[str]] = defaultdict(Counter)
     by_player: dict[str, Counter[str]] = defaultdict(Counter)
     by_round: dict[str, Counter[str]] = defaultdict(Counter)
@@ -984,6 +985,19 @@ def build_end_to_end_decision_trace(
         statuses[composition_status] += 1
         statuses[plan_status] += 1
         statuses["target_level_" + target_level_status] += 1
+        target_level_record = composition_plan_context.get("target_level")
+        if not isinstance(target_level_record, dict):
+            target_level_record = {}
+        target_level_reason = (
+            target_level_record.get("reason")
+            or target_level_record.get("revision_reason")
+            or target_level_record.get("stale_reason")
+            or target_level_record.get("availability_reason")
+            or "reason_unavailable"
+        )
+        target_level_status_reasons[
+            str(target_level_status) + ":" + str(target_level_reason)
+        ] += 1
         statuses["strategy_" + strategy_status] += 1
         statuses["controller_shadow_" + controller_shadow["status"]] += 1
         statuses[outcome_status] += 1
@@ -1228,6 +1242,7 @@ def build_end_to_end_decision_trace(
         },
         "composition_plan_metrics": {
             "counts": dict(plan_counts),
+            "target_level_status_reasons": dict(target_level_status_reasons),
             "target_level_revisions": dict(plan_revisions),
             "transitions": dict(plan_transitions),
             "by_player": {key: dict(value) for key, value in plan_by_player.items()},
@@ -1331,6 +1346,9 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     lines.extend(["", "## Composição e nível-alvo entregues à policy", ""])
     for name, count in sorted((plan_metrics.get("counts") or {}).items()):
         lines.append(f"- {name}: {count}")
+    lines.append("- Status do target-level por motivo:")
+    for reason, count in sorted((plan_metrics.get("target_level_status_reasons") or {}).items()):
+        lines.append(f"  - {reason}: {count}")
     for reason, count in sorted((plan_metrics.get("target_level_revisions") or {}).items()):
         lines.append(f"- Revisão de nível-alvo ({reason}): {count}")
     for name, count in sorted((plan_metrics.get("transitions") or {}).items()):
