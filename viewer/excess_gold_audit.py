@@ -1165,7 +1165,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Entrega de features e proveniência por decisão",
         "",
-        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Seleção estratégia | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
+        "| Partida | Jogador | Stage/round | Seq. jogador | Ouro | Ouro pré-juros | Juros antes→depois | Excesso | Feature excesso | Estratégia PPO | Seleção estratégia | Plano futuro PPO | Metadados future projection | Composição@versão | Nível-alvo | Ação | Ações legais | Oportunidade evidenciada | RewardTrace opp. cost/status | Origem | Validada | Benefício imediato | Gasto abaixo do teto de juros | Resultado posterior | Classificação | Avaliação retenção |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---|---|---|---|---|---|---|---|---|---|",
     ])
     for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
@@ -1203,6 +1203,8 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row['excess_before']:.0f} | {delivery.get('gold_above_50_normalized') if delivery.get('gold_above_50_normalized') is not None else '—'} | "
                 f"{row.get('strategy') or '—'} | "
                 f"{(row.get('strategy_selection') or {}).get('status', '—')} | "
+                f"{row.get('future_projection_policy_status') or '—'} | "
+                f"{_mapping(row.get('future_projection_metadata')).get('status') or '—'} | "
                 f"{(str(row.get('composition')) + '@' + str(row.get('composition_version'))) if row.get('composition') else '—'} | "
                 f"{row.get('target_level') or '—'} | {row.get('proposed_action') or '—'} → {row['action']} | "
                 f"{', '.join(row.get('legal_action_types') or []) or '—'} | "
