@@ -102,12 +102,23 @@ def test_native_lobby_experience_reaches_gae_and_updates_policy(
     assert torch.isfinite(rollout.dones[:2]).all()
     assert bool(rollout._mask_buffer[:2].any(dim=-1).all())
 
-    # The native transition sidecar pins decision/next-state identities and
-    # the C++ action-event carrier for each lobby in each rollout step.
+    # The native transition sidecar binds decision/next-state identities,
+    # C++ action events and compact native reward decomposition per lobby.
     assert len(captured["metadata"]) == 2
     for metadata in captured["metadata"]:
         assert metadata["contract_id"] == "tft.native-rollout-transition"
-        assert metadata["contract_version"] == 3
+        assert metadata["contract_version"] == 4
+        assert metadata["reward_contract_id"] == "tft.ppo.native-reward-components"
+        assert metadata["reward_components_validated"] is True
+        assert len(metadata["reward_components"]["total"]) == 1
+        np.testing.assert_allclose(
+            metadata["reward_components"]["total"],
+            metadata["reward_components"]["action"]
+            + metadata["reward_components"]["combat"]
+            + metadata["reward_components"]["placement"],
+            rtol=0.0,
+            atol=1e-5,
+        )
         assert len(metadata["decision_identities"]) == 8
         assert len(metadata["next_identities"]) == 8
         assert len(metadata["action_contexts"]) == 1
