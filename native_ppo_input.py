@@ -615,6 +615,7 @@ def build_native_rollout_transition_metadata(
         "contract_version": 4,
         "reward_contract_id": "tft.ppo.native-reward-components",
         "reward_contract_version": 1,
+        "reward_components_validated": True,
         "reward_components": retained_rewards,
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
