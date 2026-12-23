@@ -35,11 +35,19 @@ _EVENT_PREFIXES = (
 def _compact_event(event: Any) -> dict[str, Any] | None:
     if not isinstance(event, Mapping):
         return None
-    return {
-        str(key): value
-        for key, value in event.items()
-        if key in _EVENT_CORE_FIELDS or str(key).startswith(_EVENT_PREFIXES)
-    }
+    compact = {}
+    for key, value in event.items():
+        name = str(key)
+        reward_contract_evidence = name.endswith((
+            "_reward", "_evidence_available", "_contract_id", "_contract_version"
+        ))
+        scalar_reward_context = (
+            name.startswith(_EVENT_PREFIXES)
+            and (value is None or isinstance(value, (str, int, float, bool)))
+        )
+        if name in _EVENT_CORE_FIELDS or reward_contract_evidence or scalar_reward_context:
+            compact[name] = value
+    return compact
 
 
 def _temporal_outcomes(action_context: Mapping[str, Any], event_id: str) -> list[dict[str, Any]]:
