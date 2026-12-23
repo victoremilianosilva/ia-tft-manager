@@ -836,6 +836,7 @@ def test_strategy_economic_cross_tab_keeps_economic_and_trait_coherence_rewards_
     assert "a reward econômica seja condicionada ao rótulo" in markdown
     assert "PRESERVE_WIN_STREAK" in markdown
     assert "ACCUMULATE_RESOURCES" in markdown
+    assert "retention_with_confirmed_opportunity" in markdown
     assert "target_level_semantic_feature_delivered" in markdown
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
     assert row["future_projection_metadata"]["status"] == "provided"
