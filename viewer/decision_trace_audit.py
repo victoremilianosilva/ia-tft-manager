@@ -913,6 +913,7 @@ def build_end_to_end_decision_trace(
                 },
                 "state_before": action_event.get("state_before"),
                 "state_after": action_event.get("state_after"),
+                "unit_changes": action_event.get("unit_changes") or {},
                 "economic_diagnostics": action_event.get("economic_diagnostics") or {},
                 "legal_action_audit": action_event.get("legal_action_audit") or {},
                 "economy_context": {
@@ -1172,7 +1173,21 @@ def build_end_to_end_decision_trace(
                 action_relation = "no_direct_unit_action"
             else:
                 action_relation = "action_relation_unknown"
-            observed_change = "not_available_in_decision_trace; consult_purchase_unit_lifecycle_audit"
+            unit_changes = ppo_payload.get("unit_changes") or {}
+            added_ids = {
+                str(item.get("champion_id")) for item in unit_changes.get("added", [])
+                if isinstance(item, dict) and item.get("champion_id") is not None
+            }
+            removed_ids = {
+                str(item.get("champion_id")) for item in unit_changes.get("removed", [])
+                if isinstance(item, dict) and item.get("champion_id") is not None
+            }
+            if champion_key is not None and champion_key in added_ids:
+                observed_change = "unit_added"
+            elif champion_key is not None and champion_key in removed_ids:
+                observed_change = "unit_removed"
+            else:
+                observed_change = "no_matching_add_or_remove_delta_observed"
             composition_intent_counts[intent_name] += 1
             composition_intent_action_counts[intent_name][action_name] += 1
             composition_intent_rows.append({
