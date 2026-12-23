@@ -69,10 +69,33 @@ def _temporal_outcomes(action_context: Mapping[str, Any], event_id: str) -> list
     return result
 
 
-def iter_rollout_transition_records(rollout, *, update: int):
+def _training_provenance(manifest: Mapping[str, Any] | None) -> dict[str, Any]:
+    if not isinstance(manifest, Mapping):
+        return {"status": "not_persisted"}
+    source = manifest.get("source", {})
+    engine = manifest.get("engine", {})
+    policy = manifest.get("policy", {})
+    return {
+        "status": "manifest_bound",
+        "manifest_sha256": manifest.get("manifest_sha256"),
+        "identity_sha256": manifest.get("identity_sha256"),
+        "source_revision": source.get("revision") if isinstance(source, Mapping) else None,
+        "engine_artifact_sha256": engine.get("artifact_sha256") if isinstance(engine, Mapping) else None,
+        "initial_policy_state_sha256": manifest.get("initial_policy_state_sha256"),
+        "seed": manifest.get("seed"),
+        "policy_architecture_version": policy.get("architecture_version") if isinstance(policy, Mapping) else None,
+        "checkpoint_hash": None,
+        "checkpoint_hash_status": "not_computed_per_update_to_avoid_hot_path_cost",
+    }
+
+
+def iter_rollout_transition_records(
+    rollout, *, update: int, training_run_manifest: Mapping[str, Any] | None = None
+):
     """Yield exact per-agent transitions with their strategy source and rewards."""
     if isinstance(update, bool) or not isinstance(update, int) or update < 0:
         raise ValueError("update must be a non-negative integer")
+    provenance = _training_provenance(training_run_manifest)
     for step_index in range(int(rollout.ptr)):
         for env_index in range(int(rollout.num_envs)):
             transition = rollout.get_transition_metadata(step_index, env_index)
@@ -108,6 +131,8 @@ def iter_rollout_transition_records(rollout, *, update: int):
             record = {
                 "schema": "tft.ppo.strategy-reward-transition.v1",
                 "update": update,
+                "policy_update_before_optimization": max(0, update - 1),
+                "training_provenance": provenance,
                 "rollout_step": step_index,
                 "agent_index": env_index,
                 "decision_identity": identity,
@@ -146,11 +171,19 @@ def iter_rollout_transition_records(rollout, *, update: int):
             yield record
 
 
-def append_rollout_audit(rollout, path: str | Path, *, update: int) -> int:
+def append_rollout_audit(
+    rollout,
+    path: str | Path,
+    *,
+    update: int,
+    training_run_manifest: Mapping[str, Any] | None = None,
+) -> int:
     """Append one completed rollout to JSONL and a compact per-update Markdown report."""
     target = Path(path).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
-    records = list(iter_rollout_transition_records(rollout, update=update))
+    records = list(iter_rollout_transition_records(
+        rollout, update=update, training_run_manifest=training_run_manifest
+    ))
     if not records:
         return 0
 
@@ -170,6 +203,9 @@ def append_rollout_audit(rollout, path: str | Path, *, update: int) -> int:
         f"# PPO strategy/reward provenance — update {update}",
         "",
         f"- Transition rows: {len(records)}",
+        f"- Training manifest: {(records[0].get('training_provenance') or {}).get('manifest_sha256') or 'unavailable'}",
+        f"- Policy update used for this rollout: {records[0].get('policy_update_before_optimization')}",
+        "- Per-update checkpoint hashing is intentionally omitted to avoid copying the full model state on the training path.",
         f"- Exact action-event correlations: {sum(row['correlation_status'] == 'exact' for row in records)}",
         f"- Rows without strategy source: {sum(row['strategy_source'] is None for row in records)}",
         "- Native reward components are the exact Engine carriers: total = action + combat + placement.",
