@@ -563,6 +563,8 @@ class NativePPOInputBatch:
 def build_native_rollout_transition_metadata(
     decision_input: NativePPOInputBatch,
     next_input: NativePPOInputBatch,
+    *,
+    reward_components: Mapping[str, np.ndarray],
 ) -> dict:
     """Pair one decision carrier with the native StepResult and next-state carriers."""
     if not isinstance(decision_input, NativePPOInputBatch) or not isinstance(
@@ -581,10 +583,39 @@ def build_native_rollout_transition_metadata(
         raise ValueError("Native StepResult must provide one compact action context per lobby.")
     if len(decision_input.identities) != len(next_input.identities):
         raise ValueError("Native rollout decision and next-state player rows must align.")
+    if not isinstance(reward_components, Mapping):
+        raise TypeError("Native rollout reward components must be a mapping.")
+    expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
+    required_reward_fields = ("total", "action", "combat", "placement")
+    retained_rewards = {}
+    for name in required_reward_fields:
+        values = reward_components.get(name)
+        if (
+            not isinstance(values, np.ndarray)
+            or values.dtype != np.float32
+            or values.shape != expected_reward_shape
+            or not values.flags.c_contiguous
+        ):
+            raise ValueError(
+                f"Native rollout reward component {name!r} must be contiguous float32 "
+                f"{expected_reward_shape}."
+            )
+        if not np.isfinite(values).all():
+            raise ValueError(f"Native rollout reward component {name!r} contains non-finite values.")
+        retained_rewards[name] = values
+    if not np.allclose(
+        retained_rewards["total"],
+        retained_rewards["action"] + retained_rewards["combat"] + retained_rewards["placement"],
+        rtol=0.0, atol=1e-5,
+    ):
+        raise ValueError("Native rollout reward total diverges from action + combat + placement.")
 
     return {
         "contract_id": "tft.native-rollout-transition",
-        "contract_version": 3,
+        "contract_version": 4,
+        "reward_contract_id": "tft.ppo.native-reward-components",
+        "reward_contract_version": 1,
+        "reward_components": retained_rewards,
         "decision_identities": decision_input.identities,
         "decision_hashes": decision_input.hashes,
         "decision_entity_identity": decision_input.entity_identity,
