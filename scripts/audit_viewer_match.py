@@ -2521,9 +2521,13 @@ def audit_text(path: Path, report: dict, max_actions: int | None = None) -> None
     metrics["position_warning_classifications"] = dict(metrics["position_warning_classifications"])
     metrics["position_warning_occurrences_raw"] = sum(metrics["position_warnings_raw"].values())
     metrics["position_warning_occurrences_active"] = sum(metrics["position_warnings"].values())
+    classified_warning_count = sum(metrics["position_warning_classifications"].values())
     metrics["position_warning_occurrences_outside_active_window"] = (
         metrics["position_warning_classifications"].get("outside_active_action_window", 0)
         + metrics["position_warning_classifications"].get("repeated_outside_action_window", 0)
+    )
+    metrics["position_warning_occurrences_unprocessed"] = max(
+        0, metrics["position_warning_occurrences_raw"] - classified_warning_count
     )
     metrics["position_warning_occurrences_duplicate"] = (
         metrics["position_warning_classifications"].get("repeated_in_same_action_window", 0)
