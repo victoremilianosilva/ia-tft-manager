@@ -407,6 +407,9 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     assert metadata["reward_components_validated"] is True
     assert not np.shares_memory(metadata["reward_components"]["total"], rewards["total"])
     np.testing.assert_array_equal(metadata["reward_components"]["total"], rewards["total"])
+    default_metadata = build_native_rollout_transition_metadata(decision, next_input)
+    assert default_metadata["contract_version"] == 3
+    assert "reward_components" not in default_metadata
     assert metadata["decision_identities"] is decision.identities
     assert metadata["next_identities"] is next_input.identities
     assert metadata["action_contexts"] is next_input.rollout_action_contexts
