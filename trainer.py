@@ -1389,7 +1389,14 @@ class Trainer:
                 # Retain only the compact native transition provenance; the
                 # helper keeps Trainer and economic fine-tuning on one contract.
                 native_transition_metadata = build_native_rollout_transition_metadata(
-                    ppo_input, next_ppo_input
+                    ppo_input,
+                    next_ppo_input,
+                    reward_components={
+                        "total": native_rewards,
+                        "action": native_next_payload.get("action_rewards"),
+                        "combat": native_next_payload.get("combat_rewards"),
+                        "placement": native_next_payload.get("placement_rewards"),
+                    },
                 )
                 current_ppo_input = next_ppo_input
 
