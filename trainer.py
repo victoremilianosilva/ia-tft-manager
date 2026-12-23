@@ -901,6 +901,9 @@ class Trainer:
             "Preparando treinamento",
             total=total_updates,
         )
+        # Reward provenance capture is opt-in; default training retains the
+        # original v3 transition sidecar without reward-array copies.
+        rollout_audit_path = os.environ.get("TFT_PPO_ROLLOUT_AUDIT_PATH")
 
         for update in range(
             start,
@@ -1383,12 +1386,15 @@ class Trainer:
                 native_transition_metadata = build_native_rollout_transition_metadata(
                     ppo_input,
                     next_ppo_input,
-                    reward_components={
-                        "total": native_rewards,
-                        "action": native_next_payload.get("action_rewards"),
-                        "combat": native_next_payload.get("combat_rewards"),
-                        "placement": native_next_payload.get("placement_rewards"),
-                    },
+                    reward_components=(
+                        {
+                            "total": native_rewards,
+                            "action": native_next_payload.get("action_rewards"),
+                            "combat": native_next_payload.get("combat_rewards"),
+                            "placement": native_next_payload.get("placement_rewards"),
+                        }
+                        if rollout_audit_path else None
+                    ),
                 )
                 current_ppo_input = next_ppo_input
 
@@ -1567,7 +1573,6 @@ class Trainer:
             # rollout/update boundary, never per action or native Engine step.
             # Unset by default; records exact transition identities and native
             # reward carriers without changing PPO inputs or optimization.
-            rollout_audit_path = os.environ.get("TFT_PPO_ROLLOUT_AUDIT_PATH")
             if rollout_audit_path:
                 from ppo_rollout_audit import append_rollout_audit
                 append_rollout_audit(
