@@ -15,9 +15,9 @@ def _reward_path():
         / "lobby"
         / "TftEngine.cpp"
     ).read_text(encoding="utf-8")
-    start = source.index("// Reward Contract v1 deliberately")
+    start = source.index("// The action carrier is assembled after execution")
     end = source.index(
-        "// MiniTFTEnv.step() returns the action-specific reward directly.",
+        "// Refresh the native strategic owners independently",
         start,
     )
     return source, source[start:end]
