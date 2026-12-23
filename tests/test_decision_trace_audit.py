@@ -646,3 +646,50 @@ def test_temporal_outcome_does_not_cross_engine_episode_and_marks_missing_window
     assert temporal["status"] == "unobserved"
     assert temporal["terminal_status"] == "window_incomplete"
     assert temporal["coverage"]["missing"] == ["immediate", "next_round", "medium_term", "match_end"]
+
+
+def test_composition_intents_are_correlated_only_with_exact_ppo_decision_identity():
+    composition = {
+        "engine_match_id": 42, "player_id": 0, "round": 3,
+        "sequence": 901, "composition_id": "comp-a", "composition_version": 2,
+        "diagnostics": {"unit_intentions": [
+            {"champion_id": 10, "intent": "UPGRADE", "relation": "CORE",
+             "copies_owned": 2, "highest_star": 1, "target_star": 2},
+            {"champion_id": 22, "intent": "SEEK", "relation": "MISSING_TARGET"},
+        ]},
+    }
+    action = _action()
+    action["unit_changes"] = {"added": [{"champion_id": 22, "uuid": "new-copy"}], "removed": []}
+    action["reward_components"] = {"action": 0.15}
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [action], [composition], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    metrics = audit["composition_intent_action_metrics"]
+    assert metrics["intent_observation_count"] == 2
+    assert metrics["intent_counts"] == {"UPGRADE": 1, "SEEK": 1}
+    assert metrics["by_intent_and_ppo_action"] == {"UPGRADE": {"BUY": 1}, "SEEK": {"BUY": 1}}
+    examples = {item["champion_id"]: item for item in metrics["correlated_examples"]}
+    assert examples[10]["action_relation"] == "purchase_action"
+    assert examples[10]["observed_unit_change"] == "not_identified_in_unit_change_delta"
+    assert examples[22]["observed_unit_change"] == "unit_added"
+    assert examples[22]["action_reward"] == 0.15
+    assert examples[22]["interpretation"] == "exact_decision_correlation_not_causality"
+    assert "Intenção da composição × ação PPO" in format_end_to_end_decision_trace(audit)
+    assert "SEEK: BUY=1" in format_end_to_end_decision_trace(audit)
+
+
+def test_composition_intent_correlation_does_not_guess_when_exact_snapshot_is_missing():
+    composition = {
+        "engine_match_id": 42, "player_id": 0, "round": 3,
+        "sequence": 902, "composition_id": "comp-a", "composition_version": 2,
+        "diagnostics": {"unit_intentions": [{"champion_id": 10, "intent": "UPGRADE"}]},
+    }
+    audit = build_end_to_end_decision_trace(
+        {"records": [_evaluator_record()]}, [_action()], [composition], [],
+        decision_context_records=[_context()], match_id="session-a",
+    )
+    metrics = audit["composition_intent_action_metrics"]
+    assert metrics["intent_observation_count"] == 0
+    assert metrics["correlated_examples"] == []
+    assert metrics["decision_status_counts"] == {"composition_not_exactly_matched": 1}
