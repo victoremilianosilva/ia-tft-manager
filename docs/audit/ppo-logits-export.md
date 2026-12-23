@@ -58,3 +58,13 @@ $env:TFT_PPO_ROLLOUT_AUDIT_PATH = "artifacts\audit\ppo_rollout_strategy_reward.j
 At each completed update boundary, after temporal attribution has been finalized, the exporter appends JSONL transition records and a Markdown per-update summary. The JSONL distinguishes native reward components from the final PPO reward after temporal attribution, preserves the action event's RewardManager evidence, links each action row to its exact strategy boundary, and separates requested from effective action/execution status. It also includes causal TemporalEvents when they explicitly reference the ActionOutcomeEvent.
 
 When `TFT_PPO_ROLLOUT_AUDIT_PATH` is unset, the exporter is not imported or called and no audit file is written. The Evaluator is never accessed. This is diagnostic evidence, not a reward change or causal claim; only the three native top-level reward components are decomposed in the PPO carrier, while individual RewardManager terms are retained from their versioned ActionOutcomeEvent evidence.
+
+
+Each rollout JSONL row is also bound to the existing training-run manifest:
+manifest/identity hashes, source revision, native Engine artifact hash, seed,
+initial policy-state hash and policy architecture version. The policy update
+index used to collect the rollout is recorded. A per-update checkpoint hash is
+explicitly unavailable in this artifact: computing it would require copying and
+hashing the full model state on the training path, which this audit deliberately
+avoids. The manifest binding and update index must not be misrepresented as a
+per-update checkpoint hash.
