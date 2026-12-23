@@ -404,6 +404,7 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
     assert metadata["contract_id"] == "tft.native-rollout-transition"
     assert metadata["contract_version"] == 4
     assert metadata["reward_contract_id"] == "tft.ppo.native-reward-components"
+    assert metadata["reward_components_validated"] is True
     assert metadata["reward_components"]["total"] is rewards["total"]
     assert metadata["decision_identities"] is decision.identities
     assert metadata["next_identities"] is next_input.identities
