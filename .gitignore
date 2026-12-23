@@ -151,3 +151,7 @@ profiler_traces/
 *.trace.json
 torch-profiler-operators.json
 torch-profiler-operators.txt
+
+# Allow only the PPO decision-logits export JSONL from Viewer sessions.
+# All other generated Viewer session JSONL files remain ignored.
+!viewer/sessions/**/ppo_decision_logits.jsonl
