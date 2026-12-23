@@ -1354,6 +1354,7 @@ class TFTPolicy(nn.Module):
     def _sample_strategy_actions(
         self, recurrent_features, deterministic=False, strategy_mask=None,
         compute_entropy=True, previous_strategies=None, strategy_context=None,
+        include_diagnostics=False,
     ):
         """Sample strategy from recurrent state, prior intent, age and recent outcome."""
         if strategy_mask is None:
@@ -1367,15 +1368,17 @@ class TFTPolicy(nn.Module):
             )
         if strategy_context is not None and not torch.isfinite(strategy_context).all():
             raise ValueError("strategy_context must contain only finite values.")
-        logits = self._mask_logits(
-            self.strategy_head(self._strategy_features(
-                recurrent_features, previous_strategies, strategy_context
-            )),
-            strategy_mask,
+        # Keep the exact input to the strategy head available to Viewer diagnostics.
+        # The optional tensors are returned only for Viewer capture; training rollouts
+        # retain the previous lightweight payload and do not serialize this evidence.
+        strategy_head_input = self._strategy_features(
+            recurrent_features, previous_strategies, strategy_context
         )
+        pre_mask_logits = self.strategy_head(strategy_head_input)
+        logits = self._mask_logits(pre_mask_logits, strategy_mask)
         actions, distribution = self._sample_categorical(logits, deterministic)
         logprobs = distribution.log_prob(actions)
-        return {
+        result = {
             "actions": actions,
             "logprobs": logprobs,
             "entropy": distribution.entropy() if compute_entropy else torch.zeros_like(logprobs),
@@ -1385,6 +1388,21 @@ class TFTPolicy(nn.Module):
             "logits": logits.detach(),
             "probabilities": distribution.probs.detach(),
         }
+        if include_diagnostics:
+            result.update({
+                "pre_mask_logits": pre_mask_logits.detach(),
+                "head_input": strategy_head_input.detach(),
+                "recurrent_features": recurrent_features.detach(),
+                "previous_strategies": (
+                    previous_strategies.detach()
+                    if isinstance(previous_strategies, torch.Tensor) else None
+                ),
+                "strategy_context": (
+                    strategy_context.detach()
+                    if isinstance(strategy_context, torch.Tensor) else None
+                ),
+            })
+        return result
 
     def _composition_candidate_logits(
         self, recurrent_features, candidate_features, selected_strategies,
