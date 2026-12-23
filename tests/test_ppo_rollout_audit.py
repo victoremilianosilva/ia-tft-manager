@@ -120,6 +120,7 @@ def test_rollout_audit_links_strategy_action_native_reward_and_causal_event(tmp_
     assert record["training_provenance"]["source_revision"] == "e" * 40
     assert record["training_provenance"]["checkpoint_hash_status"].startswith("not_computed")
     assert record["policy_update_before_optimization"] == 6
+    assert record["outcome_snapshot_identity"]["decision_sequence"] == 11
     assert record["action_event_id"] == rollout.event_id
     assert record["correlation_status"] == "exact"
     assert record["reward_components"]["total"] == 0.6
