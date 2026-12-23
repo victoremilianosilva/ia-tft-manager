@@ -91,11 +91,26 @@ class _FakeRollout:
 
 def test_rollout_audit_links_strategy_action_native_reward_and_causal_event(tmp_path):
     rollout = _FakeRollout()
-    records = list(iter_rollout_transition_records(rollout, update=7))
+    manifest = {
+        "manifest_sha256": "c" * 64,
+        "identity_sha256": "d" * 64,
+        "source": {"revision": "e" * 40},
+        "engine": {"artifact_sha256": "f" * 64},
+        "initial_policy_state_sha256": "a" * 64,
+        "seed": 42,
+        "policy": {"architecture_version": 3},
+    }
+    records = list(iter_rollout_transition_records(
+        rollout, update=7, training_run_manifest=manifest
+    ))
 
     assert len(records) == 1
     record = records[0]
     assert record["strategy_source"]["strategy_name"] == "EMERGENCY_INVESTMENT"
+    assert record["training_provenance"]["manifest_sha256"] == "c" * 64
+    assert record["training_provenance"]["source_revision"] == "e" * 40
+    assert record["training_provenance"]["checkpoint_hash_status"].startswith("not_computed")
+    assert record["policy_update_before_optimization"] == 6
     assert record["action_event_id"] == rollout.event_id
     assert record["correlation_status"] == "exact"
     assert record["reward_components"]["total"] == 0.6
