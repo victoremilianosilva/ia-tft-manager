@@ -890,7 +890,7 @@ def test_strategy_head_receives_current_economy_recurrent_memory_and_future_targ
         ):
             policy.get_action_and_value(
                 obs, masks=masks, deterministic=True, semantic_state=state,
-                recurrent_state=memory, episode_start=torch.tensor([True]),
+                recurrent_state=memory, episode_start=torch.tensor([False]),
                 return_strategy_decision=True,
             )
     hook.remove()
