@@ -1306,6 +1306,24 @@ class RolloutBuffer:
                 else None
             )
             decision_identity = native["decision_identities"][env_index]
+            outcome_player_sequences = action_context.get("player_decision_sequences")
+            if (
+                not isinstance(outcome_player_sequences, Sequence)
+                or isinstance(outcome_player_sequences, (str, bytes))
+                or len(outcome_player_sequences) != PLAYERS_PER_LOBBY
+                or action_context.get("engine_instance_id") != decision_identity.get("engine_instance_id")
+                or action_context.get("episode_id") != decision_identity.get("episode_id")
+            ):
+                raise ValueError("Native outcome snapshot identity is incomplete or belongs to another episode.")
+            outcome_snapshot_identity = {
+                "engine_instance_id": action_context.get("engine_instance_id"),
+                "episode_id": action_context.get("episode_id"),
+                "decision_sequence": action_context.get("decision_sequence"),
+                "player_decision_sequence": outcome_player_sequences[player_index],
+                "player_id": decision_identity.get("player_id"),
+                "round": action_context.get("round"),
+                "stage": action_context.get("stage"),
+            }
             if isinstance(action_event, Mapping):
                 expected_event_id = (
                     f"{decision_identity.get('engine_instance_id')}/episode/"
@@ -1319,6 +1337,7 @@ class RolloutBuffer:
                     or action_event.get("episode_id") != decision_identity.get("episode_id")
                     or action_event.get("player_id") != decision_identity.get("player_id")
                     or action_event.get("source_player_decision_sequence") != decision_identity.get("player_decision_sequence")
+                    or action_event.get("outcome_player_decision_sequence") != outcome_player_sequences[player_index]
                 ):
                     raise ValueError("Native action outcome event does not match the exact PPO transition identity.")
             reward_values = native["reward_components"]
@@ -1327,6 +1346,7 @@ class RolloutBuffer:
                 "lobby_index": lobby_index,
                 "player_index": player_index,
                 "decision_identity": decision_identity,
+                "outcome_snapshot_identity": outcome_snapshot_identity,
                 "action_outcome_event": action_event,
                 "reward_components": {
                     name: float(values[lobby_index, player_index])
