@@ -676,6 +676,9 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "match_count": len({row["identity"]["match_id"] for row in decisions}),
         "player_match_count": len(by_match_player),
         "status_counts": dict(sorted(status_counts.items())),
+        "retention_assessment_counts": dict(sorted(Counter(
+            row["retention_assessment"] for row in decisions
+        ).items())),
         "by_match_player": by_match_player,
         "limitations": [
             "O recurso acima de 50 é uma feature factual, não um saldo-alvo ou recompensa.",
@@ -917,6 +920,17 @@ def format_excess_gold_audit(audit: dict) -> str:
         lines.append(f"| {name} | {count} |")
     lines.extend([
         "",
+        "## Avaliação da retenção de excesso",
+        "",
+        "| Avaliação | Decisões |",
+        "|---|---:|",
+    ])
+    for name, count in sorted((audit.get("retention_assessment_counts") or {}).items()):
+        lines.append(f"| {name} | {count} |")
+    lines.extend([
+        "",
+        "Oportunidade confirmada exige evidência legal e acionável; retenção justificada exige plano futuro explícito entregue ao PPO. Ausência de oportunidade ou de evidência suficiente permanece inconclusiva.",
+        "",
         "## Resultado por partida e jogador",
         "",
         "| Partida | Jogador | Decisões | Rodadas | Investiu excesso | Benefício imediato | Sem benefício evidenciado | Gastos abaixo de 50 com urgência | Gastos abaixo de 50 sem urgência evidenciada | Reteve excesso | Retenção planejada | Rodadas retendo | HP caiu depois | Força caiu depois | Upgrades ignorados | XP ignorado | Colocações observadas |",
@@ -986,6 +1000,30 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{row.get('chosen_action_fully_validated') if row.get('chosen_action_fully_validated') is not None else '—'} | "
                 f"{row['immediate_benefit_evidence']} | "
                 f"{row['below_interest_cap_spend_status']} | {outcome_summary} | {row['classification']} |"
+            )
+    lines.extend([
+        "",
+        "## Breakdown do reward econômico por decisão",
+        "",
+        "| Partida | Jogador | Rodada | Seq. jogador | Estratégia | Ação | Interest | XP | Shop opportunity | Total | Evidência | PPO aplicado | Evento causal |",
+        "|---|---:|---:|---:|---|---|---:|---:|---:|---:|---|---|---|",
+    ])
+    for _, metrics in sorted((audit.get("by_match_player") or {}).items()):
+        for row in metrics["decisions"]:
+            reward = row.get("economic_reward")
+            if not reward:
+                continue
+            identity = row["identity"]
+            lines.append(
+                f"| {identity['match_id']} | {identity['player_id']} | {identity['round']} | "
+                f"{identity['player_decision_sequence']} | {row.get('strategy') or '—'} | "
+                f"{row['action']} | {reward.get('interest') if reward.get('interest') is not None else '—'} | "
+                f"{reward.get('xp') if reward.get('xp') is not None else '—'} | "
+                f"{reward.get('shop_opportunity') if reward.get('shop_opportunity') is not None else '—'} | "
+                f"{reward.get('total') if reward.get('total') is not None else '—'} | "
+                f"{reward.get('evidence_available') if reward.get('evidence_available') is not None else '—'} | "
+                f"{reward.get('ppo_reward_applied') if reward.get('ppo_reward_applied') is not None else '—'} | "
+                f"{reward.get('causal_action_event_id') or '—'} |"
             )
     lines.extend(["", "## Limitações", ""])
     lines.extend(f"- {item}" for item in audit.get("limitations", []))
