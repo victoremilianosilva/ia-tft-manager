@@ -217,6 +217,7 @@ def test_stale_target_level_is_not_reported_as_delivered_to_policy():
     context["composition_plan_context"]["target_level"] = {
         "status": "stale", "selected": None, "previous": 8,
         "evidence_current": False,
+        "reason": "missing_or_invalid_gold_evidence",
     }
     context["composition_plan_context"]["policy_delivery"]["target_level_in_semantic_encoder"] = False
     audit = build_end_to_end_decision_trace(
@@ -227,6 +228,10 @@ def test_stale_target_level_is_not_reported_as_delivered_to_policy():
     assert trace["status"]["target_level"] == "stale"
     assert trace["ppo"]["composition_plan"]["target_level"]["selected"] is None
     assert trace["ppo"]["plan_delivery"]["target_level_in_semantic_encoder"] is False
+    assert audit["composition_plan_metrics"]["target_level_status_reasons"] == {
+        "stale:missing_or_invalid_gold_evidence": 1,
+    }
+    assert "stale:missing_or_invalid_gold_evidence: 1" in format_end_to_end_decision_trace(audit)
 
 def test_trace_joins_exact_policy_context_action_composition_and_later_outcome():
     context = _context()
