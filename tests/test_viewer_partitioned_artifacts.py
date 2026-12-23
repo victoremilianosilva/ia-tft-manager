@@ -763,6 +763,32 @@ def test_disk_backed_entry_slice_reads_only_the_requested_range(tmp_path, monkey
     entries.close()
 
 
+def test_disk_backed_iter_sorted_uses_order_index_without_temporary_sort():
+    from viewer.partitioned_artifacts import DiskBackedJsonEntries
+
+    entries = DiskBackedJsonEntries()
+    try:
+        entries.extend([
+            {"sequence_id": 3, "step": 1, "value": "third"},
+            {"sequence_id": 1, "step": 2, "value": "first"},
+            {"sequence_id": 2, "step": 1, "value": "second"},
+        ])
+
+        plan = entries._connection.execute(
+            "EXPLAIN QUERY PLAN "
+            "SELECT payload FROM entries ORDER BY sequence_key, step_key, ordinal"
+        ).fetchall()
+        plan_text = " ".join(str(row[3]) for row in plan).upper()
+
+        assert "ENTRIES_SEQUENCE_ORDER" in plan_text
+        assert "TEMP B-TREE" not in plan_text
+        assert [item["value"] for item in entries.iter_sorted()] == [
+            "first", "second", "third",
+        ]
+    finally:
+        entries.close()
+
+
 def test_disk_backed_entries_close_all_releases_every_temporary_database(tmp_path):
     from viewer.partitioned_artifacts import (
         DiskBackedJsonEntries, close_all_temporary_audit_stores,
