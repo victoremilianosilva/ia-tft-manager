@@ -242,7 +242,8 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     assert retained["action_contexts"][0] is action_context
     assert retained["action_contexts"][0]["engine_instance_id"] == "engine-native"
     assert retained["action_contexts"][0]["episode_id"] == 7
-    assert retained["action_contexts"][0]["decision_sequence"] == 10
+    assert retained["action_contexts"][0]["decision_sequence"] == 11
+    assert retained["action_contexts"][0]["player_decision_sequences"] == tuple(range(11, 19))
     assert retained["action_contexts"][0]["player_decision_sequences"] is action_context["player_decision_sequences"]
     assert retained["action_contexts"][0]["action_mask_contract_id"] == "tft.engine.action-mask"
     assert retained["action_contexts"][0]["action_mask_layout"] is action_context["action_mask_layout"]
