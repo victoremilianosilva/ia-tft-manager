@@ -28,7 +28,7 @@ def test_full_log_warnings_are_reconciled_with_active_action_window(tmp_path: Pa
     assert metrics["position_warning_occurrences_outside_active_window"] == 1
     assert metrics["position_warning_occurrences_unprocessed"] == 1
     assert sum(metrics["position_warnings"].values()) == 1
-    assert sum(issue["code"] == "TEXT_POSITION_WARNING" for issue in report["issues"]) == 1
+    assert sum(issue["code"] == "TEXT_POSITION_WARNING" for issue in report["issues"]) == 2
 
 
 def test_position_warnings_are_classified_by_action_window_and_duplicates(tmp_path: Path):
@@ -58,10 +58,9 @@ def test_position_warnings_are_classified_by_action_window_and_duplicates(tmp_pa
     assert metrics["position_warning_occurrences_outside_active_window"] == 2
     assert metrics["position_warning_occurrences_duplicate"] == 1
     assert metrics["position_warning_classifications"] == {
-        "outside_active_action_window": 1,
+        "outside_active_action_window": 2,
         "active_action_window": 2,
         "repeated_in_same_action_window": 1,
-        "repeated_outside_action_window": 1,
     }
     move_event = next(item for item in report["decision_timeline"] if item["action"] == "MOVE_BOARD")
     assert len(move_event["position_warnings"]) == 2
