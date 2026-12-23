@@ -76,6 +76,7 @@ from checkpoint_contract import (
 from reward_contract import (
     build_reward_checkpoint_contract,
     validate_reward_checkpoint_contract,
+    validate_reward_batch_components,
     validate_native_action_event_contexts,
 )
 from temporal_reward import TemporalAttributionLedger
@@ -1373,6 +1374,17 @@ class Trainer:
                 ):
                     raise RuntimeError(
                         "Native StepResult rewards lost their shared transition owner."
+                    )
+                if not rollout_audit_path:
+                    # Preserve the existing reward-contract validation on the
+                    # default path; opt-in audit mode validates the same carriers
+                    # while constructing the compact v4 provenance sidecar.
+                    validate_reward_batch_components(
+                        native_rewards,
+                        native_next_payload.get("action_rewards"),
+                        native_next_payload.get("combat_rewards"),
+                        native_next_payload.get("placement_rewards"),
+                        expected_shape=(self.num_envs, self.PLAYERS_PER_LOBBY),
                     )
                 validate_native_action_event_contexts(
                     native_next_payload.get("rollout_action_contexts"),
