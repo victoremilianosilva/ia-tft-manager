@@ -66,6 +66,15 @@ or run diagnostic work in the training hot path. The native target-level
 planner remains a small existing strategic calculation, and Viewer/audit
 instrumentation remains opt-in.
 
+Offline decision-trace reports now group target-level availability by both status
+and recorded reason (for example, a missing evidence field versus an
+unavailable carry/source). The Planner/Controller delivery audit also emits a
+specific `stage:mismatch:adjacent_stage_boundary_lag` count when the decoded
+semantic stage differs from its recorded reference by exactly one stage.
+This category identifies an adjacent boundary mismatch; it is a diagnostic
+classification, not by itself proof of causality. It lets later audits compare
+the producer's round/stage, the snapshot boundary, and the exact reference
+source without treating every stage mismatch as the same failure.
 For the historical session `match-20261222-201326-6b106837`, the baseline
 counts were 346 valid target-level deliveries, 251 stale target-level
 contexts, 88 unavailable contexts, and 36 stage-value mismatches among 677
