@@ -114,6 +114,13 @@ def _record(
                 "component_sources": {"economy": "action-event-7", "opportunity_cost": "action-event-7"},
                 "reconciliation_delta": 0.0, "ppo_received_reward": 0.03,
             },
+            "strategic_coherence_reward": {
+                "contract_id": "tft.ppo.strategic-coherence",
+                "contract_version": 1,
+                "evidence_available": True,
+                "ppo_reward_applied": True,
+                "components": {"continuity": 0.004, "justified_pivot": 0.0, "total": 0.004},
+            },
             "economic_contextual_reward": {
                 "contract_id": "tft.ppo.economic-contextual",
                 "contract_version": 1,
@@ -753,3 +760,66 @@ def test_shop_opportunity_requires_the_expected_semantic_contract_version():
     assert row["shop_opportunities"] == []
     assert row["shop_opportunity_status"] == "semantic_candidates_unavailable"
     assert row["retention_assessment"] == "inconclusive"
+
+
+
+def test_strategy_decision_trace_validates_ppo_selection_and_persistence():
+    selected = _record(strategy="ACCUMULATE_RESOURCES")
+    audit = build_excess_gold_audit([selected])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "valid_ppo_selection_at_boundary"
+    assert row["strategy_selection"]["active_strategy_id"] == 1
+    assert row["strategy_selection"]["sampled_strategy_id"] == 1
+    assert row["strategy_selection"]["action_policy_conditioning"] is True
+
+    persisted = _record(strategy="ACCUMULATE_RESOURCES", round_number=4, sequence=8)
+    decision = persisted["ppo"]["strategy_decision"]
+    decision.update({
+        "decision_valid": False,
+        "boundary": False,
+        "previous_strategy_id": 1,
+        "previous_strategy": "ACCUMULATE_RESOURCES",
+        "sampled_strategy_id": None,
+        "sampled_strategy": None,
+        "transition": False,
+        "strategy_log_probability": 0.0,
+    })
+    audit = build_excess_gold_audit([persisted])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "valid_strategy_persistence"
+
+
+def test_strategy_trace_rejects_name_id_mismatch_and_missing_conditioning():
+    record = _record(strategy="ACCUMULATE_RESOURCES")
+    decision = record["ppo"]["strategy_decision"]
+    decision["active_strategy_id"] = 2
+    decision["sampled_strategy_id"] = 2
+    decision["action_policy_conditioning"] = False
+
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["strategy_selection"]["status"] == "invalid_or_incomplete_boundary_selection"
+    assert row["strategy_selection"]["action_policy_conditioning"] is False
+
+
+def test_strategy_economic_cross_tab_keeps_economic_and_trait_coherence_rewards_distinct():
+    records = [
+        _record(strategy=name, round_number=index + 3, sequence=index + 7)
+        for index, name in enumerate(STRATEGY_CHOICES)
+    ]
+    audit = build_excess_gold_audit(records)
+
+    assert set(audit["strategy_metrics"]) == set(STRATEGY_CHOICES)
+    for name in STRATEGY_CHOICES:
+        metrics = audit["strategy_metrics"][name]
+        assert metrics["decision_count"] == 1
+        assert metrics["valid_selection_count"] == 1
+        assert metrics["conditioned_decision_count"] == 1
+        assert metrics["economic_reward_mean"] == pytest.approx(0.013)
+        assert metrics["strategic_coherence_reward_mean"] == pytest.approx(0.004)
+
+    markdown = format_excess_gold_audit(audit)
+    assert "Seleção PPO e comportamento econômico por estratégia" in markdown
+    assert "a reward econômica seja condicionada ao rótulo" in markdown
+    assert "PRESERVE_WIN_STREAK" in markdown
+    assert "ACCUMULATE_RESOURCES" in markdown
