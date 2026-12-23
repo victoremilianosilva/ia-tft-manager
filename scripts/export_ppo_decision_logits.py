@@ -71,7 +71,7 @@ def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None, i
     return player, engine_match, decision_sequence, player_sequence
 
 
-def _event_identity(event: Mapping[str, Any]) -> tuple[int, int | None, int | None] | None:
+def _event_identity(event: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
     payload = _mapping(event.get("payload"))
     diagnostics = _mapping(_first(payload, "policy_diagnostics", "diagnostics"))
     merged = dict(event)
@@ -183,7 +183,7 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
         if identity is None:
             counters["context_missing_identity"] += 1
             continue
-        player_id, engine_match_id, player_sequence = identity
+        player_id, engine_match_id, decision_sequence, player_sequence = identity
         policy_input = _mapping(record.get("policy_input"))
         policy_output = _mapping(record.get("policy_output"))
         action = _action_evidence(policy_output, policy_input)
@@ -191,7 +191,11 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
         native = _mapping(record.get("native_player_state"))
         economy = _mapping(native.get("economy"))
         context = _mapping(policy_output.get("decision_context"))
-        gold = _number(_first(context, "gold") if context else _first(economy, "gold"))
+        gold = _number(
+            _first(context, "gold") if context and context.get("gold") is not None
+            else _first(economy, "gold") if economy.get("gold") is not None
+            else native.get("gold")
+        )
         hp = _number(_first(context, "hp", "health") if context else _first(native, "hp", "health"))
         level = _number(_first(context, "level") if context else native.get("level"))
         xp = _number(_first(context, "xp") if context else native.get("xp"))
@@ -217,7 +221,7 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
         row = {
             "player_id": player_id,
             "engine_match_id": engine_match_id,
-            "decision_sequence": _int(record.get("decision_sequence")),
+            "decision_sequence": decision_sequence,
             "player_decision_sequence": player_sequence,
             "stage": stage,
             "deterministic": deterministic,
