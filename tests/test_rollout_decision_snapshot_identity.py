@@ -253,6 +253,11 @@ def test_rollout_retains_compact_native_provenance_without_pinning_next_snapshot
     with pytest.raises(ValueError, match="exact PPO transition identity"):
         buffer.get_transition_metadata(0, 3)
     action_event["source_player_decision_sequence"] = original_source_sequence
+    original_outcome_sequence = action_event["outcome_player_decision_sequence"]
+    action_event["outcome_player_decision_sequence"] = 999
+    with pytest.raises(ValueError, match="exact PPO transition identity"):
+        buffer.get_transition_metadata(0, 3)
+    action_event["outcome_player_decision_sequence"] = original_outcome_sequence
 
     assert retained["action_contexts"][0]["temporal_events"] is action_context["temporal_events"]
 
