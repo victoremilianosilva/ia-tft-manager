@@ -983,6 +983,16 @@ def test_semantic_v9_projects_only_valid_composition_target_level():
     assert projected["numeric"][70] == 1.0
     assert projected["numeric"][71] == 0.9
 
+    # Current evidence must be bound to the exact native decision boundary.
+    import copy
+    for field, stale_value in (("round", 11), ("stage", 2)):
+        stale_metadata = copy.deepcopy(metadata)
+        stale_metadata["native_player_state"]["strategic_state"][
+            "composition_target_level_evidence"
+        ][field] = stale_value
+        with pytest.raises(ValueError, match="incomplete or detached from active game state"):
+            project_native_player_state(stale_metadata, {"TFT_TestChampion": 17})
+
 
 def test_semantic_v9_rejects_target_level_detached_from_active_composition():
     metadata = _metadata()
