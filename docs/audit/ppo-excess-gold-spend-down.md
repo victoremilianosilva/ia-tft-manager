@@ -64,3 +64,33 @@ To aggregate other completed sessions in the same report, pass
 each additional match. The loader reads each SQLite database in read-only mode
 and joins decisions only by match, engine instance, engine episode, player and
 player-decision sequence; it never joins players or sessions by round alone.
+
+
+## Decision assessment and reward reconciliation
+
+For excess-gold PASS/HOLD decisions, the Viewer now emits a separate
+`retention_assessment`:
+
+- `opportunity_confirmed`: a legal BUY_XP target-level opportunity or an
+  affordable, actionable shop candidate is present in the captured native
+  masks and semantic state.
+- `justified_by_explicit_future_plan`: the PPO posture is
+  `ACCUMULATE_RESOURCES`, a higher target level is selected and delivered to
+  the policy, and no recorded urgency signal conflicts with waiting.
+- `inconclusive`: neither of those evidence paths is established, including
+  cases where the shop/semantic evidence is incomplete.
+
+The planned-retention label means the action is aligned with an explicit plan;
+it does not claim that waiting was optimal. Absence of a confirmed opportunity
+is not itself proof that retention was justified. The original operational
+classification remains available alongside this assessment.
+
+The action audit also extracts the detailed native
+`economic_contextual_reward` from the same action outcome record:
+`interest`, `xp`, `shop_opportunity`, and `total`, including its contract,
+evidence flag, PPO-applied flag, and causal action event ID. These values are
+reconciled against the aggregate `economy` component and source event in the
+PPO reward trace. A missing breakdown remains unavailable; it is never
+reconstructed from unrelated values. This makes the posture, executed action,
+economic reward, opportunity-cost reward, and identity-linked later outcome
+inspectable together without changing the reward calculation or training path.
