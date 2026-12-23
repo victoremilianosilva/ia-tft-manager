@@ -391,10 +391,20 @@ def test_native_rollout_transition_metadata_uses_aligned_native_carriers():
         torch.device("cpu"),
     )
 
-    metadata = build_native_rollout_transition_metadata(decision, next_input)
+    rewards = {
+        "total": np.full((1, 8), 0.6, dtype=np.float32),
+        "action": np.full((1, 8), 0.2, dtype=np.float32),
+        "combat": np.full((1, 8), 0.3, dtype=np.float32),
+        "placement": np.full((1, 8), 0.1, dtype=np.float32),
+    }
+    metadata = build_native_rollout_transition_metadata(
+        decision, next_input, reward_components=rewards
+    )
 
     assert metadata["contract_id"] == "tft.native-rollout-transition"
-    assert metadata["contract_version"] == 3
+    assert metadata["contract_version"] == 4
+    assert metadata["reward_contract_id"] == "tft.ppo.native-reward-components"
+    assert metadata["reward_components"]["total"] is rewards["total"]
     assert metadata["decision_identities"] is decision.identities
     assert metadata["next_identities"] is next_input.identities
     assert metadata["action_contexts"] is next_input.rollout_action_contexts
