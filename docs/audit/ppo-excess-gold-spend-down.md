@@ -149,3 +149,12 @@ These are expectations for audit comparison, not action masks or deterministic
 rules. HP, board quality, legal opportunities, current/future target level,
 streak context and later outcomes must be considered together. Win/loss streaks
 are context; HP-critical evidence is treated separately as urgency.
+
+
+The per-decision `strategy_economic_assessment` uses three levels of
+interpretation: evidence-backed consistency, a review flag when an actionable
+opportunity or risk appears to conflict with the active posture, and explicit
+inconclusive/unavailable states. A review flag is not automatically a policy
+error: it is a prompt to inspect the exact action, legal masks, board context
+and later outcome. The assessment never contributes to PPO reward or action
+selection.
