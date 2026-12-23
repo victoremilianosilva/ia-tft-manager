@@ -68,3 +68,14 @@ explicitly unavailable in this artifact: computing it would require copying and
 hashing the full model state on the training path, which this audit deliberately
 avoids. The manifest binding and update index must not be misrepresented as a
 per-update checkpoint hash.
+
+
+The Viewer export report also groups the full action-type probability vectors by
+the strategy recorded as active in each decision context, including decisions
+that retain the previous strategy. For each action type it reports the number
+of legal decisions, mean probability conditional on legality, selection count
+and mean probability when selected. This is distinct from the same-step
+strategy-boundary → selected-action count table. It lets the audit compare
+economic action preferences under `PRESERVE_WIN_STREAK`,
+`EMERGENCY_INVESTMENT`, and the other strategies without treating an illegal
+action's masked zero as a low policy preference.
