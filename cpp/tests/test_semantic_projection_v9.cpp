@@ -478,6 +478,17 @@ int main() {
         }
         return false;
     };
+
+    // Current target-level evidence must match the exact decision round/stage.
+    auto wrong_target_stage = std::make_unique<AuditSnapshot>(*snapshot);
+    wrong_target_stage->players[0].strategic_state
+        .composition_target_level_evidence.stage = snapshot->stage - 1;
+    assert(rejects(*wrong_target_stage));
+
+    auto wrong_target_round = std::make_unique<AuditSnapshot>(*snapshot);
+    wrong_target_round->players[0].strategic_state
+        .composition_target_level_evidence.round = snapshot->round - 1;
+    assert(rejects(*wrong_target_round));
     auto invalid_item_feature = std::make_unique<AuditSnapshot>(*snapshot);
     invalid_item_feature->players[0].item_recipe_target_fit[0][0] = 1.01f;
     assert(rejects(*invalid_item_feature));

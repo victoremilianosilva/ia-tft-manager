@@ -76,6 +76,31 @@ int main() {
     assert(retained.plan.target_level == 9);
     assert(retained.plan.version == initial.plan.version);
     assert(retained.plan.evidence_current);
+    assert(retained.plan.evidence.round == 14);
+    assert(retained.plan.evidence.stage == 3);
+
+    // A stage transition must rebind the retained target to the exact next
+    // decision boundary; old-stage evidence is never accepted as current.
+    auto next_stage_evidence = healthy_evidence();
+    next_stage_evidence.round = 22;
+    next_stage_evidence.stage = 4;
+    const auto next_stage = CompositionTargetLevelPlanner::update(
+        retained.plan, active, next_stage_evidence);
+    assert(!next_stage.changed);
+    assert(next_stage.plan.valid);
+    assert(next_stage.plan.evidence_current);
+    assert(next_stage.plan.target_level == retained.plan.target_level);
+    assert(next_stage.plan.evidence.round == 22);
+    assert(next_stage.plan.evidence.stage == 4);
+
+    auto missing_stage_evidence = next_stage_evidence;
+    missing_stage_evidence.stage.reset();
+    const auto stale_stage = CompositionTargetLevelPlanner::update(
+        next_stage.plan, active, missing_stage_evidence);
+    assert(stale_stage.plan.valid);
+    assert(!stale_stage.plan.evidence_current);
+    assert(stale_stage.plan.target_level == next_stage.plan.target_level);
+    assert(stale_stage.plan.reason == "missing_or_invalid_stage_evidence");
 
     // Change the actual shadow economic posture while holding composition
     // evidence fixed. Target-level planning must remain unchanged.
