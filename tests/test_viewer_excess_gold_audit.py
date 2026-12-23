@@ -868,4 +868,4 @@ def test_strategy_audit_detects_policy_conditioning_id_mismatch():
     assert row["strategy_selection"]["status"] == "active_strategy_not_delivered_to_action_policy"
     assert row["strategy_selection"]["active_strategy_id"] == 1
     assert row["strategy_selection"]["policy_active_strategy_id"] == 2
-    assert row["delivery"]["strategy_context_status"] == "delivered"
+    assert row["delivery"]["strategy_context_status"] == "unavailable"
