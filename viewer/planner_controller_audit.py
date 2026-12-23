@@ -673,7 +673,7 @@ def build_planner_controller_coverage_audit(
 
     artifact_record_count = int(_mapping(composition_report).get("record_count", 0))
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "decision_count": processed,
         "composition_artifact": {
             "found": bool(composition_artifact_found),
