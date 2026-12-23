@@ -10,6 +10,7 @@ from math import isfinite
 from typing import Any, Iterable
 
 try:
+    from hierarchical_rollout_contract import STRATEGY_CHOICES
     from semantic_observation import (
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_ENTITY_SLOTS,
@@ -19,6 +20,7 @@ try:
         SEMANTIC_STATE_CONTRACT_VERSION,
     )
 except ImportError:
+    from ..hierarchical_rollout_contract import STRATEGY_CHOICES
     from ..semantic_observation import (
         SEMANTIC_ENTITY_FEATURES,
         SEMANTIC_ENTITY_SLOTS,
@@ -61,6 +63,81 @@ def _number(value: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return result if isfinite(result) else None
+
+
+def _strategy_selection_audit(strategy: dict) -> dict:
+    """Validate PPO strategy selection/persistence from its own decision trace."""
+    active_id = _number(strategy.get("active_strategy_id"))
+    previous_id = _number(strategy.get("previous_strategy_id"))
+    sampled_id = _number(strategy.get("sampled_strategy_id"))
+    active_name = strategy.get("active_strategy")
+    boundary = strategy.get("boundary")
+    transition = strategy.get("transition")
+    log_probability = _number(strategy.get("strategy_log_probability"))
+    context = strategy.get("strategy_context")
+    context_valid = (
+        isinstance(context, list) and len(context) == 2
+        and all(_number(value) is not None for value in context)
+    )
+    valid_active_id = (
+        active_id is not None and active_id.is_integer()
+        and 0 <= int(active_id) < len(STRATEGY_CHOICES)
+    )
+    active_matches_catalog = (
+        valid_active_id and active_name == STRATEGY_CHOICES[int(active_id)]
+    )
+    if not active_matches_catalog:
+        status = "invalid_or_missing_active_strategy"
+    elif boundary is True:
+        sampled_valid = (
+            sampled_id is not None and sampled_id.is_integer()
+            and int(sampled_id) == int(active_id)
+        )
+        previous_valid = (
+            previous_id is not None and previous_id.is_integer()
+            and -1 <= int(previous_id) < len(STRATEGY_CHOICES)
+        )
+        expected_transition = previous_valid and int(previous_id) != int(active_id)
+        if (
+            strategy.get("decision_valid") is True
+            and sampled_valid and previous_valid
+            and transition is expected_transition
+            and log_probability is not None
+            and context_valid
+        ):
+            status = "valid_ppo_selection_at_boundary"
+        else:
+            status = "invalid_or_incomplete_boundary_selection"
+    elif boundary is False:
+        if (
+            previous_id is not None and previous_id.is_integer()
+            and int(previous_id) == int(active_id)
+            and sampled_id is None
+            and transition is False
+            and context_valid
+        ):
+            status = "valid_strategy_persistence"
+        else:
+            status = "invalid_or_incomplete_strategy_persistence"
+    else:
+        status = "strategy_boundary_evidence_unavailable"
+    conditioned = (
+        active_matches_catalog
+        and strategy.get("action_policy_conditioning") is True
+    )
+    if status.startswith("valid_") and not conditioned:
+        status = "active_strategy_not_confirmed_as_action_conditioning"
+    return {
+        "status": status,
+        "active_strategy_id": int(active_id) if valid_active_id else None,
+        "previous_strategy_id": int(previous_id) if previous_id is not None and previous_id.is_integer() else None,
+        "sampled_strategy_id": int(sampled_id) if sampled_id is not None and sampled_id.is_integer() else None,
+        "boundary": boundary if isinstance(boundary, bool) else None,
+        "transition": transition if isinstance(transition, bool) else None,
+        "strategy_log_probability": log_probability,
+        "strategy_context": context if context_valid else None,
+        "action_policy_conditioning": conditioned,
+    }
 
 
 def _first_row(value: Any) -> list | None:
@@ -285,6 +362,7 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
+    strategy_selection = _strategy_selection_audit(strategy)
     legal_audit = _mapping(ppo.get("legal_action_audit"))
     policy_diagnostics = _mapping(ppo.get("policy_diagnostics"))
     execution_status = ppo.get("execution_status") or policy_diagnostics.get("status")
@@ -383,7 +461,9 @@ def _decision_record(record: dict) -> dict | None:
         "loss_streak": loss_streak,
         "win_streak": _number(economy.get("win_streak")),
         "strategy": strategy.get("active_strategy"),
+        "strategy_selection": strategy_selection,
         "economic_reward": economic_reward_record,
+        "strategic_coherence_reward": _mapping(ppo.get("strategic_coherence_reward")),
         "composition": delivery.get("composition_identity"),
         "composition_version": (_mapping(_mapping(ppo.get("composition_plan")).get("composition"))).get("version"),
         "target_level": target_level,
@@ -915,6 +995,9 @@ def load_excess_gold_trace_records_from_sqlite_sessions(database_paths: Iterable
                             "economic_contextual_reward": _mapping(
                                 _mapping(payload.get("reward_audit")).get("player_reward")
                             ).get("economic_contextual_reward"),
+                            "strategic_coherence_reward": _mapping(
+                                _mapping(payload.get("reward_audit")).get("player_reward")
+                            ).get("strategic_coherence_reward"),
                         },
                     })
     return result
