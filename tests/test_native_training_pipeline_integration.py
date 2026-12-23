@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
 
 import numpy as np
 import torch
@@ -30,6 +31,8 @@ def test_native_lobby_experience_reaches_gae_and_updates_policy(
     monkeypatch.setenv("TFT_CHECKPOINT_PATH", str(tmp_path / "native-ppo.pt"))
     monkeypatch.setenv("TFT_TRAIN_LOG_DIR", str(tmp_path / "tensorboard"))
     monkeypatch.setenv("TFT_RUN_MANIFEST_PATH", str(tmp_path / "run-manifest.json"))
+    rollout_audit_path = tmp_path / "ppo-rollout-audit.jsonl"
+    monkeypatch.setenv("TFT_PPO_ROLLOUT_AUDIT_PATH", str(rollout_audit_path))
 
     config = TrainingConfig(
         seed=608123,
@@ -143,6 +146,16 @@ def test_native_lobby_experience_reaches_gae_and_updates_policy(
     ]
     assert changed, "PPO completed without changing any trainable policy parameter"
     assert all(torch.isfinite(parameter).all() for parameter in after.values())
+    assert rollout_audit_path.exists()
+    audit_rows = [
+        json.loads(line)
+        for line in rollout_audit_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    assert len(audit_rows) == 16
+    assert all(row["reward_components"] for row in audit_rows)
+    assert all(row["training_provenance"]["status"] == "manifest_bound" for row in audit_rows)
+    assert rollout_audit_path.with_suffix(".md").exists()
 
 
 
