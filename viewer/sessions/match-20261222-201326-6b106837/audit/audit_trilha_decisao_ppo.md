@@ -66,6 +66,122 @@
 - diagnostics_available: 75
 - diagnostics_unavailable: 610
 - ppo_action_grounded: 75
+
+## Intenção da composição × ação PPO (correlação exata)
+
+- Intenções correlacionadas a uma decisão PPO: 7619.
+- Escopo do vínculo: exact_engine_player_round_global_sequence_composition_identity.
+- Contagens por intenção e ação PPO:
+  - HOLD: BUY=174, CRAFT_AND_EQUIP=66, EQUIP_FROM_INVENTORY=49, MOVE_BENCH=336, PASS=412, SELL=150
+  - KEEP: BUY=96, CRAFT_AND_EQUIP=16, EQUIP_FROM_INVENTORY=6, MOVE_BENCH=136, PASS=152, SELL=45
+  - REPLACE: BUY=472, CRAFT_AND_EQUIP=83, EQUIP_FROM_INVENTORY=33, MOVE_BENCH=823, PASS=936, SELL=359
+  - SEEK: BUY=658, CRAFT_AND_EQUIP=158, EQUIP_FROM_INVENTORY=86, MOVE_BENCH=938, PASS=1096, SELL=336
+  - UPGRADE: BUY=1, MOVE_BENCH=1, PASS=1
+- Estado da cobertura:
+  - composition_not_exactly_matched: 88
+  - exact_decision_with_unit_intentions: 597
+- Exemplos correlacionados (limitados a 100; correlação não prova causalidade):
+  - jogador=1 round=2 seq=2 unidade=11 intenção=KEEP ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=20 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=3 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=28 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=41 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=55 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=1 round=2 seq=2 unidade=30 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.0009232374140992761.
+  - jogador=3 round=2 seq=2 unidade=13 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=15 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=22 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=72 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=40 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=42 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=3 round=2 seq=2 unidade=7 intenção=KEEP ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=10 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=23 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=61 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=67 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=42 intenção=SEEK ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=6 round=2 seq=2 unidade=0 intenção=KEEP ação=BUY relação=purchase_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.002291889861226082.
+  - jogador=1 round=2 seq=3 unidade=11 intenção=KEEP ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=20 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=3 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=28 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=41 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=55 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=30 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=1 round=2 seq=3 unidade=5 intenção=REPLACE ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014672055840492249.
+  - jogador=2 round=2 seq=3 unidade=12 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=20 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=70 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=6 intenção=KEEP ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=59 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=31 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=14 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=45 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=2 round=2 seq=3 unidade=0 intenção=REPLACE ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=13 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=15 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=22 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=72 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=40 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=42 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=7 intenção=KEEP ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=3 round=2 seq=3 unidade=1 intenção=REPLACE ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.014971657656133175.
+  - jogador=6 round=2 seq=3 unidade=10 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=23 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=61 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=67 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=42 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=0 intenção=KEEP ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=6 round=2 seq=3 unidade=8 intenção=REPLACE ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0024299677461385727.
+  - jogador=7 round=2 seq=3 unidade=3 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=11 intenção=KEEP ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=28 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=20 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=41 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=55 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=30 intenção=SEEK ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=7 round=2 seq=3 unidade=7 intenção=REPLACE ação=MOVE_BENCH relação=board_or_bench_action mudança=no_matching_add_or_remove_delta_observed reward_ação=-0.00020639770082198083.
+  - jogador=1 round=2 seq=4 unidade=11 intenção=KEEP ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=20 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=3 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=28 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=41 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=55 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=30 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=1 round=2 seq=4 unidade=5 intenção=REPLACE ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=12 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=20 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=70 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=6 intenção=KEEP ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=59 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=31 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=14 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=45 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=2 round=2 seq=4 unidade=0 intenção=REPLACE ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=13 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=15 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=22 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=72 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=40 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=42 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=7 intenção=KEEP ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=3 round=2 seq=4 unidade=1 intenção=REPLACE ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=10 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=23 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=61 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=67 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=42 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=0 intenção=KEEP ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=6 round=2 seq=4 unidade=8 intenção=REPLACE ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=11 intenção=KEEP ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=3 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=28 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=20 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=41 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=55 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=30 intenção=SEEK ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+  - jogador=7 round=2 seq=4 unidade=7 intenção=REPLACE ação=PASS relação=no_direct_unit_action mudança=no_matching_add_or_remove_delta_observed reward_ação=0.0.
+- Vínculos usam identidade exata; ausência de delta identificável não significa compra ignorada ou decisão errada.
 - Intenções do Planner/Evaluator permanecem evidência shadow separada; não são alvo nem entrada da policy.
 
 ## Controller shadow (referência separada)

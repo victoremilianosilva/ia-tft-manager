@@ -1,59 +1,59 @@
 # Performance da geração da auditoria
 
 - Etapas registradas: 14.
-- Soma das durações das etapas concluídas: 1137.980 s.
-- Pico de RSS observado pelo processo: 1748.9 MiB (1833897984 bytes).
+- Soma das durações das etapas concluídas: 826.652 s.
+- Pico de RSS observado pelo processo: 1808.6 MiB (1896464384 bytes).
 - Telemetria das etapas listadas completa: sim.
 
 | Etapa | Categoria | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| player_logs | parsing/serialização | completed | 153.756358 | 149.0 | 0.969 | 3689 | 23.993 | 18 | 1728660 | False |
-| issue_deduplication | agregação/SQLite | completed | 0.044779 | 0.03125 | 0.698 | 310 | 6922.888 | 0 | 0 | — |
-| composition_diagnostics | diagnóstico de composição | completed | 2.539339 | 1.65625 | 0.652 | 947 | 372.932 | 11 | 991007075 | False |
-| strategic_direction_pivot | outras etapas | completed | 0.236615 | 0.171875 | 0.726 | 711 | 3004.881 | 11 | 991007075 | False |
-| integrated_correlation | agregação/SQLite | completed | 326.617385 | 283.65625 | 0.868 | 1901 | 5.82 | 19 | 991973524 | False |
-| decision_context_audit | SQLite/contexto | completed | 19.252421 | 16.28125 | 0.846 | 685 | 35.58 | 11 | 762211 | False |
-| action_evaluator_decisions | correlação de identidade | completed | 102.480014 | 77.515625 | 0.756 | 685 | 6.684 | 18 | 1728660 | False |
-| end_to_end_decision_trace | agregação multi-stream | completed | 345.074047 | 323.765625 | 0.938 | 685 | 1.985 | 20 | 992042514 | False |
-| planner_controller_coverage | cobertura/SQLite | completed | 14.489301 | 13.390625 | 0.924 | 685 | 47.276 | 20 | 992042514 | False |
-| economic_controller_decisions | agregação econômica | completed | 3.727119 | 3.359375 | 0.901 | 1632 | 437.872 | 19 | 991973524 | False |
-| strategic_planner_decisions | agregação estratégica | completed | 3.352485 | 3.28125 | 0.979 | 1632 | 486.803 | 19 | 991973524 | False |
-| artifact_coverage | filesystem/SQLite | completed | 124.39544 | 112.421875 | 0.904 | 6144 | 49.391 | 31 | 992193626 | False |
-| markdown_consolidation | Markdown/agregação | completed | 41.171041 | 37.171875 | 0.903 | 54 | 1.312 | 0 | 0 | — |
-| markdown_persistence | Markdown/filesystem | completed | 0.844124 | 0.28125 | 0.333 | 55 | 65.156 | 0 | 0 | — |
+| player_logs | parsing/serialização | completed | 104.83028 | 99.984375 | 0.954 | 3689 | 35.19 | 18 | 1733379 | False |
+| issue_deduplication | agregação/SQLite | completed | 0.053249 | 0.03125 | 0.587 | 310 | 5821.706 | 0 | 0 | — |
+| composition_diagnostics | diagnóstico de composição | completed | 1.370002 | 1.09375 | 0.798 | 947 | 691.24 | 11 | 991011794 | False |
+| strategic_direction_pivot | outras etapas | completed | 0.151486 | 0.09375 | 0.619 | 711 | 4693.503 | 11 | 991011794 | False |
+| integrated_correlation | agregação/SQLite | completed | 229.946034 | 202.0625 | 0.879 | 1901 | 8.267 | 19 | 991978243 | False |
+| decision_context_audit | SQLite/contexto | completed | 20.149626 | 11.40625 | 0.566 | 685 | 33.996 | 11 | 766930 | False |
+| action_evaluator_decisions | correlação de identidade | completed | 69.057675 | 59.171875 | 0.857 | 685 | 9.919 | 18 | 1733379 | False |
+| end_to_end_decision_trace | agregação multi-stream | completed | 234.567024 | 209.546875 | 0.893 | 685 | 2.92 | 20 | 992055074 | False |
+| planner_controller_coverage | cobertura/SQLite | completed | 15.585339 | 13.65625 | 0.876 | 685 | 43.952 | 20 | 992055074 | False |
+| economic_controller_decisions | agregação econômica | completed | 3.795875 | 3.40625 | 0.897 | 1632 | 429.94 | 19 | 991978243 | False |
+| strategic_planner_decisions | agregação estratégica | completed | 3.571757 | 3.453125 | 0.967 | 1632 | 456.918 | 19 | 991978243 | False |
+| artifact_coverage | filesystem/SQLite | completed | 104.662407 | 98.109375 | 0.937 | 6144 | 58.703 | 31 | 992198345 | False |
+| markdown_consolidation | Markdown/agregação | completed | 38.177777 | 34.296875 | 0.898 | 54 | 1.414 | 0 | 0 | — |
+| markdown_persistence | Markdown/filesystem | completed | 0.733408 | 0.4375 | 0.597 | 55 | 74.992 | 0 | 0 | — |
 
 ## Etapas mais custosas
 
 | Etapa | Duração (s) | Arquivos de entrada | Bytes de entrada |
 |---|---:|---:|---:|
-| end_to_end_decision_trace (agregação multi-stream) | 345.074047 | 20 | 992042514 |
-| integrated_correlation (agregação/SQLite) | 326.617385 | 19 | 991973524 |
-| player_logs (parsing/serialização) | 153.756358 | 18 | 1728660 |
-| artifact_coverage (filesystem/SQLite) | 124.39544 | 31 | 992193626 |
-| action_evaluator_decisions (correlação de identidade) | 102.480014 | 18 | 1728660 |
+| end_to_end_decision_trace (agregação multi-stream) | 234.567024 | 20 | 992055074 |
+| integrated_correlation (agregação/SQLite) | 229.946034 | 19 | 991978243 |
+| player_logs (parsing/serialização) | 104.83028 | 18 | 1733379 |
+| artifact_coverage (filesystem/SQLite) | 104.662407 | 31 | 992198345 |
+| action_evaluator_decisions (correlação de identidade) | 69.057675 | 18 | 1733379 |
 
 ## Maiores footprints de entrada
 
 | Etapa | Arquivos de entrada | Bytes de entrada | Duração (s) |
 |---|---:|---:|---:|
-| artifact_coverage | 31 | 992193626 | 124.39544 |
-| end_to_end_decision_trace | 20 | 992042514 | 345.074047 |
-| planner_controller_coverage | 20 | 992042514 | 14.489301 |
-| integrated_correlation | 19 | 991973524 | 326.617385 |
-| economic_controller_decisions | 19 | 991973524 | 3.727119 |
+| artifact_coverage | 31 | 992198345 | 104.662407 |
+| end_to_end_decision_trace | 20 | 992055074 | 234.567024 |
+| planner_controller_coverage | 20 | 992055074 | 15.585339 |
+| integrated_correlation | 19 | 991978243 | 229.946034 |
+| economic_controller_decisions | 19 | 991978243 | 3.795875 |
 
 ## Perfil de processamento por log de jogador
 
 | Jogador | Duração (s) | Registros | Registros/s | Bytes de entrada |
 |---|---:|---:|---:|---:|
-| 7 | 28.619568 | 456 | 15.933 | 990383370 |
-| 6 | 28.61725 | 457 | 15.969 | 990405698 |
-| 5 | 18.96591 | 457 | 24.096 | 990370698 |
-| 2 | 17.469054 | 463 | 26.504 | 990373586 |
-| 3 | 16.847939 | 463 | 27.481 | 990350838 |
-| 8 | 15.612097 | 459 | 29.4 | 990347882 |
-| 4 | 15.597407 | 467 | 29.941 | 990343295 |
-| 1 | 11.941188 | 467 | 39.108 | 990349994 |
+| 7 | 18.323656 | 456 | 24.886 | 990383370 |
+| 6 | 17.908568 | 457 | 25.519 | 990405698 |
+| 2 | 13.697159 | 463 | 33.803 | 990373586 |
+| 5 | 12.313256 | 457 | 37.114 | 990370698 |
+| 3 | 11.64998 | 463 | 39.743 | 990350838 |
+| 8 | 11.149415 | 459 | 41.168 | 990347882 |
+| 4 | 10.358996 | 467 | 45.082 | 990343295 |
+| 1 | 9.357015 | 467 | 49.909 | 990349994 |
 
 ## Interpretação
 

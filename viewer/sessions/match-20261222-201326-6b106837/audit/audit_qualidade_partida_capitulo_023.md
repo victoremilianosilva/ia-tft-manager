@@ -68,40 +68,40 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
 
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-2 · step 69** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 69, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 2, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 117** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 117, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 165** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 165, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 213** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 213, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 261** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 261, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 310** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 310, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 347** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 347, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-5 · step 396** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 396, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 9, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-6 · step 444** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 444, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 10, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-7 · step 492** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 492, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 11, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-1 · step 540** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft'}
+  - Evidência compacta: {'line': 540, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_1_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 12, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -166,37 +166,37 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
   - Evidência compacta: {'buy_step': 34, 'cost': 1, 'sale_gold_delta': 1, 'net_gold_lost': 0, 'fit_score': 0.0, 'strategic_value': 0.0}
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 117** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 117, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 165** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 165, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 166** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 166, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 214** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 214, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 262** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 262, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 263** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 263, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 311** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 311, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 312** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 312, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 349** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 349, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 350** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft'}
+  - Evidência compacta: {'line': 350, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_2_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -261,37 +261,37 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
   - Evidência compacta: {'buy_step': 66, 'cost': 2, 'sale_gold_delta': 2, 'net_gold_lost': 0, 'fit_score': 0.0, 'strategic_value': 0.0}
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 165** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 165, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 214** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 214, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-1 · step 540** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 540, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 12, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-2 · step 576** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 576, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 13, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-3 · step 611** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 611, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 14, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-4 · step 659** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 659, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 15, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-4 · step 660** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 660, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 15, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-5 · step 709** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 709, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 16, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-5 · step 710** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 710, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 16, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-6 · step 759** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft'}
+  - Evidência compacta: {'line': 759, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_3_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 17, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -353,28 +353,28 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
 
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-5 · step 398** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 398, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 9, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-6 · step 446** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 446, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 10, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-1 · step 542** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 542, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 12, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-2 · step 590** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 590, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 13, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-3 · step 628** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 628, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 14, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 4-5 · step 1041** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 1041, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 23, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 4-5 · step 1042** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem backline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem backline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft'}
+  - Evidência compacta: {'line': 1042, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_4_log.tft', 'warning': 'sem backline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 23, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -436,40 +436,40 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
 
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 165** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 165, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 213** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 213, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 214** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 214, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 262** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 262, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 263** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 263, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 312** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 312, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-1 · step 540** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 540, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 12, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-2 · step 588** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 588, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 13, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-3 · step 625** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 625, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 14, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-4 · step 673** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 673, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 15, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 3-5 · step 722** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft'}
+  - Evidência compacta: {'line': 722, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_5_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 16, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -534,37 +534,37 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
   - Evidência compacta: {'buy_step': 95, 'cost': 3, 'sale_gold_delta': 3, 'net_gold_lost': 0, 'fit_score': 0.0, 'strategic_value': 0.0}
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-2 · step 69** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 69, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 2, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 117** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 117, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 309** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 309, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 310** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 310, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 346** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 346, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 347** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 347, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-5 · step 395** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 395, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 9, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-5 · step 396** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 396, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 9, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-6 · step 445** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 445, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 10, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-6 · step 446** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft'}
+  - Evidência compacta: {'line': 446, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_6_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 10, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -632,34 +632,34 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
   - Evidência compacta: {'buy_step': 94, 'cost': 3, 'sale_gold_delta': 3, 'net_gold_lost': 0, 'fit_score': 0.0, 'strategic_value': 0.0}
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-2 · step 69** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 69, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 2, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 117** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 117, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 118** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 118, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 166** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 166, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': '1 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-4 · step 167** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 167, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 4, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 215** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 2 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 2 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 215, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': '2 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-1 · step 216** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 216, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 5, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 265** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 2 tank(s) posicionados atrás.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 2 tank(s) posicionados atrás', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 265, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': '2 tank(s) posicionados atrás', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-2 · step 266** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft'}
+  - Evidência compacta: {'line': 266, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_7_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 6, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
@@ -724,31 +724,31 @@ Síntese por partida, jogador e decisão. O relatório distingue observações d
   - Evidência compacta: {'buy_step': 61, 'cost': 2, 'sale_gold_delta': 2, 'net_gold_lost': 0, 'fit_score': 0.0, 'strategic_value': 0.0}
 - **LOW · TEXT_POSITION_WARNING · round 1-1 · step 21** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 21, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 1, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-2 · step 69** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 69, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 2, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 1-3 · step 117** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 117, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 3, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-3 · step 309** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 309, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 7, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 2-4 · step 345** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 345, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 8, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 4-5 · step 1036** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 1036, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 23, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 4-6 · step 1072** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: 1 carry(s) expostos na frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ 1 carry(s) expostos na frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 1072, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': '1 carry(s) expostos na frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 24, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 5-1 · step 1161** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem frontline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem frontline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 1161, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': 'sem frontline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 26, 'action_line': None, 'action': None, 'action_reward': None}
 - **LOW · TEXT_POSITION_WARNING · round 5-1 · step 1162** (unclassified; confiança não informada): Warning de posicionamento emitido pelo Viewer: sem backline.
   - Origem: referência não mapeada; sequência —.
-  - Evidência compacta: {'line': '⚠️ sem backline', 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft'}
+  - Evidência compacta: {'line': 1162, 'source': 'C:\\Users\\cilio\\Desktop\\Ideia louca\\ia-tft-manager\\viewer\\sessions\\match-20261222-201326-6b106837\\player_8_log.tft', 'warning': 'sem backline', 'classification': 'outside_active_action_window', 'active_action_window': False, 'duplicate_in_scope': False, 'board_snapshot_sequence': 26, 'action_line': None, 'action': None, 'action_reward': None}
 
 ### Resultados de round
 
