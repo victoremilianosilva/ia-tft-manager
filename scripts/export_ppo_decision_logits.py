@@ -61,14 +61,14 @@ def _first(mapping: Mapping[str, Any], *keys: str) -> Any:
     return None
 
 
-def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None] | None:
+def _identity(record: Mapping[str, Any]) -> tuple[int, int | None, int | None, int] | None:
     player = _int(_first(record, "player_id", "player"))
-    sequence = _int(record.get("player_decision_sequence"))
-    if player is None or sequence is None:
+    player_sequence = _int(record.get("player_decision_sequence"))
+    if player is None or player_sequence is None or player_sequence < 0:
         return None
     engine_match = _int(_first(record, "engine_match_id", "episode_id"))
     decision_sequence = _int(record.get("decision_sequence"))
-    return player, engine_match, sequence if sequence >= 0 else None
+    return player, engine_match, decision_sequence, player_sequence
 
 
 def _event_identity(event: Mapping[str, Any]) -> tuple[int, int | None, int | None] | None:
@@ -98,9 +98,9 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
          and str(item.get("name", "")).casefold() == "strategy"),
         {},
     ) if isinstance(heads, list) else {}
-    logits = head.get("logits")
-    probabilities = _first(decision, "probabilities") or head.get("probabilities")
-    mask = _first(decision, "mask", "masks") or head.get("mask", head.get("masks"))
+    logits = _first(decision, "strategy_logits", "logits") or head.get("logits")
+    probabilities = _first(decision, "strategy_probabilities", "probabilities") or head.get("probabilities")
+    mask = _first(decision, "strategy_mask", "mask", "masks") or head.get("mask", head.get("masks"))
     return {
         "selected_id": _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected")),
         "selected_name": _first(decision, "sampled_strategy", "active_strategy"),
@@ -149,8 +149,8 @@ def _action_evidence(policy_output: Mapping[str, Any], policy_input: Mapping[str
     }
 
 
-def _event_index(events: Iterable[dict[str, Any]]) -> dict[tuple[int, int | None, int | None], list[dict[str, Any]]]:
-    index: dict[tuple[int, int | None, int | None], list[dict[str, Any]]] = defaultdict(list)
+def _event_index(events: Iterable[dict[str, Any]]) -> dict[tuple[int, int | None, int | None, int], list[dict[str, Any]]]:
+    index: dict[tuple[int, int | None, int | None, int], list[dict[str, Any]]] = defaultdict(list)
     for event in events:
         if str(event.get("event_type", "")).casefold() not in {"action", "player_action", "decision"}:
             continue
@@ -203,7 +203,7 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
             # when the player/sequence pair is unique; never silently guess.
             fallback = [
                 items for key, items in event_index.items()
-                if key[0] == player_id and key[2] == player_sequence
+                if key[0] == player_id and key[3] == player_sequence
             ]
             matches = fallback[0] if len(fallback) == 1 else []
         executed_name, executed_action = _event_action(matches[0]) if len(matches) == 1 else (None, None)
