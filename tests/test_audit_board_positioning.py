@@ -190,7 +190,14 @@ def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
         "step": 2,
         "stage": 2,
         "round_in_stage": 2,
-        "payload": {"state_after": state},
+        "payload": {
+            "action": "MOVE_BOARD",
+            "reward": 0.25,
+            "decision_sequence": 145,
+            "player_decision_sequence": 12,
+            "engine_match_id": 91,
+            "state_after": state,
+        },
     }
     audit_positioning_and_composition([entry], "0", report)
     issue = next(
@@ -201,6 +208,15 @@ def test_structural_carry_alert_includes_explicit_threat_and_phase_evidence():
     assert issue["evidence"]["tactical_assessment"]["status"] == "threatened"
     assert issue["evidence"]["tactical_assessment"]["phase"] == "combat"
     assert issue["evidence"]["range_evidence"] == "available"
+    assert issue["evidence"]["classification"] == "tactical_exposure_confirmed"
+    assert issue["evidence"]["placement_verdict"] == "confirmed_exposed"
+    assert issue["evidence"]["decision_evidence"] == {
+        "action": "MOVE_BOARD",
+        "action_reward": 0.25,
+        "decision_sequence": 145,
+        "player_decision_sequence": 12,
+        "engine_match_id": 91,
+    }
 
 
 
@@ -267,3 +283,38 @@ def test_threat_evidence_without_source_attribution_is_inconclusive():
     result = assess_positioning_context({"attack_range": 4}, 24, state)
     assert result["status"] == "inconclusive"
     assert result["reason"] == "threat_evidence_source_unavailable"
+
+
+def test_complete_threat_map_can_classify_unprotected_carry_as_tactically_clear():
+    state = _state_with_units(
+        [(0, "remote-tank", "tank"), (24, "ranged-carry", "marksman")]
+    )
+    state["board"][24]["attack_range"] = 4
+    state.update({
+        "engine_match_id": 91,
+        "player_id": 2,
+        "round": 7,
+        "strategic_state": {
+            "strategic_context_sequence": 144,
+            "active_composition_id": "comp-threat",
+            "active_composition_version": 5,
+        },
+    })
+    state["positioning_context"] = _threat_state(
+        phase="planning", threatened_slots=()
+    )["positioning_context"]
+    report = {"issues": []}
+    audit_positioning_and_composition([{
+        "event_type": "action",
+        "step": 3,
+        "stage": 2,
+        "round_in_stage": 2,
+        "payload": {"state_after": state},
+    }], "0", report)
+    issue = next(
+        item for item in report["issues"]
+        if item["code"] == "CARRY_WITHOUT_ADJACENT_FRONTLINE_REVIEW"
+    )
+    assert issue["evidence"]["placement_verdict"] == "tactically_clear"
+    assert issue["evidence"]["classification"] == "structurally_unprotected_but_threat_map_clear"
+    assert issue["evidence"]["tactical_assessment"]["status"] == "clear"
