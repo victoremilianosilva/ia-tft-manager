@@ -140,3 +140,34 @@ stored from native validity flags. The policy's semantic target-level features
 remain gated by current evidence. Composition and target-level revision
 counters are packed monotonically for rollout transition validation. Plan
 revision markers are derived from native metadata changes, not evaluator actions.
+
+
+## Native transition and reward provenance
+
+The separate native transition sidecar contract is
+`tft.native-rollout-transition` version 4. It pairs the exact pre-action
+decision identity/hash with the post-step identity/hash and the immutable
+ActionContext for that Engine step. It also retains references to the native
+float32 carriers for total, action, combat and placement rewards; the producer
+validates shape, finiteness and `total = action + combat + placement` once
+before the sidecar enters RolloutBuffer. The rollout retains these carriers by
+reference and does not copy them into policy tensors.
+
+Each per-agent transition accessor validates the ActionOutcomeEvent event ID,
+Engine/episode/player identity and source player-decision sequence against the
+pre-action PPO row. RewardManager subterms already emitted by that event are
+kept as source evidence. Strategy attribution uses the exact strategy-boundary
+row indexed by RolloutBuffer for the same agent and episode.
+
+The optional `TFT_PPO_ROLLOUT_AUDIT_PATH` export is invoked only after a
+rollout has completed and temporal attribution has been finalized. It writes
+the native reward decomposition, RewardManager event evidence, PPO action,
+effective execution, exact strategy source, next-state identity and any
+explicitly causal TemporalEvents. The final PPO reward is separate from native
+reward components because delayed temporal attribution may adjust it. No
+Evaluator recommendation is used.
+
+The native transition sidecar is provenance only: it is not passed to the
+policy, loss, reward calculation, or Evaluator. Rollout tensors remain
+ephemeral; the optional JSONL/Markdown artifacts are explicit diagnostic
+exports and are not checkpoint state.
