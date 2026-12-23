@@ -1,4 +1,7 @@
+import inspect
 from pathlib import Path
+
+from reward_audit import _economic_reward_components
 
 
 def _reward_path():
@@ -85,3 +88,13 @@ def test_native_combat_and_one_time_terminal_placement_rewards_remain():
     assert "reward_model::combat(" in source
     assert "placement_reward_given" in source
     assert "const double placement_reward = 1.0 - 2.0 *" in source
+
+
+
+def test_contextual_economic_reward_is_factual_and_not_conditioned_on_strategy_id():
+    parameters = inspect.signature(_economic_reward_components).parameters
+    assert not any("strategy" in name.casefold() for name in parameters)
+
+    source = inspect.getsource(_economic_reward_components).casefold()
+    assert "strategy_id" not in source
+    assert "evaluator" not in source
