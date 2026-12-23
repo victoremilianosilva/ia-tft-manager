@@ -1045,6 +1045,9 @@ class RolloutBuffer:
             reward_components = native_metadata.get("reward_components")
             if not isinstance(reward_components, Mapping):
                 raise TypeError("Native rollout reward_components must be a mapping.")
+            if self.num_envs % PLAYERS_PER_LOBBY != 0:
+                raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
+            lobby_count = self.num_envs // PLAYERS_PER_LOBBY
             expected_reward_shape = (lobby_count, PLAYERS_PER_LOBBY)
             for reward_name in ("total", "action", "combat", "placement"):
                 reward_values = reward_components.get(reward_name)
@@ -1057,9 +1060,6 @@ class RolloutBuffer:
                     raise ValueError(
                         f"Native rollout reward component {reward_name!r} is invalid or misaligned."
                     )
-            if self.num_envs % PLAYERS_PER_LOBBY != 0:
-                raise ValueError("Native rollout agents must be grouped in complete eight-player lobbies.")
-            lobby_count = self.num_envs // PLAYERS_PER_LOBBY
             for name, metadata_rows in (
                 ("decision_identities", decision_identities),
                 ("decision_hashes", decision_hashes),
