@@ -47,6 +47,9 @@ def _session(path):
                     "sampled_strategy": "EMERGENCY_INVESTMENT",
                     "strategy_log_probability": -0.4,
                     "strategy_entropy": 0.8,
+                    "strategy_logits": [0.0, -0.1, 1.4, -0.2, -0.3],
+                    "strategy_probabilities": [0.1, 0.1, 0.6, 0.1, 0.1],
+                    "strategy_mask": [True, True, True, True, True],
                 },
                 "neural_trace": {
                     "hierarchical_heads": [{
@@ -74,7 +77,9 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert row["action"]["logits"][2] == -0.5
     assert row["action"]["mask"][2] is True
     assert row["strategy"]["selected_name"] == "EMERGENCY_INVESTMENT"
-    assert row["strategy"]["evidence_status"] == "partial"
+    assert row["strategy"]["evidence_status"] == "complete"
+    assert row["strategy"]["logits"][2] == 1.4
+    assert row["strategy"]["mask"] == [True, True, True, True, True]
     assert row["executed_action_name"] == "PASS"
     assert row["execution_matches_policy"] is True
     assert row["event_match_count"] == 1
