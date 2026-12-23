@@ -192,11 +192,16 @@ def _policy_delivery(ppo: dict) -> dict:
     strategy = _mapping(ppo.get("strategy_decision"))
     plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
+    decision_active_strategy_id = _number(strategy.get("active_strategy_id"))
     strategy_delivered = (
         strategy.get("action_policy_conditioning") is True
         and policy_active_strategy_id is not None
         and policy_active_strategy_id.is_integer()
-        and policy_active_strategy_id >= 0
+        and 0 <= policy_active_strategy_id < len(STRATEGY_CHOICES)
+        and decision_active_strategy_id is not None
+        and decision_active_strategy_id.is_integer()
+        and int(policy_active_strategy_id) == int(decision_active_strategy_id)
+        and strategy.get("active_strategy") == STRATEGY_CHOICES[int(policy_active_strategy_id)]
     )
     return {
         "semantic_contract_id": semantic.get("contract_id"),
