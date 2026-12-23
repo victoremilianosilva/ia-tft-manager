@@ -171,3 +171,11 @@ The native transition sidecar is provenance only: it is not passed to the
 policy, loss, reward calculation, or Evaluator. Rollout tensors remain
 ephemeral; the optional JSONL/Markdown artifacts are explicit diagnostic
 exports and are not checkpoint state.
+
+
+For auto-reset transitions, the post-action outcome snapshot identity is
+kept separately from `next_identity`: the latter can already describe the
+new episode's reset observation. ActionOutcomeEvent's outcome player sequence
+must match the exact per-player sequence in the ActionContext. Reports use
+`outcome_snapshot_identity` for the state that emitted the reward and retain
+`next_identity` only as the next observation/bootstrap provenance.
