@@ -647,6 +647,9 @@ def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
         "contract_id": "tft.ppo.reward-trace",
         "contract_version": 1,
         "source_action_event_id": "action-event-7",
+        "economy": 0.013,
+        "economy_status": "available",
+        "economy_source_event_id": "action-event-7",
         "opportunity_cost": -0.012,
         "opportunity_cost_status": "available",
         "opportunity_cost_source_event_id": "action-event-7",
@@ -660,17 +663,18 @@ def test_economic_decision_exposes_stage_interest_and_exact_reward_trace_link():
 def test_retention_assessment_separates_confirmed_opportunity_planned_wait_and_unknown():
     opportunity = _record(
         gold=120, action="PASS", buy_legal=True, shop_legal=True,
-        useful_shop_candidate=True, xp_legal=False,
+        useful_shop_candidate=True, xp_legal=False, round_number=3, sequence=7,
     )
     planned = _record(
         gold=120, action="PASS", buy_legal=False, shop_legal=False,
         useful_shop_candidate=False, xp_legal=False, level=7, target_level=8,
+        round_number=4, sequence=8,
         strategy="ACCUMULATE_RESOURCES", hp=90,
     )
     unknown = _record(
         gold=120, action="PASS", buy_legal=False, shop_legal=False,
         useful_shop_candidate=False, xp_legal=False, level=8, target_level=8,
-        strategy="PRESERVE_WIN_STREAK", hp=90,
+        strategy="PRESERVE_WIN_STREAK", hp=90, round_number=5, sequence=9,
     )
 
     audit = build_excess_gold_audit([opportunity, planned, unknown])
