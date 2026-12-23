@@ -154,6 +154,11 @@ def _record(
                 "numeric_dim_declared": SEMANTIC_NUMERIC_DIM,
                 "numeric_dim_observed": SEMANTIC_NUMERIC_DIM,
             },
+            "future_projection_delivery": {
+                "status": "provided",
+                "source": "native_player_state",
+                "fields": {"future_projection_horizon": 2},
+            },
             "strategy_decision": {
                 "decision_valid": True,
                 "boundary": True,
@@ -829,3 +834,7 @@ def test_strategy_economic_cross_tab_keeps_economic_and_trait_coherence_rewards_
     assert "a reward econômica seja condicionada ao rótulo" in markdown
     assert "PRESERVE_WIN_STREAK" in markdown
     assert "ACCUMULATE_RESOURCES" in markdown
+    assert "target_level_semantic_feature_delivered" in markdown
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    assert row["future_projection_metadata"]["status"] == "provided"
+    assert row["future_projection_policy_status"] == "target_level_semantic_feature_delivered"
