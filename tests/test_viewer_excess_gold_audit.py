@@ -838,3 +838,20 @@ def test_strategy_economic_cross_tab_keeps_economic_and_trait_coherence_rewards_
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
     assert row["future_projection_metadata"]["status"] == "provided"
     assert row["future_projection_policy_status"] == "target_level_semantic_feature_delivered"
+
+
+
+def test_loss_streak_is_strategic_context_not_automatic_economic_urgency():
+    record = _record(
+        gold=40, action="BUY", cost=4, hp=85, loss_streak=3,
+        strategy="PRESERVE_LOSS_STREAK",
+    )
+    audit = build_excess_gold_audit([record])
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    metrics = audit["strategy_metrics"]["PRESERVE_LOSS_STREAK"]
+
+    assert row["loss_streak"] == 3
+    assert row["urgency_evidence"] == []
+    assert row["below_interest_cap_spend_status"] == "urgency_not_evidenced"
+    assert metrics["loss_streak_context_count"] == 1
+    assert metrics["urgency_count"] == 0
