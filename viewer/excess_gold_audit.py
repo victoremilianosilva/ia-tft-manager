@@ -139,9 +139,16 @@ def _shop_opportunities(ppo: dict, gold: float) -> tuple[list[dict], str]:
     type_mask = _mask_values(masks, "type_mask")
     shop_mask = _mask_values(masks, "shop_mask")
     semantic = _mapping(policy_input.get("semantic_state"))
+    semantic_input = _mapping(ppo.get("semantic_input"))
     numeric = _first_row(semantic.get("numeric"))
     champion_ids = _first_row(semantic.get("champion_ids"))
-    if not isinstance(numeric, list) or len(numeric) != SEMANTIC_NUMERIC_DIM:
+    if (
+        semantic_input.get("valid") is not True
+        or semantic.get("contract_id") != SEMANTIC_STATE_CONTRACT_ID
+        or semantic_input.get("contract_version") != SEMANTIC_STATE_CONTRACT_VERSION
+        or not isinstance(numeric, list)
+        or len(numeric) != SEMANTIC_NUMERIC_DIM
+    ):
         return [], "semantic_candidates_unavailable"
     if type_mask is None or len(type_mask) <= 0 or shop_mask is None:
         return [], "legal_shop_masks_unavailable"
@@ -298,6 +305,7 @@ def _decision_record(record: dict) -> dict | None:
     xp_opportunity = bool(
         xp_legal and level is not None and isinstance(target_level, (int, float))
         and level < float(target_level)
+        and delivery["target_level_status"] == "delivered"
     )
     hp = _number(before.get("hp"))
     loss_streak = _number(economy.get("loss_streak"))
