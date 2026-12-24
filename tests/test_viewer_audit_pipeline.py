@@ -182,6 +182,27 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertIn("SHA-256", manifest)
         self.assertTrue((self.session / "audit" / "audit_bundle_manifest.md").is_file())
 
+    def test_ppo_export_failure_preserves_previous_audit_and_export_packages(self):
+        (self.session / "viewer_session.sqlite3").write_bytes(b"sqlite-test-placeholder")
+        old_audit = self.session / "audit"
+        old_audit.mkdir()
+        (old_audit / "previous.md").write_text("# previous audit", encoding="utf-8")
+        old_exports = self.session / "audit_exports"
+        old_exports.mkdir()
+        (old_exports / "previous.md").write_text("# previous export", encoding="utf-8")
+
+        with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor):
+            with patch(
+                "scripts.export_ppo_decision_logits.export",
+                side_effect=ValueError("invalid completed SQLite session"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "invalid completed SQLite session"):
+                    generate_complete_audit(self.session)
+
+        self.assertEqual((old_audit / "previous.md").read_text(encoding="utf-8"), "# previous audit")
+        self.assertEqual((old_exports / "previous.md").read_text(encoding="utf-8"), "# previous export")
+        self.assertFalse((old_audit / "audit_bundle_manifest.md").exists())
+
     def test_incomplete_report_preserves_reason_and_partial_evidence(self):
         def incomplete_auditor(command, **_kwargs):
             out_dir = Path(command[command.index("--out-dir") + 1])
