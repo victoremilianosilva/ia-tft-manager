@@ -94,6 +94,11 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertEqual(result["file_count"], len([
             path for path in audit_dir.rglob("*") if path.is_file() and path.name != "audit_bundle_manifest.md"
         ]))
+        exports_dir = self.session / "audit_exports"
+        self.assertTrue((exports_dir / "ppo_export_status.md").is_file())
+        self.assertTrue((exports_dir / "ppo_export_manifest.md").is_file())
+        self.assertEqual(result["ppo_export"]["status"], "unavailable")
+        self.assertIn("sqlite_missing", (exports_dir / "ppo_export_status.md").read_text(encoding="utf-8"))
         self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
         for line in bundle_md.splitlines():
             if not line.startswith("| ") or line.startswith("| Arquivo") or line.startswith("|---"):
@@ -143,6 +148,39 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
         self.assertTrue((audit_dir / "existing.md").is_file())
         self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
+
+    def test_exports_persisted_ppo_logits_and_manifest_without_csv(self):
+        database = self.session / "viewer_session.sqlite3"
+        database.write_bytes(b"sqlite-test-placeholder")
+
+        def fake_export(session, out_dir, *, gold_min, critical_hp, expected_match_id=None):
+            self.assertEqual(Path(session), database)
+            self.assertEqual(gold_min, 50.0)
+            self.assertEqual(critical_hp, 20.0)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "ppo_decision_logits.jsonl").write_text(
+                '{"action":{"logits":[0.1,0.2]},"strategy":{"selected_name":"PRESERVE_WIN_STREAK"}}\\n',
+                encoding="utf-8",
+            )
+            (out_dir / "ppo_decision_logits.csv").write_text("temporary,csv\\n", encoding="utf-8")
+            (out_dir / "ppo_decision_logits.md").write_text(
+                "# PPO coverage\\n\\n- decisions: 1\\n", encoding="utf-8"
+            )
+            return {"match_id": "audit-pipeline-test", "decisions": 1, "filtered": 1}
+
+        with patch("viewer.audit_pipeline._run_audit_subprocess", side_effect=self._fake_auditor):
+            with patch("scripts.export_ppo_decision_logits.export", side_effect=fake_export):
+                result = generate_complete_audit(self.session)
+
+        exports_dir = self.session / "audit_exports"
+        self.assertEqual(result["ppo_export"]["status"], "completed")
+        self.assertTrue((exports_dir / "ppo_decision_logits.jsonl").is_file())
+        self.assertTrue((exports_dir / "ppo_decision_logits.md").is_file())
+        self.assertFalse((exports_dir / "ppo_decision_logits.csv").exists())
+        manifest = (exports_dir / "ppo_export_manifest.md").read_text(encoding="utf-8")
+        self.assertIn("ppo_decision_logits.jsonl", manifest)
+        self.assertIn("SHA-256", manifest)
+        self.assertTrue((self.session / "audit" / "audit_bundle_manifest.md").is_file())
 
     def test_incomplete_report_preserves_reason_and_partial_evidence(self):
         def incomplete_auditor(command, **_kwargs):
