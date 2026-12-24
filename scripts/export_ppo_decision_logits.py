@@ -133,9 +133,28 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
         and previous_strategy_id is not None
         and -1 <= previous_strategy_id < len(STRATEGY_NAMES)
     )
+    selected_id = _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected"))
+    selected_name = _first(decision, "sampled_strategy", "active_strategy")
+    if selected_id is None and selected_name is None:
+        selection_integrity = "missing_selection"
+    elif selected_id is None or selected_name is None:
+        selection_integrity = "partial_selection"
+    elif not 0 <= selected_id < len(STRATEGY_NAMES):
+        selection_integrity = "strategy_id_out_of_range"
+    elif selected_name != STRATEGY_NAMES[selected_id]:
+        selection_integrity = "catalog_name_id_mismatch"
+    elif isinstance(selected_mask, list) and len(selected_mask) == len(STRATEGY_NAMES):
+        selection_integrity = (
+            "selected_strategy_masked"
+            if selected_mask[selected_id] is not True
+            else "catalog_valid_mask_valid"
+        )
+    else:
+        selection_integrity = "catalog_valid_mask_not_persisted"
     return {
-        "selected_id": _int(_first(decision, "sampled_strategy_id", "active_strategy_id", "selected")),
-        "selected_name": _first(decision, "sampled_strategy", "active_strategy"),
+        "selected_id": selected_id,
+        "selected_name": selected_name,
+        "selection_integrity": selection_integrity,
         "decision_valid": decision.get("decision_valid"),
         "boundary_reason": decision.get("boundary_reason"),
         "log_probability": _number(decision.get("strategy_log_probability")),
@@ -289,6 +308,7 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
         counters["contexts"] += 1
         counters[f"action_evidence_{action['evidence_status']}"] += 1
         counters[f"strategy_evidence_{strategy['evidence_status']}"] += 1
+        counters[f"strategy_selection_{strategy['selection_integrity']}"] += 1
 
     rows.sort(key=lambda row: (
         row["player_id"], row["player_decision_sequence"],

@@ -171,3 +171,56 @@ def test_export_is_deterministic_for_same_database(tmp_path):
     assert (first / "ppo_decision_logits.md").read_bytes() == (
         second / "ppo_decision_logits.md"
     ).read_bytes()
+
+ 
+def test_strategy_selection_integrity_distinguishes_missing_logits_from_invalid_choice(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _session(database)
+    out = tmp_path / "export"
+
+    result = export(database, out, gold_min=50, critical_hp=20)
+    rows = [
+        json.loads(line)
+        for line in (out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    assert rows[0]["strategy"]["selection_integrity"] == "catalog_valid_mask_valid"
+    assert rows[1]["strategy"]["selection_integrity"] == "catalog_valid_mask_not_persisted"
+    assert result["reconciliation"]["strategy_selection_catalog_valid_mask_valid"] == 1
+    assert result["reconciliation"]["strategy_selection_catalog_valid_mask_not_persisted"] == 1
+
+
+def test_strategy_selection_integrity_detects_catalog_mismatch_and_mask_violation():
+    from scripts.export_ppo_decision_logits import _strategy_evidence
+
+    mismatch = _strategy_evidence({
+        "strategy_decision": {
+            "decision_valid": True,
+            "sampled_strategy_id": 2,
+            "sampled_strategy": "STABILIZE_BOARD",
+            "strategy_mask": [True, True, True, True, True],
+        },
+    })
+    assert mismatch["selection_integrity"] == "catalog_name_id_mismatch"
+
+    masked = _strategy_evidence({
+        "strategy_decision": {
+            "decision_valid": True,
+            "sampled_strategy_id": 2,
+            "sampled_strategy": "EMERGENCY_INVESTMENT",
+            "strategy_mask": [True, True, False, True, True],
+        },
+    })
+    assert masked["selection_integrity"] == "selected_strategy_masked"
+
+
+def test_strategy_selection_integrity_rejects_out_of_range_and_preserves_missing():
+    from scripts.export_ppo_decision_logits import _strategy_evidence
+
+    out_of_range = _strategy_evidence({
+        "strategy_decision": {"active_strategy_id": 5, "active_strategy": "UNKNOWN"},
+    })
+    missing = _strategy_evidence({"strategy_decision": {"decision_valid": False}})
+    assert out_of_range["selection_integrity"] == "strategy_id_out_of_range"
+    assert missing["selection_integrity"] == "missing_selection"
