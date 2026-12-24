@@ -670,7 +670,10 @@ public:
         for (std::size_t i = 0; i < out.candidates.size(); ++i) {
             const auto& candidate_score = out.candidates[i];
             if (candidate_score.kind == strategy::StrategicActionKind::Hold) {
-                if (hold_candidate_index == std::numeric_limits<std::size_t>::max())
+                // HOLD is a neutral baseline, but it is selectable only when
+                // PASS was legal in this exact native snapshot.
+                if (candidate_score.eligible &&
+                    hold_candidate_index == std::numeric_limits<std::size_t>::max())
                     hold_candidate_index = i;
                 continue;
             }
