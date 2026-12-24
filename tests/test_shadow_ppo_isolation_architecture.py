@@ -14,6 +14,9 @@ SEMANTIC = ROOT / "semantic_observation.py"
 TRAINER = ROOT / "trainer.py"
 POLICY = ROOT / "policy.py"
 ROLLOUT = ROOT / "rollout.py"
+REWARD = ROOT / "cpp" / "include" / "reward" / "RewardManager.hpp"
+CANDIDATE_BUILDER = ROOT / "cpp" / "include" / "composition_intelligence" / "StrategicActionCandidateBuilder.hpp"
+CONTEXTUAL_EVALUATOR = ROOT / "cpp" / "include" / "composition_intelligence" / "ContextualActionEvaluator.hpp"
 
 
 class NativeStrategicPpoContractTests(unittest.TestCase):
@@ -28,6 +31,9 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         cls.trainer = TRAINER.read_text(encoding="utf-8")
         cls.policy = POLICY.read_text(encoding="utf-8")
         cls.rollout = ROLLOUT.read_text(encoding="utf-8")
+        cls.reward = REWARD.read_text(encoding="utf-8")
+        cls.candidate_builder = CANDIDATE_BUILDER.read_text(encoding="utf-8")
+        cls.contextual_evaluator = CONTEXTUAL_EVALUATOR.read_text(encoding="utf-8")
 
     def test_legacy_strategy_contracts_are_absent(self):
         forbidden = (
@@ -108,6 +114,30 @@ class NativeStrategicPpoContractTests(unittest.TestCase):
         self.assertIn("self.semantic_encoder", self.policy)
         self.assertIn("self._semantic_entity_features", self.policy)
         self.assertIn("TFTPolicy requires the native semantic-state v9 contract", self.policy)
+
+    def test_evaluator_candidates_remain_outside_the_ppo_data_plane(self):
+        # The native evaluator may consume a snapshot and emit Viewer diagnostics,
+        # but none of its outputs may enter policy observations, masks, logits,
+        # rollout/loss inputs, or reward calculation.
+        ppo_sources = (
+            self.semantic, self.trainer, self.policy, self.rollout, self.reward,
+        )
+        forbidden_outputs = (
+            "contextual_evaluator",
+            "action_evaluator_comparison",
+            "shadow_auxiliary_supervision",
+            "candidate_generation",
+        )
+        for source in ppo_sources:
+            for token in forbidden_outputs:
+                with self.subTest(token=token):
+                    self.assertNotIn(token, source)
+        self.assertIn("native_pass_mask", self.candidate_builder)
+        self.assertIn("native_BUY_XP_mask", self.candidate_builder)
+        self.assertIn('"shadow_only", true', self.contextual_evaluator)
+        self.assertIn('"native_action_applied", false', self.engine)
+        self.assertIn("strategic_context.action_candidates = candidate_build.candidates", self.engine)
+        self.assertIn('diagnostic_json["action_evaluator_comparison"]', self.engine)
 
     def test_ppo_action_resolution_remains_read_only(self):
         self.assertIn("StrategicActionExecutor", self.engine)
