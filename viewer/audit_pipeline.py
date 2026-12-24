@@ -555,11 +555,32 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
             pass
 
     bundle = _write_audit_bundle_manifest(audit_dir)
+    # Existing sessions can receive the PPO export without repeating the full audit.
+    with tempfile.TemporaryDirectory(prefix=".audit-exports-build-", dir=root) as build:
+        staging_exports = Path(build) / "audit_exports"
+        ppo_export = _generate_ppo_export(root, staging_exports)
+        exports_dir = root / "audit_exports"
+        backup_exports = root / f".audit-exports-previous-{uuid.uuid4().hex}"
+        if exports_dir.exists():
+            exports_dir.rename(backup_exports)
+        try:
+            staging_exports.rename(exports_dir)
+        except Exception:
+            if backup_exports.exists():
+                backup_exports.rename(exports_dir)
+            raise
+        if backup_exports.exists():
+            shutil.rmtree(backup_exports)
+    if ppo_export["status"] == "completed":
+        ppo_export["jsonl"] = str(exports_dir / "ppo_decision_logits.jsonl")
+        ppo_export["report"] = str(exports_dir / "ppo_decision_logits.md")
     return {
         "report_path": None,
         "file_count": bundle["file_count"],
         "total_bytes": bundle["total_bytes"],
         "files": bundle["files"],
+        "export_dir": str(exports_dir),
+        "ppo_export": ppo_export,
     }
 
 
