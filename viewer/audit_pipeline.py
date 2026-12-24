@@ -614,6 +614,7 @@ def _generate_ppo_export(session_root: Path, export_dir: Path) -> dict:
     result = export_ppo_decision_logits(database, export_dir, gold_min=50.0, critical_hp=20.0)
     # The complete vector export is the approved machine-readable handoff.
     (export_dir / "ppo_decision_logits.csv").unlink(missing_ok=True)
+    result.pop("csv", None)
     return {"status": "completed", **result, **_write_ppo_export_manifest(export_dir)}
 
 
@@ -759,13 +760,13 @@ def generate_complete_audit(
             generation = uuid.uuid4().hex
             backup_audit_dir = root / f".audit-previous-{generation}"
             backup_exports_dir = root / f".audit-exports-previous-{generation}"
-            if audit_dir.exists():
-                audit_dir.rename(backup_audit_dir)
-            if exports_dir.exists():
-                exports_dir.rename(backup_exports_dir)
             published_audit = False
             published_exports = False
             try:
+                if audit_dir.exists():
+                    audit_dir.rename(backup_audit_dir)
+                if exports_dir.exists():
+                    exports_dir.rename(backup_exports_dir)
                 staging_dir.rename(audit_dir)
                 published_audit = True
                 staging_exports_dir.rename(exports_dir)
