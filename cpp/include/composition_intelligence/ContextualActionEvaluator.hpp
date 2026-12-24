@@ -232,9 +232,11 @@ public:
         if (has_active_composition) {
             out.composition_id = active->candidate.composition_id;
             out.composition_version = active->version;
-        } else if (context.anchor_candidates.empty()) {
-            return stale(std::move(out), "no active composition or native anchor hypothesis");
         }
+        // Economy alternatives (BUY_XP) and the neutral HOLD baseline do not
+        // require a composition or anchor hypothesis. Unit purchases without
+        // an anchor are rejected at candidate eligibility, not by staling the
+        // entire same-snapshot evaluation.
         if (!context.alive) return stale(std::move(out), "player is not alive");
         if (has_active_composition &&
             (priorities.stale || priorities.composition_id != out.composition_id ||
@@ -244,7 +246,7 @@ public:
             (lineup.stale || lineup.composition_id != out.composition_id ||
                 lineup.composition_version != active->version))
             return stale(std::move(out), "lineup identity/version mismatch");
-        if (context.sequence != 0 &&
+        if (has_active_composition && context.sequence != 0 &&
             (lineup.match_id != match_id || lineup.player_id != context.player_id ||
                 lineup.round != context.round || lineup.sequence != context.sequence))
             return stale(std::move(out), "lineup match/player/round/sequence mismatch");
