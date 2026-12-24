@@ -4963,6 +4963,8 @@ def _run_main() -> int:
         "evaluator_status_counts": contextual_ppo_evaluator_audit["evaluator_status_counts"],
         "stale_evaluator_context_count": contextual_ppo_evaluator_audit["stale_evaluator_context_count"],
         "alignment_reason_counts": contextual_ppo_evaluator_audit["alignment_reason_counts"],
+        "candidate_coverage_by_action": contextual_ppo_evaluator_audit["candidate_coverage_by_action"],
+        "candidate_coverage_reason_counts": contextual_ppo_evaluator_audit["candidate_coverage_reason_counts"],
     }
     markdown_documents["audit_comparacao_contextual_ppo_evaluator.md"] = (
         format_contextual_ppo_evaluator_audit(contextual_ppo_evaluator_audit)
