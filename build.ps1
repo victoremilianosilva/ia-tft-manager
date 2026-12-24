@@ -57,7 +57,8 @@ if (-not $vsInstall) {
     Stop-Build "Visual Studio foi localizado, mas nenhuma instancia possui VsDevCmd.bat e o compilador MSVC x64."
 }
 
-# Inicializa somente o ambiente oficial do Visual Studio. A venv e usada pelo caminho absoluto do python.exe,\n# sem depender de activate.bat, PATH, prompt ou da sessao PowerShell do usuario.
+# Inicializa somente o ambiente oficial do Visual Studio. A venv e usada pelo caminho absoluto do python.exe,
+# sem depender de activate.bat, PATH, prompt ou da sessao PowerShell do usuario.
 $tempBootstrap = Join-Path $env:TEMP ("tft_build_env_{0}.cmd" -f [guid]::NewGuid().ToString("N"))
 $tempEnvironmentFile = Join-Path $env:TEMP ("tft_build_vars_{0}.txt" -f [guid]::NewGuid().ToString("N"))
 $bootstrapContent = @"
