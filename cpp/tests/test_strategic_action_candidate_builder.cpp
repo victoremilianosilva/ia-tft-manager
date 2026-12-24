@@ -444,7 +444,7 @@ void missing_cost_rejects_only_the_affected_candidate() {
     assert(result.candidates.front().kind == StrategicActionKind::Hold);
 }
 
-void xp_candidate_does_not_depend_on_an_active_composition() {
+void xp_candidate_uses_native_mask_without_auxiliary_progression_context() {
     StrategicSharedContext context;
     context.player_id = 0;
     context.round = 3;
@@ -453,8 +453,8 @@ void xp_candidate_does_not_depend_on_an_active_composition() {
     context.level = 4;
     context.xp_to_next = 4;
     context.evidence.gold = true;
-    context.evidence.level = true;
-    context.evidence.xp_to_next = true;
+    // Deliberately omit optional level/xp evidence: the same-snapshot native
+    // BUY_XP mask already proves this action is legal.
 
     StrategicActionNativeSnapshot native;
     native.match_id = 9;
@@ -468,9 +468,55 @@ void xp_candidate_does_not_depend_on_an_active_composition() {
     const auto result = StrategicActionCandidateBuilder{}.build(
         context, std::nullopt, {}, {}, native, {});
     assert(result.status == "candidates_generated");
+    const auto xp = std::find_if(result.candidates.begin(), result.candidates.end(),
+        [](const auto& candidate) { return candidate.kind == StrategicActionKind::BuyExperience; });
+    assert(xp != result.candidates.end());
+    assert(xp->gold_cost == EconomyEngine::BUY_XP_COST);
+    assert(xp->available);
+    assert(xp->evidence_uncertainty == 0.5);
+    assert(result.buy_xp_coverage_reason ==
+        "candidate_present_legal_auxiliary_progression_context_incomplete");
+    const auto hold = std::find_if(result.candidates.begin(), result.candidates.end(),
+        [](const auto& candidate) { return candidate.kind == StrategicActionKind::Hold; });
+    assert(hold != result.candidates.end());
+    assert(!hold->available); // PASS was not enabled in this fixture.
+    assert(result.hold_coverage_reason == "candidate_present_but_pass_illegal_by_native_mask");
+}
+
+void evaluator_never_selects_hold_when_pass_mask_is_disabled() {
+    StrategicSharedContext context;
+    context.match_id = 9;
+    context.player_id = 0;
+    context.round = 3;
+    context.sequence = 2;
+    context.alive = true;
+    context.gold = 8;
+    context.evidence.gold = true;
+    StrategicAnchorCandidate anchor;
+    anchor.unit.champion_id = 10;
+    context.anchor_candidates.push_back(anchor);
+
+    LineupPlan lineup;
+    lineup.match_id = context.match_id;
+    lineup.player_id = context.player_id;
+    lineup.round = context.round;
+    lineup.sequence = context.sequence;
+
+    StrategicActionCandidate hold;
+    hold.kind = StrategicActionKind::Hold;
+    hold.available = false;
+    hold.source_sequence = context.sequence;
+    hold.candidate_id = "hold-pass-disabled";
+    context.action_candidates.push_back(hold);
+
+    const auto result = ContextualActionEvaluator{}.evaluate(
+        std::nullopt, {}, lineup, context, nullptr, context.match_id);
+    assert(!result.stale);
+    assert(result.recommended_action == StrategicActionKind::None);
+    assert(result.recommended_champion_id == -1);
     assert(result.candidates.size() == 1);
-    assert(result.candidates.front().kind == StrategicActionKind::BuyExperience);
-    assert(result.candidates.front().gold_cost == EconomyEngine::BUY_XP_COST);
+    assert(!result.candidates.front().eligible);
+    assert(!result.candidates.front().selected);
 }
 
 void xp_level_up_values_only_a_verified_selected_bench_unit() {
@@ -758,7 +804,8 @@ int main() {
     builder_passes_all_composition_roles_to_carry_positioning();
     interest_breakpoints_are_compared_to_the_same_hold_snapshot();
     missing_cost_rejects_only_the_affected_candidate();
-    xp_candidate_does_not_depend_on_an_active_composition();
+    xp_candidate_uses_native_mask_without_auxiliary_progression_context();
+    evaluator_never_selects_hold_when_pass_mask_is_disabled();
     xp_level_up_values_only_a_verified_selected_bench_unit();
     builder_refuses_stale_or_mismatched_native_snapshots();
     owned_unit_candidates_require_native_physical_identity();
