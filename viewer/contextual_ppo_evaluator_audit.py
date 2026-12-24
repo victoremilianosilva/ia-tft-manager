@@ -152,6 +152,52 @@ def _state_alignment(record: dict) -> tuple[bool, str]:
     return True, "exact_native_decision_identity"
 
 
+
+def _candidate_coverage_status(record: dict, action_kind: str) -> tuple[str, str]:
+    """Classify candidate coverage without conflating absence, illegality, or stale evidence."""
+    evaluator_status = str(record.get("evaluator_status") or "unavailable").strip().lower()
+    if evaluator_status == "stale":
+        return "stale_context", str(record.get("evaluator_reason") or "evaluator_snapshot_stale")
+    if evaluator_status != "available":
+        return "comparison_inconclusive", str(record.get("evaluator_reason") or "evaluator_context_unavailable")
+    aligned, alignment_reason = _state_alignment(record)
+    if not aligned:
+        return "comparison_inconclusive", alignment_reason
+
+    legal_audit = record.get("legal_action_audit")
+    legal_audit = legal_audit if isinstance(legal_audit, dict) else {}
+    legal_types = legal_audit.get("legal_action_types")
+    if not isinstance(legal_types, list):
+        return "comparison_inconclusive", "ppo_legal_action_mask_unavailable"
+    legal_names = {
+        _action_name(item.get("name", item.get("id"))) if isinstance(item, dict)
+        else _action_name(item)
+        for item in legal_types
+    }
+    legal_names.discard(None)
+    if action_kind not in legal_names:
+        return "action_illegal", "action_absent_from_exact_ppo_legal_action_set"
+
+    contextual = record.get("contextual")
+    contextual = contextual if isinstance(contextual, dict) else {}
+    candidates = contextual.get("candidates")
+    if not isinstance(candidates, list):
+        return "comparison_inconclusive", "evaluator_candidate_list_unavailable"
+    matches = [candidate for candidate in candidates
+               if isinstance(candidate, dict) and _action_name(candidate.get("kind")) == action_kind]
+    if not matches:
+        generation = record.get("candidate_generation")
+        generation = generation if isinstance(generation, dict) else {}
+        reason_key = "buy_xp_coverage_reason" if action_kind == "BUY_XP" else "hold_coverage_reason"
+        reason = generation.get(reason_key)
+        return "candidate_absent", str(reason or "candidate_not_materialized_without_generation_reason")
+    eligible = [candidate for candidate in matches if candidate.get("eligible") is True]
+    if eligible:
+        return "candidate_eligible", "candidate_present_and_eligible"
+    reasons = sorted({str(candidate.get("rejection_reason") or "eligibility_not_proven")
+                      for candidate in matches})
+    return "candidate_present_ineligible", ";".join(reasons)
+
 def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     """Assess same-decision evidence and legality; never declares strategic superiority."""
     totals: Counter[str] = Counter()
@@ -163,6 +209,8 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
     positioning_comparison_counts: Counter[str] = Counter()
     evaluator_status_counts: Counter[str] = Counter()
     alignment_reason_counts: Counter[str] = Counter()
+    candidate_coverage_by_action: dict[str, Counter] = defaultdict(Counter)
+    candidate_coverage_reason_counts: dict[str, Counter] = defaultdict(Counter)
     stale_evaluator_context_count = 0
     examples = []
     for record in evaluator_audit.get("records", ()) or ():
@@ -250,6 +298,10 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                 else:
                     positioning_reason = "unknown_positioning_comparison_status"
         positioning_comparison_counts[positioning_status] += 1
+        for candidate_kind in ("BUY_XP", "HOLD"):
+            coverage_status, coverage_reason = _candidate_coverage_status(record, candidate_kind)
+            candidate_coverage_by_action[candidate_kind][coverage_status] += 1
+            candidate_coverage_reason_counts[candidate_kind][coverage_reason] += 1
         if len(examples) < 50:
             legal_audit = record.get("legal_action_audit") or {}
             rewards = record.get("reward_components") or {}
@@ -316,6 +368,14 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
         "evaluator_status_counts": dict(sorted(evaluator_status_counts.items())),
         "stale_evaluator_context_count": stale_evaluator_context_count,
         "alignment_reason_counts": dict(sorted(alignment_reason_counts.items())),
+        "candidate_coverage_by_action": {
+            action: dict(sorted(counts.items()))
+            for action, counts in sorted(candidate_coverage_by_action.items())
+        },
+        "candidate_coverage_reason_counts": {
+            action: dict(sorted(counts.items()))
+            for action, counts in sorted(candidate_coverage_reason_counts.items())
+        },
         "examples": examples,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
@@ -357,6 +417,22 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
     lines.extend([
         "",
         "Vantagem de legalidade não significa superioridade estratégica. Quando ambas as ações são legais e divergem, a conclusão permanece inconclusiva. Contextos stale ou sem identidade exata ficam fora da comparação ex-ante.",
+        "",
+        "## Cobertura de BUY_XP e HOLD",
+        "",
+        "Classificação restrita a snapshots native-v2 com identidade exata e conjunto legal PPO disponível. Ausência não é tratada como ilegalidade; stale e comparação inconclusiva permanecem separados.",
+        "",
+        "| Ação | Status de cobertura | Decisões |",
+        "|---|---|---:|",
+    ])
+    for action, counts in sorted((audit.get("candidate_coverage_by_action") or {}).items()):
+        for status, count in sorted(counts.items()):
+            lines.append(f"| {action} | {status} | {count} |")
+    lines.extend(["", "### Motivos", ""])
+    for action, reasons in sorted((audit.get("candidate_coverage_reason_counts") or {}).items()):
+        for reason, count in sorted(reasons.items()):
+            lines.append(f"- {action} / {reason}: {count}")
+    lines.extend([
         "",
         "## Por tipo de ação PPO",
         "",

@@ -22,6 +22,8 @@ struct StrategicActionCandidateBuildResult {
     std::string status{"not_evaluated"};
     // Appended to preserve positional aggregate initialization.
     std::uint32_t rejected_missing_instance_identity{0};
+    std::string buy_xp_coverage_reason{"not_evaluated"};
+    std::string hold_coverage_reason{"not_evaluated"};
 };
 
 // Produces only snapshot-bound, read-only alternatives. Native masks remain the
@@ -124,29 +126,51 @@ public:
             out.candidates.push_back(std::move(candidate));
         };
 
-        if (type_enabled(decision::ActionType::PASS)) {
-            strategy::StrategicActionCandidate hold;
-            hold.kind = strategy::StrategicActionKind::Hold;
-            hold.evidence_reason = "explicit_neutral_baseline_no_action_value_claimed";
-            hold.evidence_source = "native_pass_mask";
-            hold.evidence_uncertainty = 1.0;
-            append(std::move(hold));
-        }
+        // HOLD is always retained as a neutral comparison baseline. Its
+        // executability is separate: PASS legality comes only from the native mask.
+        const bool pass_legal = type_enabled(decision::ActionType::PASS);
+        strategy::StrategicActionCandidate hold;
+        hold.kind = strategy::StrategicActionKind::Hold;
+        hold.available = pass_legal;
+        hold.evidence_reason = pass_legal
+            ? "explicit_neutral_baseline_pass_mask_enabled"
+            : "neutral_baseline_retained_but_pass_mask_disabled";
+        hold.evidence_source = "native_pass_mask";
+        hold.evidence_uncertainty = 1.0;
+        out.hold_coverage_reason = pass_legal
+            ? "candidate_present_and_pass_legal"
+            : "candidate_present_but_pass_illegal_by_native_mask";
+        append(std::move(hold));
 
-        // XP is an economy alternative even before an active composition exists.
-        if (context.evidence.level && context.evidence.xp_to_next &&
-            context.level < EconomyEngine::MAX_LEVEL &&
-            context.xp_to_next > 0 && context.gold >= EconomyEngine::BUY_XP_COST &&
-            type_enabled(decision::ActionType::BUY_XP)) {
+        // The native BUY_XP mask is the authority for action legality. Requiring
+        // auxiliary level/xp projections here hid legal PPO alternatives whenever
+        // those optional evidence fields were unavailable. Keep their quality
+        // explicit, but do not suppress a candidate already proven legal by the
+        // exact same native snapshot.
+        if (!type_enabled(decision::ActionType::BUY_XP)) {
+            out.buy_xp_coverage_reason = "action_illegal_by_native_buy_xp_mask";
+        } else {
             strategy::StrategicActionCandidate candidate;
             candidate.kind = strategy::StrategicActionKind::BuyExperience;
             candidate.gold_cost = EconomyEngine::BUY_XP_COST;
             candidate.direct_gold_cost = EconomyEngine::BUY_XP_COST;
-            candidate.available = true;
-            candidate.evidence_reason = "native_economy_xp_threshold_and_buy_xp_mask";
-            candidate.evidence_source = "EconomyEngine+native_BUY_XP_mask";
+            candidate.available = context.gold >= EconomyEngine::BUY_XP_COST;
+            const bool progression_context_complete =
+                context.evidence.level && context.evidence.xp_to_next;
+            candidate.evidence_reason = progression_context_complete
+                ? "native_buy_xp_mask_with_current_progression_context"
+                : "native_buy_xp_mask_auxiliary_progression_context_incomplete";
+            candidate.evidence_source = "native_BUY_XP_mask+same_snapshot_gold";
             candidate.evidence_horizon_rounds = 1;
-            candidate.evidence_uncertainty = 0.0;
+            candidate.evidence_uncertainty = progression_context_complete ? 0.0 : 0.5;
+            if (!candidate.available) {
+                out.buy_xp_coverage_reason = "native_mask_context_conflict_insufficient_gold";
+                candidate.evidence_reason = "native_buy_xp_mask_conflicts_with_same_snapshot_gold";
+            } else {
+                out.buy_xp_coverage_reason = progression_context_complete
+                    ? "candidate_present_legal_with_progression_context"
+                    : "candidate_present_legal_auxiliary_progression_context_incomplete";
+            }
             append(std::move(candidate));
         }
 
@@ -455,7 +479,14 @@ public:
             }
         }
 
-        out.status = out.candidates.empty() ? "no_candidates" : "candidates_generated";
+        const bool executable_alternative = std::any_of(
+            out.candidates.begin(), out.candidates.end(), [](const auto& candidate) {
+                return candidate.kind != strategy::StrategicActionKind::Hold && candidate.available;
+            });
+        const bool legal_hold = type_enabled(decision::ActionType::PASS);
+        out.status = executable_alternative || legal_hold
+            ? "candidates_generated"
+            : "baseline_only_no_legal_actions";
         return out;
     }
 };

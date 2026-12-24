@@ -4504,6 +4504,7 @@ struct TFTEngine::Impl {
                 const bool comparison_available =
                     !composition_actions.stale && !contextual_actions.stale &&
                     same_initial_candidate_set &&
+                    candidate_build.status == "candidates_generated" &&
                     !strategic_context.action_candidates.empty();
                 const bool evaluator_diverged = comparison_available &&
                     (composition_actions.evaluation.recommended_action != contextual_actions.recommended_action ||
@@ -4513,6 +4514,8 @@ struct TFTEngine::Impl {
                     {"rejected_missing_cost", candidate_build.rejected_missing_cost},
                     {"rejected_ambiguous_instance", candidate_build.rejected_ambiguous_instance},
                     {"rejected_missing_instance_identity", candidate_build.rejected_missing_instance_identity},
+                    {"buy_xp_coverage_reason", candidate_build.buy_xp_coverage_reason},
+                    {"hold_coverage_reason", candidate_build.hold_coverage_reason},
                     {"candidate_count", candidate_build.candidates.size()},
                     {"candidates", nlohmann::json::array()}
                 };
@@ -4559,6 +4562,11 @@ struct TFTEngine::Impl {
                     {"native_action_resolution", action_resolution.to_json()},
                     {"comparison", {
                         {"comparison_available", comparison_available},
+                        {"comparison_reason", comparison_available
+                            ? "same_snapshot_legal_candidate_set"
+                            : candidate_build.status == "baseline_only_no_legal_actions"
+                                ? "no_legal_action_candidates"
+                                : "evaluator_or_candidate_set_unavailable"},
                         {"same_initial_candidate_set", same_initial_candidate_set},
                         {"initial_candidate_count", strategic_context.action_candidates.size()},
                         {"baseline_candidate_count", composition_actions.candidates.size()},

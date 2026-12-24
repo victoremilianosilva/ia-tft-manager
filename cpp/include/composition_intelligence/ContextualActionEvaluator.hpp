@@ -232,9 +232,20 @@ public:
         if (has_active_composition) {
             out.composition_id = active->candidate.composition_id;
             out.composition_version = active->version;
-        } else if (context.anchor_candidates.empty()) {
-            return stale(std::move(out), "no active composition or native anchor hypothesis");
         }
+        // Economy alternatives (BUY_XP) and the neutral HOLD baseline do not
+        // require a composition or anchor hypothesis. Preserve the stale guard
+        // for empty/unrelated candidate sets: without an anchor, only a concrete
+        // composition-independent candidate can justify evaluating this state.
+        const bool has_composition_independent_candidate = std::any_of(
+            context.action_candidates.begin(), context.action_candidates.end(),
+            [](const auto& candidate) {
+                return candidate.kind == strategy::StrategicActionKind::BuyExperience ||
+                    candidate.kind == strategy::StrategicActionKind::Hold;
+            });
+        if (!has_active_composition && context.anchor_candidates.empty() &&
+            !has_composition_independent_candidate)
+            return stale(std::move(out), "no active composition or native anchor hypothesis");
         if (!context.alive) return stale(std::move(out), "player is not alive");
         if (has_active_composition &&
             (priorities.stale || priorities.composition_id != out.composition_id ||
@@ -244,7 +255,7 @@ public:
             (lineup.stale || lineup.composition_id != out.composition_id ||
                 lineup.composition_version != active->version))
             return stale(std::move(out), "lineup identity/version mismatch");
-        if (context.sequence != 0 &&
+        if (has_active_composition && context.sequence != 0 &&
             (lineup.match_id != match_id || lineup.player_id != context.player_id ||
                 lineup.round != context.round || lineup.sequence != context.sequence))
             return stale(std::move(out), "lineup match/player/round/sequence mismatch");
@@ -670,7 +681,10 @@ public:
         for (std::size_t i = 0; i < out.candidates.size(); ++i) {
             const auto& candidate_score = out.candidates[i];
             if (candidate_score.kind == strategy::StrategicActionKind::Hold) {
-                if (hold_candidate_index == std::numeric_limits<std::size_t>::max())
+                // HOLD is a neutral baseline, but it is selectable only when
+                // PASS was legal in this exact native snapshot.
+                if (candidate_score.eligible &&
+                    hold_candidate_index == std::numeric_limits<std::size_t>::max())
                     hold_candidate_index = i;
                 continue;
             }

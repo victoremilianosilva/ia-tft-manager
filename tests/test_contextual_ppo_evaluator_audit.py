@@ -278,3 +278,79 @@ def test_non_movement_evaluator_recommendation_is_not_applicable_not_inconclusiv
     }
     audit = build_contextual_ppo_evaluator_audit({"records": [record]})
     assert audit["positioning_comparison_counts"] == {"not_applicable": 1}
+
+
+def test_buy_xp_candidate_coverage_distinguishes_present_legal_candidate():
+    record = _record(ppo_action="BUY_XP", evaluator_action=2)
+    record["action_composition_id"] = "comp-a"
+    record["action_composition_version"] = 4
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 2, "name": "BUY_XP"}
+    ]
+    record["contextual"]["candidates"] = [{"kind": 2, "eligible": True}]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["candidate_coverage_by_action"]["BUY_XP"] == {"candidate_eligible": 1}
+
+
+def test_buy_xp_candidate_absence_is_not_misreported_as_illegal():
+    record = _record(ppo_action="BUY_XP", evaluator_action=1)
+    record["action_composition_id"] = "comp-a"
+    record["action_composition_version"] = 4
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 2, "name": "BUY_XP"}
+    ]
+    record["contextual"]["candidates"] = []
+    record["candidate_generation"] = {
+        "buy_xp_coverage_reason": "candidate_present_legal_auxiliary_progression_context_incomplete"
+    }
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["candidate_coverage_by_action"]["BUY_XP"] == {"candidate_absent": 1}
+    assert audit["candidate_coverage_reason_counts"]["BUY_XP"] == {
+        "candidate_present_legal_auxiliary_progression_context_incomplete": 1
+    }
+
+
+def test_hold_candidate_with_disabled_pass_is_classified_illegal_not_selected():
+    record = _record(ppo_action="PASS", evaluator_action=6)
+    record["action_composition_id"] = "comp-a"
+    record["action_composition_version"] = 4
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 1, "name": "BUY_UNIT"}
+    ]
+    record["contextual"]["candidates"] = [{
+        "kind": 6, "eligible": False, "selected": False,
+        "rejection_reason": "candidate_unavailable"
+    }]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["candidate_coverage_by_action"]["HOLD"] == {"action_illegal": 1}
+
+
+def test_buy_xp_coverage_keeps_stale_and_inconclusive_contexts_separate():
+    stale = _record(ppo_action="BUY_XP", evaluator_action=2)
+    stale["evaluator_status"] = "stale"
+    stale["action_composition_id"] = "comp-a"
+    stale["action_composition_version"] = 4
+    inconclusive = _record(ppo_action="BUY_XP", evaluator_action=2)
+    inconclusive["action_composition_id"] = "other-composition"
+    inconclusive["action_composition_version"] = 4
+    audit = build_contextual_ppo_evaluator_audit({"records": [stale, inconclusive]})
+    assert audit["candidate_coverage_by_action"]["BUY_XP"] == {
+        "comparison_inconclusive": 1, "stale_context": 1
+    }
+
+
+def test_candidate_present_but_ineligible_is_distinct_from_absence():
+    record = _record(ppo_action="BUY_XP", evaluator_action=1)
+    record["action_composition_id"] = "comp-a"
+    record["action_composition_version"] = 4
+    record["legal_action_audit"]["legal_action_types"] = [
+        {"id": 2, "name": "BUY_XP"}
+    ]
+    record["contextual"]["candidates"] = [{
+        "kind": 2, "eligible": False, "rejection_reason": "gold_evidence_unavailable"
+    }]
+    audit = build_contextual_ppo_evaluator_audit({"records": [record]})
+    assert audit["candidate_coverage_by_action"]["BUY_XP"] == {
+        "candidate_present_ineligible": 1
+    }
+    assert "Cobertura de BUY_XP e HOLD" in format_contextual_ppo_evaluator_audit(audit)
