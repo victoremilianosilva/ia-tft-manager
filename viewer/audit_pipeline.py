@@ -807,6 +807,10 @@ def generate_complete_audit(
             except OSError:
                 pass
 
+        if ppo_export["status"] == "completed":
+            ppo_export["jsonl"] = str(exports_dir / "ppo_decision_logits.jsonl")
+            ppo_export["report"] = str(exports_dir / "ppo_decision_logits.md")
+
         trace.complete(
             file_count=bundle["file_count"],
             total_bytes=bundle["total_bytes"],
