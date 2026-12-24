@@ -57,4 +57,4 @@ Não adicione `viewer_session.sqlite3`, arquivos WAL/SHM, checkpoints internos o
 
 ## Exportar uma auditoria antiga sem reexecutá-la
 
-Na janela de auditoria, **Gerar MDs compactos** converte um relatório legado já existente sem reexecutar as etapas de análise e remove os artefatos JSON/HTML antigos pertencentes à pasta `audit/`. Nas novas execuções, os Markdown são produzidos diretamente como entregáveis; o relatório estruturado usado pelas abas fica apenas em memória e não é armazenado na sessão.
+Na janela de auditoria, **Gerar MDs + exportar PPO** converte um relatório legado já existente e também exporta as evidências PPO do SQLite sem reexecutar as etapas longas de análise. Isso permite completar a exportação de uma sessão auditada por uma versão anterior do Viewer. O botão remove apenas artefatos JSON/HTML antigos pertencentes à pasta `audit/`; os logs originais da sessão permanecem intactos.
