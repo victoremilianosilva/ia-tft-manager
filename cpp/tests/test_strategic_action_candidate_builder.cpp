@@ -519,6 +519,36 @@ void evaluator_never_selects_hold_when_pass_mask_is_disabled() {
     assert(!result.candidates.front().selected);
 }
 
+void contextual_evaluator_keeps_buy_xp_available_without_composition_or_anchor() {
+    StrategicSharedContext context;
+    context.match_id = 9;
+    context.player_id = 0;
+    context.round = 3;
+    context.sequence = 2;
+    context.alive = true;
+    context.gold = 8;
+    context.evidence.gold = true;
+    StrategicActionNativeSnapshot native;
+    native.match_id = context.match_id;
+    native.player_id = context.player_id;
+    native.round = context.round;
+    native.sequence = context.sequence;
+    native.gold = context.gold;
+    native.alive = true;
+    enables(native.masks, decision::ActionType::BUY_XP);
+
+    const auto built = StrategicActionCandidateBuilder{}.build(
+        context, std::nullopt, {}, {}, native, {});
+    context.action_candidates = built.candidates;
+    const auto evaluated = ContextualActionEvaluator{}.evaluate(
+        std::nullopt, {}, {}, context, nullptr, context.match_id);
+    assert(!evaluated.stale);
+    const auto xp = std::find_if(evaluated.candidates.begin(), evaluated.candidates.end(),
+        [](const auto& candidate) { return candidate.kind == StrategicActionKind::BuyExperience; });
+    assert(xp != evaluated.candidates.end());
+    assert(xp->eligible);
+}
+
 void xp_level_up_values_only_a_verified_selected_bench_unit() {
     CompositionCandidate composition;
     composition.composition_id = "xp-progression";
@@ -809,6 +839,7 @@ int main() {
     missing_cost_rejects_only_the_affected_candidate();
     xp_candidate_uses_native_mask_without_auxiliary_progression_context();
     evaluator_never_selects_hold_when_pass_mask_is_disabled();
+    contextual_evaluator_keeps_buy_xp_available_without_composition_or_anchor();
     xp_level_up_values_only_a_verified_selected_bench_unit();
     builder_refuses_stale_or_mismatched_native_snapshots();
     owned_unit_candidates_require_native_physical_identity();
