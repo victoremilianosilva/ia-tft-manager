@@ -3,7 +3,6 @@ $ErrorActionPreference = "Stop"
 $projectRoot = $PSScriptRoot
 $venvRoot = Join-Path $projectRoot ".venv"
 $pythonExe = Join-Path $venvRoot "Scripts\python.exe"
-$activateBat = Join-Path $venvRoot "Scripts\activate.bat"
 $cppRoot = Join-Path $projectRoot "cpp"
 $buildRoot = Join-Path $cppRoot "build"
 $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
@@ -21,7 +20,6 @@ Write-Host "       TFT AI - BUILD NATIVO C++" -ForegroundColor Cyan
 Write-Host "============================================" -ForegroundColor Cyan
 
 if (-not (Test-Path $pythonExe)) { Stop-Build "A venv nao foi encontrada em '$venvRoot'." }
-if (-not (Test-Path $activateBat)) { Stop-Build "Ativador da venv nao encontrado: '$activateBat'." }
 if (-not (Test-Path $cppRoot)) { Stop-Build "Diretorio C++ nao encontrado: '$cppRoot'." }
 if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { Stop-Build "CMake nao foi encontrado no PATH." }
 if (-not (Test-Path $vswhere)) { Stop-Build "vswhere.exe nao foi encontrado. Instale Visual Studio Build Tools." }
@@ -59,14 +57,12 @@ if (-not $vsInstall) {
     Stop-Build "Visual Studio foi localizado, mas nenhuma instancia possui VsDevCmd.bat e o compilador MSVC x64."
 }
 
-# Inicializa o ambiente oficial do Visual Studio e ativa a venv no mesmo cmd.exe.
+# Inicializa somente o ambiente oficial do Visual Studio. A venv e usada pelo caminho absoluto do python.exe,\n# sem depender de activate.bat, PATH, prompt ou da sessao PowerShell do usuario.
 $tempBootstrap = Join-Path $env:TEMP ("tft_build_env_{0}.cmd" -f [guid]::NewGuid().ToString("N"))
 $tempEnvironmentFile = Join-Path $env:TEMP ("tft_build_vars_{0}.txt" -f [guid]::NewGuid().ToString("N"))
 $bootstrapContent = @"
 @echo off
 call "$vsDevCmd" -no_logo -arch=x64 -host_arch=x64
-if errorlevel 1 exit /b %errorlevel%
-call "$activateBat"
 if errorlevel 1 exit /b %errorlevel%
 set > "$tempEnvironmentFile"
 "@
@@ -81,7 +77,7 @@ finally {
 }
 
 if ($environmentExitCode -ne 0 -or -not (Test-Path $tempEnvironmentFile)) {
-    Stop-Build "Falha ao inicializar o ambiente MSVC/venv (codigo $environmentExitCode)."
+    Stop-Build "Falha ao inicializar o ambiente MSVC (codigo $environmentExitCode)."
 }
 
 try {
@@ -117,15 +113,22 @@ if (-not $compilerCommand) {
     Stop-Build "MSVC foi encontrado em '$vsInstall', mas cl.exe nao ficou disponivel no PATH apos VsDevCmd. Verifique a instalacao do Windows SDK e do MSVC."
 }
 
-$activePython = Get-Command python -ErrorAction SilentlyContinue
-if (-not $activePython) { Stop-Build "Python nao foi encontrado depois da ativacao da venv." }
-python -c "import sys; raise SystemExit(0 if sys.prefix != sys.base_prefix else 1)"
-if ($LASTEXITCODE -ne 0) { Stop-Build "A venv nao foi ativada corretamente." }
+# Nao dependa de ativacao da venv: executar o interpretador pelo caminho absoluto e
+# deterministico entre PowerShell, cmd.exe, VS Code e maquinas com Python no WindowsApps.
+$pythonProbe = & $pythonExe -c "import sys; print(sys.prefix); print(sys.base_prefix); print(sys.executable)"
+if ($LASTEXITCODE -ne 0 -or $pythonProbe.Count -lt 3) {
+    Stop-Build "Nao foi possivel executar o Python da venv em '$pythonExe'. Recrie a venv e instale as dependencias."
+}
+$venvPrefix = $pythonProbe[0].Trim()
+$basePrefix = $pythonProbe[1].Trim()
+if ([string]::Equals($venvPrefix, $basePrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    Stop-Build "O interpretador em '$pythonExe' nao pertence a uma venv valida. Recrie a venv."
+}
+$pythonForCmake = $pythonProbe[2].Trim()
 
-$pythonForCmake = (python -c "import sys; print(sys.executable)").Trim()
-$pybindCmakeDir = (python -m pybind11 --cmakedir 2>$null)
+$pybindCmakeDir = & $pythonExe -m pybind11 --cmakedir 2>$null
 if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace(($pybindCmakeDir -join ""))) {
-    Stop-Build "pybind11 nao esta instalado na venv. Execute: python -m pip install pybind11"
+    Stop-Build "pybind11 nao esta instalado na venv. Execute: & '$pythonExe' -m pip install pybind11"
 }
 $pybindCmakeDir = ($pybindCmakeDir | Select-Object -Last 1).Trim()
 
