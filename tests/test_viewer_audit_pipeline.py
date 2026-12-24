@@ -147,6 +147,9 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((self.session / ".audit_internal").exists())
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
         self.assertTrue((audit_dir / "existing.md").is_file())
+        self.assertEqual(
+            (self.session / "audit_exports" / "ppo_export_status.md").is_file(), True
+        )
         self.assertTrue(all(path.suffix == ".md" for path in audit_dir.rglob("*") if path.is_file()))
 
     def test_exports_persisted_ppo_logits_and_manifest_without_csv(self):
