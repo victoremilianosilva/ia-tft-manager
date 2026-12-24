@@ -234,9 +234,18 @@ public:
             out.composition_version = active->version;
         }
         // Economy alternatives (BUY_XP) and the neutral HOLD baseline do not
-        // require a composition or anchor hypothesis. Unit purchases without
-        // an anchor are rejected at candidate eligibility, not by staling the
-        // entire same-snapshot evaluation.
+        // require a composition or anchor hypothesis. Preserve the stale guard
+        // for empty/unrelated candidate sets: without an anchor, only a concrete
+        // composition-independent candidate can justify evaluating this state.
+        const bool has_composition_independent_candidate = std::any_of(
+            context.action_candidates.begin(), context.action_candidates.end(),
+            [](const auto& candidate) {
+                return candidate.kind == strategy::StrategicActionKind::BuyExperience ||
+                    candidate.kind == strategy::StrategicActionKind::Hold;
+            });
+        if (!has_active_composition && context.anchor_candidates.empty() &&
+            !has_composition_independent_candidate)
+            return stale(std::move(out), "no active composition or native anchor hypothesis");
         if (!context.alive) return stale(std::move(out), "player is not alive");
         if (has_active_composition &&
             (priorities.stale || priorities.composition_id != out.composition_id ||
