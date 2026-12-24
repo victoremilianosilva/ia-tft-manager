@@ -737,7 +737,7 @@ void ambiguous_owned_copy_is_not_selected_by_incidental_order() {
         [](const auto& candidate) { return candidate.kind == StrategicActionKind::SellUnit; }));
 }
 
-void empty_legal_action_set_is_reported_as_no_candidates() {
+void empty_legal_action_set_retains_only_an_ineligible_hold_baseline() {
     StrategicSharedContext context;
     context.player_id = 0; context.round = 2; context.gold = 5;
     context.alive = true; context.evidence.gold = true;
@@ -746,8 +746,11 @@ void empty_legal_action_set_is_reported_as_no_candidates() {
     native.sequence = 9; native.gold = 5; native.alive = true;
     const auto result = StrategicActionCandidateBuilder{}.build(
         context, std::nullopt, {}, {}, native, {});
-    assert(result.candidates.empty());
-    assert(result.status == "no_candidates");
+    assert(result.candidates.size() == 1);
+    assert(result.candidates.front().kind == StrategicActionKind::Hold);
+    assert(!result.candidates.front().available);
+    assert(result.hold_coverage_reason == "candidate_present_but_pass_illegal_by_native_mask");
+    assert(result.status == "baseline_only_no_legal_actions");
 }
 
 void builder_refuses_stale_or_mismatched_native_snapshots() {
@@ -811,6 +814,6 @@ int main() {
     owned_unit_candidates_require_native_physical_identity();
     native_anchor_shop_offer_is_actionable_before_composition_lock();
     ambiguous_owned_copy_is_not_selected_by_incidental_order();
-    empty_legal_action_set_is_reported_as_no_candidates();
+    empty_legal_action_set_retains_only_an_ineligible_hold_baseline();
     std::cout << "StrategicActionCandidateBuilder tests passed\\n";
 }
