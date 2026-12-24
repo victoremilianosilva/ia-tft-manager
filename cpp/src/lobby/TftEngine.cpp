@@ -4513,6 +4513,8 @@ struct TFTEngine::Impl {
                     {"rejected_missing_cost", candidate_build.rejected_missing_cost},
                     {"rejected_ambiguous_instance", candidate_build.rejected_ambiguous_instance},
                     {"rejected_missing_instance_identity", candidate_build.rejected_missing_instance_identity},
+                    {"buy_xp_coverage_reason", candidate_build.buy_xp_coverage_reason},
+                    {"hold_coverage_reason", candidate_build.hold_coverage_reason},
                     {"candidate_count", candidate_build.candidates.size()},
                     {"candidates", nlohmann::json::array()}
                 };
