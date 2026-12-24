@@ -479,7 +479,14 @@ public:
             }
         }
 
-        out.status = out.candidates.empty() ? "no_candidates" : "candidates_generated";
+        const bool executable_alternative = std::any_of(
+            out.candidates.begin(), out.candidates.end(), [](const auto& candidate) {
+                return candidate.kind != strategy::StrategicActionKind::Hold && candidate.available;
+            });
+        const bool legal_hold = type_enabled(decision::ActionType::PASS);
+        out.status = executable_alternative || legal_hold
+            ? "candidates_generated"
+            : "baseline_only_no_legal_actions";
         return out;
     }
 };
