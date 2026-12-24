@@ -214,8 +214,11 @@ class AuditWindow(QMainWindow):
                 f"{self.report.get('entries_read', 0)} entradas estruturadas · "
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
-                f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
-                "Os relatórios e evidências permanecem somente nesta máquina."
+                f"Relatórios: {audit_result['file_count']} arquivos em {out_dir}. "
+                f"Exportação PPO: {audit_result.get('ppo_export', {}).get('status', 'unknown')} · "
+                f"{audit_result.get('ppo_export', {}).get('file_count', 0)} arquivos em "
+                f"{audit_result.get('export_dir', folder / 'audit_exports')}. "
+                "Tudo permanece local; revise e faça o commit manualmente."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))
