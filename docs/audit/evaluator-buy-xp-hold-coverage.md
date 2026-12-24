@@ -13,7 +13,7 @@ HOLD was emitted only when PASS was enabled. This conflated two independent fact
 - If native BUY_XP legality conflicts with same-snapshot affordability, the candidate is retained as unavailable and the conflict is explicit.
 - HOLD is always materialized as a neutral comparison baseline on a valid, alive snapshot. Its `available` field reflects native PASS legality.
 - Contextual evaluation may select HOLD only when the candidate is eligible. A baseline retained for analysis cannot become an illegal recommendation.
-- Native diagnostic JSON records explicit BUY_XP and HOLD coverage reasons.
+- Native diagnostic JSON records explicit BUY_XP and HOLD coverage reasons. A baseline-only snapshot with no legal action candidate is not counted as a PPO-vs-Evaluator divergence; the comparison is explicitly unavailable with reason `no_legal_action_candidates`.
 - Offline reports classify each action as candidate eligible, candidate present but ineligible, candidate absent, action illegal, stale context, or comparison inconclusive. They require exact native-v2 identity and a same-state PPO legal-action set before comparing coverage.
 
 ## PPO isolation
