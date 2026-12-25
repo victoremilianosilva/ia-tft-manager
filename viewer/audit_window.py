@@ -109,9 +109,9 @@ class AuditWindow(QMainWindow):
         self.audit_button = QPushButton("Executar auditoria")
         self.audit_button.clicked.connect(self.run_audit)
         header.addWidget(self.audit_button)
-        self.export_context_button = QPushButton("Gerar MDs compactos")
+        self.export_context_button = QPushButton("Gerar MDs + exportar PPO")
         self.export_context_button.setToolTip(
-            "Extrai contexto, economia, decisões e dano por unidade de um relatório já existente, sem repetir a auditoria."
+            "Gera os Markdown compactos e exporta logits/máscaras PPO de uma sessão já auditada, sem repetir a auditoria."
         )
         self.export_context_button.clicked.connect(self.export_existing_context)
         header.addWidget(self.export_context_button)
@@ -162,9 +162,12 @@ class AuditWindow(QMainWindow):
         self.export_context_button.setEnabled(True)
         self.audit_button.setEnabled(True)
         kib = result.get("total_bytes", 0) / 1024.0
+        ppo = result.get("ppo_export", {})
         self.status.setText(
-            f"MDs compactos gerados: {result.get('file_count', 0)} arquivos · "
-            f"{kib:.1f} KiB. Nenhuma análise foi reexecutada e nada foi enviado ao GitHub."
+            f"MDs compactos: {result.get('file_count', 0)} arquivos · {kib:.1f} KiB. "
+            f"Exportação PPO: {ppo.get('status', 'unknown')} · {ppo.get('file_count', 0)} arquivos "
+            f"em {result.get('export_dir', '—')}. Nenhuma auditoria longa foi reexecutada; "
+            "nada foi enviado ao GitHub."
         )
         self.context_export_worker = None
 
@@ -214,8 +217,11 @@ class AuditWindow(QMainWindow):
                 f"{self.report.get('entries_read', 0)} entradas estruturadas · "
                 f"{len(issues)} achados (CRITICAL {counts['CRITICAL']}, HIGH {counts['HIGH']}, "
                 f"MEDIUM {counts['MEDIUM']}, LOW {counts['LOW']}). "
-                f"Pacote completo: {audit_result['file_count']} arquivos em {out_dir}. "
-                "Os relatórios e evidências permanecem somente nesta máquina."
+                f"Relatórios: {audit_result['file_count']} arquivos em {out_dir}. "
+                f"Exportação PPO: {audit_result.get('ppo_export', {}).get('status', 'unknown')} · "
+                f"{audit_result.get('ppo_export', {}).get('file_count', 0)} arquivos em "
+                f"{audit_result.get('export_dir', folder / 'audit_exports')}. "
+                "Tudo permanece local; revise e faça o commit manualmente."
             )
         except Exception as exc:
             QMessageBox.critical(self, "Falha na auditoria", str(exc))

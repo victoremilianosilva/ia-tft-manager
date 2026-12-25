@@ -34,6 +34,27 @@ Os novos arquivos por jogador têm limite de 64 KiB cada e priorizam contexto pr
 O relatório estruturado é mantido somente em memória durante a execução para alimentar as abas da janela de auditoria. Nenhum relatório JSON, manifesto JSON ou diagnóstico JSON da auditoria permanece na sessão. A pasta `audit/` e os diagnósticos de execução são Markdown/logs. Os JSONs dos jogadores, metadados e demais registros estruturados gerados pelo Viewer permanecem intactos e continuam sendo entradas da auditoria.
 
 
+## Exportação consolidada automática
+
+Ao clicar em **Executar auditoria**, o Viewer também tenta exportar automaticamente a evidência PPO persistida em `viewer_session.sqlite3`. O resultado fica em `viewer/sessions/<match_id>/audit_exports/`:
+
+- `ppo_decision_logits.jsonl`: vetores persistidos de logits, probabilidades e máscaras, contexto de decisão, estratégia e reconciliação com ações executadas;
+- `ppo_decision_logits.md`: cobertura, contagens e limitações da exportação;
+- `ppo_export_manifest.md`: tamanho e SHA-256 dos arquivos exportados.
+
+O exportador é offline e somente leitura. Ele não reexecuta a política, não calcula logits ausentes, não altera o Evaluator, o PPO, recompensas ou o checkpoint. Quando uma sessão histórica não possui SQLite compatível, é criado `ppo_export_status.md` com a indisponibilidade explícita; dados ausentes nunca são inventados.
+
+O CSV intermediário é removido: o JSONL preserva os vetores completos e é o único artefato de dados estruturados autorizado para versionamento. SQLite, WAL/SHM e arquivos temporários continuam fora do Git.
+
+A auditoria Markdown e a exportação PPO são preparadas em staging e publicadas com rollback dos pacotes anteriores se a substituição falhar. O Viewer mostra os dois caminhos ao concluir. Nenhum upload ou commit é realizado automaticamente.
+
+Para entregar o resultado, revise e adicione manualmente:
+- os Markdown de `audit/`;
+- os Markdown e, quando disponível, `audit_exports/ppo_decision_logits.jsonl`;
+- os logs `.tft` originais que desejar incluir.
+
+Não adicione `viewer_session.sqlite3`, arquivos WAL/SHM, checkpoints internos ou diretórios temporários.
+
 ## Exportar uma auditoria antiga sem reexecutá-la
 
-Na janela de auditoria, **Gerar MDs compactos** converte um relatório legado já existente sem reexecutar as etapas de análise e remove os artefatos JSON/HTML antigos pertencentes à pasta `audit/`. Nas novas execuções, os Markdown são produzidos diretamente como entregáveis; o relatório estruturado usado pelas abas fica apenas em memória e não é armazenado na sessão.
+Na janela de auditoria, **Gerar MDs + exportar PPO** converte um relatório legado já existente e também exporta as evidências PPO do SQLite sem reexecutar as etapas longas de análise. Isso permite completar a exportação de uma sessão auditada por uma versão anterior do Viewer. O botão remove apenas artefatos JSON/HTML antigos pertencentes à pasta `audit/`; os logs originais da sessão permanecem intactos.

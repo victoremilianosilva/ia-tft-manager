@@ -555,12 +555,88 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
             pass
 
     bundle = _write_audit_bundle_manifest(audit_dir)
+    # Existing sessions can receive the PPO export without repeating the full audit.
+    with tempfile.TemporaryDirectory(prefix=".audit-exports-build-", dir=root) as build:
+        staging_exports = Path(build) / "audit_exports"
+        ppo_export = _generate_ppo_export(root, staging_exports)
+        exports_dir = root / "audit_exports"
+        backup_exports = root / f".audit-exports-previous-{uuid.uuid4().hex}"
+        if exports_dir.exists():
+            exports_dir.rename(backup_exports)
+        try:
+            staging_exports.rename(exports_dir)
+        except Exception:
+            if backup_exports.exists():
+                backup_exports.rename(exports_dir)
+            raise
+        if backup_exports.exists():
+            shutil.rmtree(backup_exports)
+    if ppo_export["status"] == "completed":
+        ppo_export["jsonl"] = str(exports_dir / "ppo_decision_logits.jsonl")
+        ppo_export["report"] = str(exports_dir / "ppo_decision_logits.md")
     return {
         "report_path": None,
         "file_count": bundle["file_count"],
         "total_bytes": bundle["total_bytes"],
         "files": bundle["files"],
+        "export_dir": str(exports_dir),
+        "ppo_export": ppo_export,
     }
+
+
+def _write_ppo_export_manifest(export_dir: Path) -> dict:
+    """Hash the compact PPO export without loading the full JSONL into memory."""
+    files = []
+    for path in sorted(export_dir.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Link simbólico não permitido na exportação PPO: {path}")
+        if not path.is_file() or path.name == "ppo_export_manifest.md":
+            continue
+        if path.suffix.casefold() not in {".md", ".jsonl"}:
+            raise ValueError(f"Formato não permitido na exportação PPO: {path.name}")
+        digest = hashlib.sha256()
+        size_bytes = 0
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+                size_bytes += len(chunk)
+        files.append({"path": path.relative_to(export_dir).as_posix(),
+                      "size_bytes": size_bytes, "sha256": digest.hexdigest()})
+    if not files:
+        raise ValueError("A exportação PPO não produziu artefatos.")
+    lines = ["# Manifesto da exportação PPO", "",
+             f"- Arquivos: {len(files)}",
+             f"- Tamanho total: {sum(item['size_bytes'] for item in files)} bytes",
+             "- Integridade: SHA-256 por arquivo; JSONL/Markdown somente.", "",
+             "| Arquivo | Bytes | SHA-256 |", "|---|---:|---|"]
+    lines.extend(f"| {item['path']} | {item['size_bytes']} | {item['sha256']} |" for item in files)
+    target = export_dir / "ppo_export_manifest.md"
+    temporary = target.with_name(target.name + ".tmp")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.replace(target)
+    return {"file_count": len(files), "total_bytes": sum(item["size_bytes"] for item in files), "files": files}
+
+
+def _generate_ppo_export(session_root: Path, export_dir: Path) -> dict:
+    """Export persisted decision-time PPO evidence; never recompute policy data."""
+    export_dir.mkdir(parents=True, exist_ok=True)
+    database = session_root / "viewer_session.sqlite3"
+    if not database.is_file():
+        (export_dir / "ppo_export_status.md").write_text(
+            "# Exportação PPO indisponível\n\n"
+            "- Código: `sqlite_missing`.\n- Motivo: esta sessão não possui viewer_session.sqlite3.\n"
+            "- Nenhum logit, máscara ou decisão foi inferido ou reconstruído.\n"
+            "- A auditoria Markdown continua válida; a cobertura PPO estruturada fica indisponível.\n",
+            encoding="utf-8",
+        )
+        return {"status": "unavailable", "reason": "sqlite_missing",
+                **_write_ppo_export_manifest(export_dir)}
+    from scripts.export_ppo_decision_logits import export as export_ppo_decision_logits
+    result = export_ppo_decision_logits(database, export_dir, gold_min=50.0, critical_hp=20.0)
+    # The complete vector export is the approved machine-readable handoff.
+    (export_dir / "ppo_decision_logits.csv").unlink(missing_ok=True)
+    result.pop("csv", None)
+    return {"status": "completed", **result, **_write_ppo_export_manifest(export_dir)}
 
 
 def generate_complete_audit(
@@ -584,6 +660,8 @@ def generate_complete_audit(
         with tempfile.TemporaryDirectory(prefix=".audit-build-", dir=root) as build:
             staging_dir = Path(build) / "audit"
             staging_dir.mkdir()
+            staging_exports_dir = Path(build) / "audit_exports"
+            staging_exports_dir.mkdir()
             with tempfile.TemporaryDirectory(prefix="tft-viewer-audit-data-") as internal:
                 internal_dir = Path(internal)
                 command = [
@@ -672,6 +750,13 @@ def generate_complete_audit(
                 }
 
 
+            trace.set_phase(
+                "export_ppo_evidence",
+                "Exportando logits, probabilidades, máscaras e reconciliação PPO do SQLite.",
+                sqlite_exists=(root / "viewer_session.sqlite3").is_file(),
+            )
+            ppo_export = _generate_ppo_export(root, staging_exports_dir)
+
             trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
             missing = [
                 name for name in REQUIRED_AUDIT_OUTPUTS
@@ -691,19 +776,37 @@ def generate_complete_audit(
                 trace.attach_staging_evidence(staging_dir)
                 raise
 
-            trace.set_phase("atomic_publish_local", "Substituindo o pacote local de forma atômica.")
-            backup_dir = root / f".audit-previous-{uuid.uuid4().hex}"
-            if audit_dir.exists():
-                audit_dir.rename(backup_dir)
+            trace.set_phase("atomic_publish_local", "Substituindo os pacotes locais de auditoria e exportação.")
+            exports_dir = root / "audit_exports"
+            generation = uuid.uuid4().hex
+            backup_audit_dir = root / f".audit-previous-{generation}"
+            backup_exports_dir = root / f".audit-exports-previous-{generation}"
+            published_audit = False
+            published_exports = False
             try:
+                if audit_dir.exists():
+                    audit_dir.rename(backup_audit_dir)
+                if exports_dir.exists():
+                    exports_dir.rename(backup_exports_dir)
                 staging_dir.rename(audit_dir)
+                published_audit = True
+                staging_exports_dir.rename(exports_dir)
+                published_exports = True
             except Exception:
                 trace.attach_staging_evidence(staging_dir)
-                if backup_dir.exists() and not audit_dir.exists():
-                    backup_dir.rename(audit_dir)
+                if published_exports and exports_dir.exists():
+                    shutil.rmtree(exports_dir)
+                if published_audit and audit_dir.exists():
+                    shutil.rmtree(audit_dir)
+                if backup_audit_dir.exists():
+                    backup_audit_dir.rename(audit_dir)
+                if backup_exports_dir.exists():
+                    backup_exports_dir.rename(exports_dir)
                 raise
-            if backup_dir.exists():
-                shutil.rmtree(backup_dir)
+            if backup_audit_dir.exists():
+                shutil.rmtree(backup_audit_dir)
+            if backup_exports_dir.exists():
+                shutil.rmtree(backup_exports_dir)
 
         # Remove a structured report cache left by older audit versions.
         legacy_cache = root / ".audit_internal"
@@ -725,17 +828,26 @@ def generate_complete_audit(
             except OSError:
                 pass
 
+        if ppo_export["status"] == "completed":
+            ppo_export["jsonl"] = str(exports_dir / "ppo_decision_logits.jsonl")
+            ppo_export["report"] = str(exports_dir / "ppo_decision_logits.md")
+
         trace.complete(
             file_count=bundle["file_count"],
             total_bytes=bundle["total_bytes"],
             audit_dir=str(audit_dir),
+            ppo_export_status=ppo_export["status"],
+            ppo_export_file_count=ppo_export["file_count"],
+            ppo_export_dir=str(root / "audit_exports"),
         )
         notify(
-            f"Auditoria completa gerada: {bundle['file_count']} arquivos, "
-            f"{bundle['total_bytes']} bytes de relatórios e evidências."
+            f"Auditoria completa: {bundle['file_count']} relatórios Markdown; "
+            f"exportação PPO {ppo_export['status']} com {ppo_export['file_count']} arquivos."
         )
         return {
             "audit_dir": str(audit_dir),
+            "export_dir": str(root / "audit_exports"),
+            "ppo_export": ppo_export,
             "report": report,
             "report_path": None,
             "file_count": bundle["file_count"],
