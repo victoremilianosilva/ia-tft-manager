@@ -538,6 +538,8 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     assert "validated_board_upgrade" in markdown
     assert "2.5" in markdown
     assert "composition_version_changed" in markdown
+    assert "Execuções forçadas/fallback correlacionadas: 1" in markdown
+    assert "| sem ação | PASS | — | forced_or_fallback |" in markdown
     assert "accepted: identity_and_mask_valid" in markdown
 
 
