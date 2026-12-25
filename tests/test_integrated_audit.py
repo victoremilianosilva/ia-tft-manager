@@ -35,6 +35,7 @@ def _decision(action="BUY", player="Jogador 1", round_number=3, timestamp="2026-
         }},
         "economic_diagnostics": {"gold": 30, "interest": 3},
         "decision_context": {"gold": 30},
+        "legal_action_audit": {"action_source": "policy"},
     }
 
 
@@ -512,8 +513,15 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
 
     assert audit["decision_context_count"] == 3
     assert audit["ppo_action_count"] == 1
-    # Both execution events remain correlated; the forced one is not a PPO action.
-    assert audit["matched_action_count"] == 2
+    # Both execution events remain correlated; only the policy event is a PPO action.
+    assert audit["matched_action_count"] == 1
+    assert audit["execution_event_context_match_count"] == 2
+    assert audit["forced_or_fallback_context_match_count"] == 1
+    forced_record = next(record for record in audit["records"] if record["player_decision_sequence"] == 22)
+    assert forced_record["action_match_status"] == "forced_or_fallback_execution"
+    assert forced_record["action_name"] is None
+    assert forced_record["execution_action_name"] == "PASS"
+    assert forced_record["execution_action_source"] == "forced_or_fallback"
     assert audit["evaluator_status_counts"] == {
         "available": 1, "stale": 1, "unavailable": 1,
     }
@@ -531,6 +539,34 @@ def test_action_evaluator_audit_joins_only_exact_native_player_sequence_identity
     assert "2.5" in markdown
     assert "composition_version_changed" in markdown
     assert "accepted: identity_and_mask_valid" in markdown
+
+
+
+def test_action_evaluator_does_not_promote_unknown_execution_source_to_ppo_action():
+    context = {
+        "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+        "round": 3, "player_decision_sequence": 4, "decision_sequence": 40,
+        "shadow_evaluator_at_decision": {"status": "unavailable", "reason": "offline"},
+    }
+    action = _decision(action="BUY")
+    action.update({
+        "match_id": "match-a", "engine_match_id": 42, "player_id": 0,
+        "round": 3, "player_decision_sequence": 4, "decision_sequence": 40,
+    })
+    action.pop("legal_action_audit")
+
+    audit = build_action_evaluator_decision_audit([context], [action], match_id="match-a")
+
+    assert audit["ppo_action_count"] == 0
+    assert audit["unverified_action_source_event_count"] == 1
+    assert audit["matched_action_count"] == 0
+    assert audit["execution_event_context_match_count"] == 1
+    assert audit["action_source_unavailable_context_match_count"] == 1
+    record = audit["records"][0]
+    assert record["action_match_status"] == "action_source_unavailable"
+    assert record["action_name"] is None
+    assert record["execution_action_name"] == "BUY"
+    assert record["execution_action_source"] == "unavailable"
 
 
 
