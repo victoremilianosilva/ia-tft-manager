@@ -89,7 +89,7 @@ def build_metric_reconciliation(
     }
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "sequence_scopes": sequence_scopes,
         "sequence_reconciliation_status": sequence_status,
         "decision_matching": {
@@ -97,7 +97,11 @@ def build_metric_reconciliation(
             "policy_decision_context_count": contexts,
             "context_stream_minus_policy_context_delta": context_stream_delta,
             "ppo_action_count": actions,
+            "unverified_action_source_event_count": _count(evaluator_decisions, "unverified_action_source_event_count"),
             "total_action_event_count": _count(evaluator_decisions, "total_action_event_count"),
+            "execution_event_context_match_count": _count(evaluator_decisions, "execution_event_context_match_count"),
+            "forced_or_fallback_context_match_count": _count(evaluator_decisions, "forced_or_fallback_context_match_count"),
+            "action_source_unavailable_context_match_count": _count(evaluator_decisions, "action_source_unavailable_context_match_count"),
             "action_origin_counts": dict(sorted(action_origin_counts.items())),
             "forced_or_fallback_action_count": action_origin_counts.get("forced_or_fallback") if action_origin_counts_available else None,
             "action_source_unavailable_count": action_origin_counts.get("unavailable") if action_origin_counts_available else None,
@@ -137,6 +141,8 @@ def build_metric_reconciliation(
             "Esses contadores não devem ser somados nem comparados como se compartilhassem a mesma origem, início ou granularidade.",
             "O contador do stream de contexto e o número de policy_decision_context são exibidos separadamente; qualquer delta permanece visível para investigação.",
             "Decisões sem pareamento são detalhadas pelas categorias do reconciliation do correlator, além da diferença entre ações PPO e pares exatos; não são promovidas a pareamentos por proximidade temporal.",
+            "ppo_action_count e matched_action_count incluem somente eventos com action_source=policy; eventos forçados/fallback e de origem desconhecida permanecem em contadores de execução separados.",
+            "execution_event_context_match_count mede eventos de execução correlacionados por identidade exata, independentemente da origem; não equivale a decisões PPO pareadas.",
             "Contagens de identidade native-v2 e legacy permanecem separadas; identidade legacy nunca é promovida a pareamento exato.",
             "Contextos stale permanecem indisponíveis para comparação ex-ante e nunca são tratados como dados válidos ou como zero.",
         ],
@@ -165,7 +171,9 @@ def format_metric_reconciliation(audit: dict[str, Any]) -> str:
     for key in (
         "context_stream_record_count", "policy_decision_context_count",
         "context_stream_minus_policy_context_delta", "ppo_action_count",
-        "total_action_event_count", "forced_or_fallback_action_count",
+        "unverified_action_source_event_count", "total_action_event_count",
+        "execution_event_context_match_count", "forced_or_fallback_context_match_count",
+        "action_source_unavailable_context_match_count", "forced_or_fallback_action_count",
         "action_source_unavailable_count", "matched_action_count", "native_v2_matched_action_count",
         "legacy_matched_action_count", "action_minus_matched_delta",
         "unmatched_action_count", "overmatched_action_count",
