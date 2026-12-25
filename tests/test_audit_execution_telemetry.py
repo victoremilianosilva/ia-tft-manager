@@ -246,7 +246,8 @@ def test_telemetry_write_failure_does_not_mask_original_audit_exception(tmp_path
     assert "PermissionError" in metrics["telemetry_persistence"]["last_error"]
 
 
-def test_progress_telemetry_is_throttled_by_records_and_time():
+def test_progress_telemetry_is_throttled_by_record_count(monkeypatch):
+    monkeypatch.setattr("viewer.audit_runtime.time.monotonic", lambda: 100.0)
     monitor = AuditResourceMonitor()
     stage = monitor.start("large_stage")
     writes = []
@@ -258,3 +259,18 @@ def test_progress_telemetry_is_throttled_by_records_and_time():
 
     monitor.progress(stage, 1024)
     assert writes == [1024]
+
+
+def test_progress_telemetry_is_flushed_after_time_interval(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr("viewer.audit_runtime.time.monotonic", lambda: clock[0])
+    monitor = AuditResourceMonitor()
+    stage = monitor.start("slow_stage")
+    writes = []
+    monitor._persist = lambda: writes.append(stage["progress_records"]) or True
+
+    monitor.progress(stage, 256)
+    assert writes == []
+    clock[0] += 1.1
+    monitor.progress(stage, 512)
+    assert writes == [512]
