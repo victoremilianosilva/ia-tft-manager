@@ -3193,7 +3193,11 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         f"- Schema: v{audit.get('schema_version')}",
         f"- Match: {audit.get('match_id') or 'unavailable'}",
         f"- Contextos de decisão: {audit.get('decision_context_count', 0)}",
-        f"- Ações PPO observadas: {audit.get('ppo_action_count', 0)}",
+        f"- Ações PPO observadas (origem explicitamente policy): {audit.get('ppo_action_count', 0)}",
+        f"- Eventos de execução correlacionados por identidade exata: {audit.get('execution_event_context_match_count', 0)}",
+        f"- Execuções forçadas/fallback correlacionadas: {audit.get('forced_or_fallback_context_match_count', 0)}",
+        f"- Execuções com origem indisponível correlacionadas: {audit.get('action_source_unavailable_context_match_count', 0)}",
+        f"- Eventos com origem indisponível (não promovidos a PPO): {audit.get('unverified_action_source_event_count', 0)}",
         f"- Entrega de dados nativos ao PPO: {audit.get('evaluator_input_delivery_counts', {})}",
         f"- Recomendações do Evaluator detectadas na entrada da política: {audit.get('recommendation_output_leak_count', 0)}",
         f"- Pares native-v2 com identidade exata: {audit.get('native_v2_matched_action_count', 0)}",
@@ -3338,8 +3342,8 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         "- Escopo: ataques básicos observados no início do combate; não representa pathing, movimentação posterior ou habilidades.",
     ])
     lines.extend(["", "## Decisões correlacionadas", "",
-                  "| Jogador | Round | Step | PPO | Ameaça no destino | Origem | Evaluator | Correlação | Composição | Baseline | Contextual | Baseline×Contextual divergiu | PPO×Contextual | Cobertura PPO | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
-                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---|---|---:|---|"])
+                  "| Jogador | Round | Step | PPO | Execução | Origem PPO | Origem execução | Ameaça no destino | Evaluator | Correlação | Composição | Baseline | Contextual | Baseline×Contextual divergiu | PPO×Contextual | Cobertura PPO | Candidatos e scores (até 4) | Rationale | Custo oportunidade selecionado | Resolução nativa |",
+                  "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---:|---|"])
     def action_label(value):
         try:
             return ACTION_KIND_NAMES.get(int(value), str(value))
@@ -3431,8 +3435,10 @@ def format_action_evaluator_decision_audit(audit: dict) -> str:
         lines.append(
             f"| {record.get('player_id', '—')} | {record.get('round', '—')} | "
             f"{record.get('action_step') if record.get('action_step') is not None else '—'} | "
-            f"{record.get('action_name') or 'sem ação'} | {threat_status} | {record.get('action_source') or 'origem indisponível'} | "
-            f"{record.get('evaluator_status')} | {record.get('action_match_status')} | {composition_label} | {baseline_summary} | "
+            f"{record.get('action_name') or 'sem ação'} | {record.get('execution_action_name') or '—'} | "
+            f"{record.get('action_source') or '—'} | {record.get('execution_action_source') or '—'} | "
+            f"{threat_status} | {record.get('evaluator_status')} | {record.get('action_match_status')} | "
+            f"{composition_label} | {baseline_summary} | "
             f"{action_label(action)} | {record.get('baseline_contextual_diverged', '—')} | "
             f"{record.get('ppo_contextual_relation', '—')} | {record.get('ppo_candidate_coverage', '—')} | "
             f"{candidates_summary} | {rationale} | {opportunity} | {resolution_status} |"
