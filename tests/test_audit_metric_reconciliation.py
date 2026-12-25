@@ -311,6 +311,10 @@ def test_metric_reconciliation_separates_policy_actions_from_forced_events():
             "ppo_action_count": 534,
             "total_action_event_count": 608,
             "matched_action_count": 526,
+            "unverified_action_source_event_count": 0,
+            "execution_event_context_match_count": 586,
+            "forced_or_fallback_context_match_count": 60,
+            "action_source_unavailable_context_match_count": 0,
             "coverage": {
                 "actions_by_source": {
                     "policy": 534,
@@ -323,10 +327,15 @@ def test_metric_reconciliation_separates_policy_actions_from_forced_events():
     assert matching["ppo_action_count"] == 534
     assert matching["total_action_event_count"] == 608
     assert matching["forced_or_fallback_action_count"] == 74
+    assert matching["execution_event_context_match_count"] == 586
+    assert matching["forced_or_fallback_context_match_count"] == 60
+    assert matching["unverified_action_source_event_count"] == 0
     markdown = format_metric_reconciliation(audit)
     assert "| origem da ação: policy | 534 |" in markdown
     assert "| origem da ação: forced_or_fallback | 74 |" in markdown
     assert "| total_action_event_count | 608 |" in markdown
+    assert "| execution_event_context_match_count | 586 |" in markdown
+    assert "| forced_or_fallback_context_match_count | 60 |" in markdown
 
 
 def test_round_finished_action_is_reconciled_once_and_round_outcome_is_preserved():
