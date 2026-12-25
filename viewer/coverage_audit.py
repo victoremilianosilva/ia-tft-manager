@@ -578,7 +578,10 @@ def build_sqlite_session_coverage_audit(
     with ViewerSQLiteAuditReader(
         database, verify_integrity=verify_integrity
     ) as reader:
-        table_counts = reader.counts()
+        # Every table is streamed immediately below and its exact count is
+        # accumulated there. Running COUNT(*) first performed six redundant
+        # scans (including over the large player_events table).
+        table_counts: dict[str, int] = {}
         sqlite_player_ids = set(reader.player_ids())
         metadata = dict(reader.session_metadata)
         iterators = {
