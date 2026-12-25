@@ -244,6 +244,10 @@ def test_telemetry_write_failure_does_not_mask_original_audit_exception(tmp_path
     assert metrics["stages"][0]["error"] == "ValueError: domain failure"
     assert metrics["telemetry_persistence"]["write_failures"] >= 2
     assert "PermissionError" in metrics["telemetry_persistence"]["last_error"]
+    from viewer.audit_runtime import format_audit_resource_metrics_markdown
+    assert "Falhas transitórias de persistência da telemetria" in (
+        format_audit_resource_metrics_markdown(metrics)
+    )
 
 
 def test_progress_telemetry_is_throttled_by_record_count(monkeypatch):
