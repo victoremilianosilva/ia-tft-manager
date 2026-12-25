@@ -108,6 +108,16 @@ EVALUATOR_SEMANTIC_TAXONOMY = {
 }
 
 
+def _normalized_action_source(value: Any) -> str:
+    """Return a conservative provenance class for an executed action event."""
+    source = str(value or "").strip().casefold()
+    if source == "policy":
+        return "policy"
+    if source in {"forced_or_fallback", "forced", "fallback", "heuristic", "environment"}:
+        return "forced_or_fallback"
+    return "unavailable"
+
+
 def normalize_ppo_action(raw_action: Any) -> dict:
     original = str(raw_action or "UNKNOWN").upper()
     mapped = PPO_SEMANTIC_TAXONOMY.get(original)
@@ -1891,6 +1901,7 @@ def build_action_evaluator_decision_audit(
     partial_native_action_count = 0
     action_identity_unavailable_samples = []
     action_count = 0
+    unverified_action_source_event_count = 0
     total_action_event_count = 0
     for event in decision_timeline or []:
         if not isinstance(event, dict):
@@ -1921,13 +1932,15 @@ def build_action_evaluator_decision_audit(
             action_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
         legal_source = event.get("legal_action_audit")
         legal_source = legal_source if isinstance(legal_source, dict) else {}
-        action_source = str(legal_source.get("action_source") or "unavailable")
+        action_source = _normalized_action_source(legal_source.get("action_source"))
         action_coverage_by_source[action_source] += 1
-        # Keep every identified execution event available for context
-        # correlation. Only policy-selected (and legacy unknown-source) events
-        # contribute to the PPO action denominator.
-        if action_source in {"policy", "unavailable"}:
+        # The PPO denominator contains only explicitly policy-sampled actions.
+        # Unknown provenance remains visible as an execution event, but is never
+        # silently promoted to a policy decision for backward compatibility.
+        if action_source == "policy":
             action_count += 1
+        elif action_source == "unavailable":
+            unverified_action_source_event_count += 1
         base_key = _action_decision_base_identity_key(event_match, pid, rnd, player_sequence)
         if base_key is not None:
             reconciliation_db.execute(
@@ -2102,6 +2115,9 @@ def build_action_evaluator_decision_audit(
     ppo_contextual_relation_counts: Counter[str] = Counter()
     records = _new_disk_backed_records()
     matched_action_count = 0
+    execution_event_context_match_count = 0
+    forced_or_fallback_context_match_count = 0
+    action_source_unavailable_context_match_count = 0
     native_v2_matched_action_count = 0
     legacy_matched_action_count = 0
     status_counts: Counter[str] = Counter()
@@ -2116,6 +2132,8 @@ def build_action_evaluator_decision_audit(
         "composition_identity_mismatch": 0,
         "inference_without_action": 0,
         "matched_context_action": 0,
+        "forced_or_fallback_context_matches": 0,
+        "action_source_unavailable_context_matches": 0,
         "evaluator_available_for_action": 0,
         "action_without_context": 0,
         "action_identity_unavailable": 0,
@@ -2327,16 +2345,29 @@ def build_action_evaluator_decision_audit(
                 action_match_status = "identity_unavailable"
                 reconciliation["action_context_identity_unavailable"] += 1
             elif all(str(left) == str(right) for left, right in action_identity_pairs):
-                action = action_candidate
-                action_match_status = "matched"
-                matched_action_count += 1
-                if key[0] == "native-v2":
-                    native_v2_matched_action_count += 1
+                execution_event_context_match_count += 1
+                candidate_legal_audit = action_candidate.get("legal_action_audit")
+                candidate_legal_audit = candidate_legal_audit if isinstance(candidate_legal_audit, dict) else {}
+                candidate_source = _normalized_action_source(candidate_legal_audit.get("action_source"))
+                if candidate_source == "policy":
+                    action = action_candidate
+                    action_match_status = "matched"
+                    matched_action_count += 1
+                    if key[0] == "native-v2":
+                        native_v2_matched_action_count += 1
+                    else:
+                        legacy_matched_action_count += 1
+                    matched_coverage_by_player[str(pid)] += 1
+                    matched_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
+                    reconciliation["matched_context_action"] += 1
+                elif candidate_source == "forced_or_fallback":
+                    action_match_status = "forced_or_fallback_execution"
+                    forced_or_fallback_context_match_count += 1
+                    reconciliation["forced_or_fallback_context_matches"] += 1
                 else:
-                    legacy_matched_action_count += 1
-                matched_coverage_by_player[str(pid)] += 1
-                matched_coverage_by_player_sequence[f"{pid}:{player_sequence}"] += 1
-                reconciliation["matched_context_action"] += 1
+                    action_match_status = "action_source_unavailable"
+                    action_source_unavailable_context_match_count += 1
+                    reconciliation["action_source_unavailable_context_matches"] += 1
             else:
                 identity_mismatch_total += 1
                 action_match_status = "identity_mismatch"
@@ -2360,7 +2391,14 @@ def build_action_evaluator_decision_audit(
                             "composition_version": context.get("composition_version"),
                         },
                     })
-        action_for_record = action or action_candidate
+        action_for_record = action
+        execution_action_for_record = (
+            action_candidate
+            if action_match_status in {
+                "matched", "forced_or_fallback_execution", "action_source_unavailable"
+            }
+            else None
+        )
         if action is not None and status == "available":
             reconciliation["evaluator_available_for_action"] += 1
         status_counts[status] += 1
@@ -2454,9 +2492,16 @@ def build_action_evaluator_decision_audit(
             "reward_components": action_for_record.get("reward_components") if action_for_record else None,
             "strategy": action_for_record.get("strategy") if action_for_record else None,
             "action_source": (
-                ((action_for_record.get("legal_action_audit") or {}).get("action_source"))
+                _normalized_action_source((action_for_record.get("legal_action_audit") or {}).get("action_source"))
                 if action_for_record else None
             ),
+            "execution_action_name": execution_action_for_record.get("action_name") if execution_action_for_record else None,
+            "execution_action": execution_action_for_record.get("action") if execution_action_for_record else None,
+            "execution_action_source": (
+                _normalized_action_source((execution_action_for_record.get("legal_action_audit") or {}).get("action_source"))
+                if execution_action_for_record else None
+            ),
+            "execution_action_match_status": action_match_status if execution_action_for_record else "unavailable",
             "action_match_status": action_match_status,
             "evaluator_status": status,
             "evaluator_reason": reason,
@@ -2496,10 +2541,10 @@ def build_action_evaluator_decision_audit(
         if not isinstance(event, dict):
             continue
         legal = event.get("legal_action_audit")
-        source = legal.get("action_source") if isinstance(legal, dict) else None
-        if source == "forced_or_fallback":
-            # Forced execution events are tracked in their dedicated bucket
-            # below, not in policy action-without-context totals.
+        source = _normalized_action_source(legal.get("action_source") if isinstance(legal, dict) else None)
+        if source != "policy":
+            # Forced and unknown-provenance events have separate buckets; they
+            # are never reported as policy actions missing a context.
             continue
         key = _action_decision_identity_key(
             event.get("match_id") or match_id,
@@ -2557,7 +2602,7 @@ def build_action_evaluator_decision_audit(
             event.get("decision_sequence"), event.get("engine_instance_id"),
         )
         legal = event.get("legal_action_audit") or {}
-        source = legal.get("action_source") if isinstance(legal, dict) else None
+        source = _normalized_action_source(legal.get("action_source") if isinstance(legal, dict) else None)
         if source == "forced_or_fallback":
             reconciliation["forced_or_fallback_actions"] += 1
             if key is None or not has_context_identity(key):
@@ -2634,7 +2679,11 @@ def build_action_evaluator_decision_audit(
         "context_stream_integrity": context_stream_integrity,
         "decision_context_count": context_record_count,
         "ppo_action_count": action_count,
+        "unverified_action_source_event_count": unverified_action_source_event_count,
         "total_action_event_count": total_action_event_count,
+        "execution_event_context_match_count": execution_event_context_match_count,
+        "forced_or_fallback_context_match_count": forced_or_fallback_context_match_count,
+        "action_source_unavailable_context_match_count": action_source_unavailable_context_match_count,
         "matched_action_count": matched_action_count,
         "native_v2_matched_action_count": native_v2_matched_action_count,
         "legacy_matched_action_count": legacy_matched_action_count,
