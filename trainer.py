@@ -648,7 +648,12 @@ class Trainer:
             restore_training_rng_state(checkpoint["rng_state"])
 
     def _actions_to_native_batch(self, actions, action_indices):
-        """Shape the already-exported policy indices as one contiguous native lobby carrier."""
+        """Submit sampled PPO action indices without evaluator/heuristic replacement.
+
+        Engine-side forced or fallback behavior is execution evidence only. It is
+        reported through native transition action contexts and must never rewrite
+        the sampled action stored in RolloutBuffer or its PPO log-probability.
+        """
         values = action_indices
         expected_shape = (self.num_agents, self.ACTION_DIM)
         if not isinstance(values, np.ndarray) or values.shape != expected_shape:
