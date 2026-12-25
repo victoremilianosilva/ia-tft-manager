@@ -42,3 +42,28 @@ def test_native_agent_vector_rejects_dtype_conversion_and_noncontiguous_carriers
             "rewards",
             dtype=np.float32,
         )
+
+
+def test_trainer_native_submission_preserves_sampled_policy_actions_exactly():
+    trainer = Trainer.__new__(Trainer)
+    trainer.num_envs = 2
+    trainer.num_agents = 16
+    trainer.PLAYERS_PER_LOBBY = 8
+    trainer.ACTION_DIM = 3
+
+    # Distinct rows make accidental sorting, player remapping, or an evaluator
+    # replacement visible. Engine execution events are not inputs to this path.
+    sampled_policy_actions = torch.arange(48, dtype=torch.long).reshape(16, 3)
+    submitted_indices = sampled_policy_actions.detach().cpu().numpy()
+    native_batch = trainer._actions_to_native_batch(
+        sampled_policy_actions, action_indices=submitted_indices
+    )
+
+    assert native_batch.shape == (2, 8, 3)
+    assert native_batch.dtype == np.int64
+    np.testing.assert_array_equal(
+        native_batch.reshape(16, 3), submitted_indices
+    )
+    # The native carrier is a view of the policy export, not an independently
+    # generated recommendation/action source.
+    assert np.shares_memory(native_batch, submitted_indices)
