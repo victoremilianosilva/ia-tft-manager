@@ -750,6 +750,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"{peak / (1024 * 1024):.1f} MiB ({peak} bytes)"
         if isinstance(peak, (int, float)) else "indisponível"
     )
+    persistence = metrics.get("telemetry_persistence", {})
+    persistence_failures = int(persistence.get("write_failures", 0) or 0)
     lines = [
         "# Performance da geração da auditoria",
         "",
@@ -757,6 +759,12 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"- Soma das durações das etapas concluídas: {completed_duration:.3f} s.",
         f"- Pico de RSS observado pelo processo: {peak_label}.",
         f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
+        *(
+            [f"- Falhas transitórias de persistência da telemetria: {persistence_failures}; "
+             f"recuperada: {'sim' if persistence.get('recovered') else 'não'}; "
+             f"último erro: {persistence.get('last_error') or 'indisponível'}."]
+            if persistence_failures else []
+        ),
         "",
         "| Etapa | Categoria | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
         "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
