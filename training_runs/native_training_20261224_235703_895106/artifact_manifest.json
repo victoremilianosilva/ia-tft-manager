@@ -2,12 +2,12 @@
   "artifact_id": "tft.ppo.native-training-backup",
   "artifact_version": 1,
   "checkpoint_file": "native_ppo_checkpoint.pt",
-  "checkpoint_sha256": "577976d22ec12633b564279b9cf74e3b9198663adef65f85d41509ad8979a005",
+  "checkpoint_sha256": "d1e579413cd7055a525270aee074c42afca662b8e19c0c155d416f0eeeee1fa6",
   "completed_updates": 160,
-  "created_at": "2026-12-18T17:37:43.236812+00:00",
+  "created_at": "2026-12-24T23:57:04.000469+00:00",
   "final_update": 160,
   "first_update": 1,
   "global_checkpoint": "native_ppo_checkpoint.pt",
   "run_manifest_file": "run_manifest.json",
-  "run_manifest_sha256": "f35aacf86674fdb3bad49c8acd54c3454278e04824ee350a0b2f05b1bb35290c"
+  "run_manifest_sha256": "8c0d729964426440f87eabdefd1520f6cd3fc1c2f1ab864b4f4069158cabcfe9"
 }
