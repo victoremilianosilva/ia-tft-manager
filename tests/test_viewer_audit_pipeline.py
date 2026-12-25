@@ -350,10 +350,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((self.session / "audit" / "audit_bundle_manifest.md").exists())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def test_execution_envelope_metrics_fallback_survives_locked_telemetry_sidecar():
     status = {
         "status": "completed",
@@ -411,3 +407,7 @@ def test_execution_envelope_fallback_recovers_stale_running_telemetry():
         execution_status=status,
         telemetry=stale_telemetry,
     ) == "Auditoria não confirmou conclusão integral."
+
+
+if __name__ == "__main__":
+    unittest.main()
