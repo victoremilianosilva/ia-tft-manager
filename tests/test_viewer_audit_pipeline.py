@@ -390,3 +390,24 @@ def test_execution_envelope_fallback_never_hides_failed_audit_stage():
         execution_status=status,
         telemetry=stale_telemetry,
     )
+
+
+def test_execution_envelope_fallback_recovers_stale_running_telemetry():
+    status = {
+        "status": "completed",
+        "complete": True,
+        "resource_metrics": {
+            "complete": True,
+            "stages": [{"name": "temporary_store_cleanup", "status": "completed"}],
+        },
+    }
+    stale_telemetry = {
+        "complete": False,
+        "stages": [{"name": "temporary_store_cleanup", "status": "running"}],
+    }
+
+    assert _execution_failure_reason(
+        returncode=0,
+        execution_status=status,
+        telemetry=stale_telemetry,
+    ) == "Auditoria não confirmou conclusão integral."
