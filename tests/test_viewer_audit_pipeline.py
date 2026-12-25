@@ -11,6 +11,7 @@ from unittest.mock import patch
 from viewer.audit_pipeline import (
     _GenerationTrace,
     _run_audit_subprocess,
+    _execution_failure_reason,
     export_existing_context_markdown,
     generate_complete_audit,
 )
@@ -351,3 +352,41 @@ class CompleteAuditPipelineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_execution_envelope_metrics_fallback_survives_locked_telemetry_sidecar():
+    status = {
+        "status": "completed",
+        "complete": True,
+        "resource_metrics": {
+            "complete": True,
+            "stages": [{"name": "markdown_persistence", "status": "completed"}],
+        },
+    }
+
+    assert _execution_failure_reason(
+        returncode=0,
+        execution_status=status,
+        telemetry=None,
+    ) == "Auditoria não confirmou conclusão integral."
+
+
+def test_execution_envelope_fallback_never_hides_failed_audit_stage():
+    status = {
+        "status": "completed",
+        "complete": True,
+        "resource_metrics": {
+            "complete": True,
+            "stages": [{"name": "markdown_persistence", "status": "completed"}],
+        },
+    }
+    stale_telemetry = {
+        "complete": False,
+        "stages": [{"name": "artifact_coverage", "status": "failed", "error": "broken"}],
+    }
+
+    assert "artifact_coverage (failed)" in _execution_failure_reason(
+        returncode=0,
+        execution_status=status,
+        telemetry=stale_telemetry,
+    )
