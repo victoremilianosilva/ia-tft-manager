@@ -624,7 +624,7 @@ def _generate_ppo_export(session_root: Path, export_dir: Path) -> dict:
     if not database.is_file():
         (export_dir / "ppo_export_status.md").write_text(
             "# Exportação PPO indisponível\n\n"
-            "- Motivo: esta sessão não possui viewer_session.sqlite3.\n"
+            "- Código: `sqlite_missing`.\n- Motivo: esta sessão não possui viewer_session.sqlite3.\n"
             "- Nenhum logit, máscara ou decisão foi inferido ou reconstruído.\n"
             "- A auditoria Markdown continua válida; a cobertura PPO estruturada fica indisponível.\n",
             encoding="utf-8",
