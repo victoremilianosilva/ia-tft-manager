@@ -404,11 +404,8 @@ def _execution_failure_reason(
     stages = (telemetry or {}).get("stages", [])
     failed = [
         stage for stage in stages
-        if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete", "running")
+        if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete")
     ]
-    if not isinstance(telemetry, dict) or telemetry.get("complete") is not True:
-        if not failed:
-            return "audit_resource_metrics.json ausente ou marcado como incompleto."
     if failed:
         last = failed[-1]
         return (
@@ -416,6 +413,27 @@ def _execution_failure_reason(
             f"{last.get('name', '<sem nome>')} ({last.get('status')}). "
             f"{last.get('error', '')}".strip()
         )
+    has_running_stage = any(
+        isinstance(stage, dict) and stage.get("status") == "running"
+        for stage in stages
+    )
+    if (
+        not isinstance(telemetry, dict)
+        or telemetry.get("complete") is not True
+        or has_running_stage
+    ):
+        # The execution envelope is written only after the audit's main stages
+        # have completed. It carries an in-memory resource snapshot, allowing
+        # the pipeline to survive a transient Windows lock on the sidecar JSON.
+        fallback = execution_status.get("resource_metrics")
+        fallback_stages = fallback.get("stages", []) if isinstance(fallback, dict) else []
+        fallback_failed = [
+            stage for stage in fallback_stages
+            if isinstance(stage, dict)
+            and stage.get("status") in ("failed", "incomplete", "running")
+        ]
+        if not isinstance(fallback, dict) or fallback.get("complete") is not True or fallback_failed:
+            return "audit_resource_metrics.json ausente ou marcado como incompleto."
     return "Auditoria não confirmou conclusão integral."
 
 

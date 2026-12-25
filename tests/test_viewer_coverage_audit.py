@@ -207,6 +207,9 @@ def test_sqlite_coverage_can_reuse_prior_integrity_verification(tmp_path, monkey
             verification_arguments.append(kwargs.get("verify_integrity", True))
             super().__init__(*args, **kwargs)
 
+        def counts(self):
+            raise AssertionError("coverage should count rows while streaming, not run redundant COUNT(*) scans")
+
     monkeypatch.setattr(
         sqlite_audit_reader, "ViewerSQLiteAuditReader", TrackingReader
     )

@@ -1,5 +1,8 @@
 import json
+import os
 from pathlib import Path
+
+import pytest
 
 from viewer.audit_runtime import AuditResourceMonitor
 
@@ -196,3 +199,82 @@ def test_player_audit_consumes_sqlite_events_without_intermediate_disk_copy(tmp_
 
     assert report["entries_read"] == 1
     assert report["player_log_profile"][0]["records_processed"] == 1
+
+
+def test_atomic_json_write_retries_transient_windows_permission_error(tmp_path, monkeypatch):
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    target = tmp_path / "telemetry.json"
+    original_replace = os.replace
+    attempts = []
+
+    def flaky_replace(source, destination):
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise PermissionError("temporary Windows file lock")
+        return original_replace(source, destination)
+
+    monkeypatch.setattr("viewer.audit_runtime.os.replace", flaky_replace)
+    monkeypatch.setattr("viewer.audit_runtime.time.sleep", lambda _delay: None)
+
+    AuditCheckpointStore._atomic_write_json(target, {"complete": True, "records": 12})
+
+    assert len(attempts) == 3
+    assert json.loads(target.read_text(encoding="utf-8")) == {
+        "complete": True, "records": 12,
+    }
+
+
+def test_telemetry_write_failure_does_not_mask_original_audit_exception(tmp_path, monkeypatch):
+    from viewer.audit_runtime import AuditCheckpointStore
+
+    monitor = AuditResourceMonitor(telemetry_path=tmp_path / "metrics.json")
+
+    def denied_write(*_args, **_kwargs):
+        raise PermissionError("telemetry file is temporarily locked")
+
+    monkeypatch.setattr(AuditCheckpointStore, "_atomic_write_json", denied_write)
+
+    with pytest.raises(ValueError, match="domain failure"):
+        with monitor.measure("domain_stage"):
+            raise ValueError("domain failure")
+
+    metrics = monitor.to_dict()
+    assert metrics["stages"][0]["status"] == "failed"
+    assert metrics["stages"][0]["error"] == "ValueError: domain failure"
+    assert metrics["telemetry_persistence"]["write_failures"] >= 2
+    assert "PermissionError" in metrics["telemetry_persistence"]["last_error"]
+    from viewer.audit_runtime import format_audit_resource_metrics_markdown
+    assert "Falhas transitórias de persistência da telemetria" in (
+        format_audit_resource_metrics_markdown(metrics)
+    )
+
+
+def test_progress_telemetry_is_throttled_by_record_count(monkeypatch):
+    monkeypatch.setattr("viewer.audit_runtime.time.monotonic", lambda: 100.0)
+    monitor = AuditResourceMonitor()
+    stage = monitor.start("large_stage")
+    writes = []
+    monitor._persist = lambda: writes.append(stage["progress_records"]) or True
+
+    for count in (256, 512, 768):
+        monitor.progress(stage, count)
+    assert writes == []
+
+    monitor.progress(stage, 1024)
+    assert writes == [1024]
+
+
+def test_progress_telemetry_is_flushed_after_time_interval(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr("viewer.audit_runtime.time.monotonic", lambda: clock[0])
+    monitor = AuditResourceMonitor()
+    stage = monitor.start("slow_stage")
+    writes = []
+    monitor._persist = lambda: writes.append(stage["progress_records"]) or True
+
+    monitor.progress(stage, 256)
+    assert writes == []
+    clock[0] += 1.1
+    monitor.progress(stage, 512)
+    assert writes == [512]

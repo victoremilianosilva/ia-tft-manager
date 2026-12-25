@@ -291,12 +291,26 @@ class AuditResourceMonitor:
         self._stages: list[dict[str, Any]] = []
         self.max_memory_bytes = max_memory_bytes
         self.telemetry_path = Path(telemetry_path) if telemetry_path is not None else None
+        self._telemetry_write_failures = 0
+        self._telemetry_last_error: str | None = None
+        self._telemetry_recovered = False
+        self._last_progress_persist_at = 0.0
+        self._last_progress_persist_records = 0
 
-    def _persist(self) -> None:
+    def _persist(self) -> bool:
+        """Persist best-effort diagnostics without interrupting domain auditing."""
         if self.telemetry_path is None:
-            return
-        self.telemetry_path.parent.mkdir(parents=True, exist_ok=True)
-        AuditCheckpointStore._atomic_write_json(self.telemetry_path, self.to_dict())
+            return True
+        self._telemetry_recovered = self._telemetry_write_failures > 0
+        try:
+            self.telemetry_path.parent.mkdir(parents=True, exist_ok=True)
+            AuditCheckpointStore._atomic_write_json(self.telemetry_path, self.to_dict())
+        except OSError as exc:
+            self._telemetry_write_failures += 1
+            self._telemetry_last_error = f"{type(exc).__name__}: {exc}"
+            self._telemetry_recovered = False
+            return False
+        return True
 
     def start(self, name: str, inputs: Iterable[str | Path] = ()) -> dict[str, Any]:
         paths = sorted({Path(item) for item in inputs}, key=str)
@@ -312,6 +326,8 @@ class AuditResourceMonitor:
             "_started_cpu": time.process_time(),
         }
         self._stages.append(stage)
+        self._last_progress_persist_at = time.monotonic()
+        self._last_progress_persist_records = 0
         self._persist()
         return stage
 
@@ -359,11 +375,17 @@ class AuditResourceMonitor:
         """Update a stage record counter without retaining processed records."""
         if stage.get("status") != "running":
             raise RuntimeError("cannot update progress for a finished audit stage")
-        previous = int(stage.get("progress_records", 0))
         current = max(0, int(records_processed))
         stage["progress_records"] = current
-        if current == 0 or current - previous >= 256:
+        now = time.monotonic()
+        if (
+            current == 0
+            or current - self._last_progress_persist_records >= 1024
+            or now - self._last_progress_persist_at >= 1.0
+        ):
             self._persist()
+            self._last_progress_persist_records = current
+            self._last_progress_persist_at = now
 
     @contextmanager
     def measure(
@@ -419,6 +441,11 @@ class AuditResourceMonitor:
             "schema_version": 1,
             "memory_metric": "process_peak_rss_bytes",
             "memory_budget_bytes": self.max_memory_bytes,
+            "telemetry_persistence": {
+                "write_failures": self._telemetry_write_failures,
+                "last_error": self._telemetry_last_error,
+                "recovered": self._telemetry_recovered,
+            },
             "stages": [
                 {
                     **{key: value for key, value in stage.items() if key not in {"_started_at", "_started_cpu"}},
@@ -628,6 +655,18 @@ class AuditCheckpointStore:
             return None
 
     @staticmethod
+    def _atomic_replace(temporary: str | Path, path: Path, *, retries: int = 6) -> None:
+        """Retry transient Windows sharing/AV locks before failing an atomic publish."""
+        for attempt in range(max(1, int(retries))):
+            try:
+                os.replace(temporary, path)
+                return
+            except PermissionError:
+                if attempt + 1 >= max(1, int(retries)):
+                    raise
+                time.sleep(min(0.2, 0.02 * (2 ** attempt)))
+
+    @staticmethod
     def _atomic_write_json(path: Path, document: dict[str, Any]) -> tuple[int, str]:
         """Atomically encode a JSON document in chunks without a full-size string."""
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -650,7 +689,7 @@ class AuditCheckpointStore:
                 size_bytes += 1
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, path)
+            AuditCheckpointStore._atomic_replace(temporary, path)
             return size_bytes, digest.hexdigest()
         finally:
             try:
@@ -667,7 +706,7 @@ class AuditCheckpointStore:
                 stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, path)
+            AuditCheckpointStore._atomic_replace(temporary, path)
         finally:
             try:
                 Path(temporary).unlink(missing_ok=True)
@@ -711,6 +750,8 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"{peak / (1024 * 1024):.1f} MiB ({peak} bytes)"
         if isinstance(peak, (int, float)) else "indisponível"
     )
+    persistence = metrics.get("telemetry_persistence", {})
+    persistence_failures = int(persistence.get("write_failures", 0) or 0)
     lines = [
         "# Performance da geração da auditoria",
         "",
@@ -718,6 +759,12 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         f"- Soma das durações das etapas concluídas: {completed_duration:.3f} s.",
         f"- Pico de RSS observado pelo processo: {peak_label}.",
         f"- Telemetria das etapas listadas completa: {'sim' if metrics.get('complete') else 'não'}.",
+        *(
+            [f"- Falhas transitórias de persistência da telemetria: {persistence_failures}; "
+             f"recuperada: {'sim' if persistence.get('recovered') else 'não'}; "
+             f"último erro: {persistence.get('last_error') or 'indisponível'}."]
+            if persistence_failures else []
+        ),
         "",
         "| Etapa | Categoria | Estado | Duração (s) | CPU (s) | CPU/wall | Registros | Registros/s | Arquivos de entrada | Bytes de entrada | Cache hit |",
         "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
