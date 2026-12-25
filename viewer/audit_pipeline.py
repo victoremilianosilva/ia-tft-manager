@@ -404,7 +404,7 @@ def _execution_failure_reason(
     stages = (telemetry or {}).get("stages", [])
     failed = [
         stage for stage in stages
-        if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete", "running")
+        if isinstance(stage, dict) and stage.get("status") in ("failed", "incomplete")
     ]
     if failed:
         last = failed[-1]
@@ -413,7 +413,15 @@ def _execution_failure_reason(
             f"{last.get('name', '<sem nome>')} ({last.get('status')}). "
             f"{last.get('error', '')}".strip()
         )
-    if not isinstance(telemetry, dict) or telemetry.get("complete") is not True:
+    has_running_stage = any(
+        isinstance(stage, dict) and stage.get("status") == "running"
+        for stage in stages
+    )
+    if (
+        not isinstance(telemetry, dict)
+        or telemetry.get("complete") is not True
+        or has_running_stage
+    ):
         # The execution envelope is written only after the audit's main stages
         # have completed. It carries an in-memory resource snapshot, allowing
         # the pipeline to survive a transient Windows lock on the sidecar JSON.
