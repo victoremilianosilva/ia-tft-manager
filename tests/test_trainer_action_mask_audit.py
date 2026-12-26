@@ -53,7 +53,8 @@ def test_trainer_native_submission_preserves_sampled_policy_actions_exactly():
 
     # Distinct rows make accidental sorting, player remapping, or an evaluator
     # replacement visible. Engine execution events are not inputs to this path.
-    sampled_policy_actions = torch.arange(96, dtype=torch.long).reshape(16, 6)\n    sampled_policy_actions[:, 0] %= 9
+    sampled_policy_actions = torch.arange(96, dtype=torch.long).reshape(16, 6)
+    sampled_policy_actions[:, 0] %= 9
     submitted_indices = sampled_policy_actions.detach().cpu().numpy()
     native_batch = trainer._actions_to_native_batch(
         sampled_policy_actions, action_indices=submitted_indices
