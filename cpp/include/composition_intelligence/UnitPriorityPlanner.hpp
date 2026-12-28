@@ -488,6 +488,7 @@ private:
         out.highest_star = std::clamp(owned.highest_star, 1, 3);
         out.on_board = owned.on_board;
         out.copies_by_star = owned.copies_by_star;
+        if (context.include_audit_positions) out.board_slots = owned.board_slots;
         out.copies_in_shop = ev ? std::max(0, ev->copies_in_shop) : 0;
         out.pool_known = ev && ev->pool_remaining >= 0;
         out.pool_remaining = out.pool_known ? ev->pool_remaining : -1;
