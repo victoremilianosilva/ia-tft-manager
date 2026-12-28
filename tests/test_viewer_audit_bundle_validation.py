@@ -201,5 +201,23 @@ class ViewerAuditBundleValidationTests(unittest.TestCase):
             outside.unlink(missing_ok=True)
 
 
+    def test_raw_viewer_session_artifacts_are_ignored_but_markdown_remains_publishable(self):
+        ignore = (Path(__file__).resolve().parents[1] / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("viewer/sessions/**/*.tft", ignore)
+        self.assertIn("viewer/sessions/**/audit_exports/*.jsonl", ignore)
+        self.assertNotIn("!viewer/sessions/**/*.jsonl", ignore)
+        self.assertNotIn("!viewer/sessions/**/ppo_decision_logits.jsonl", ignore)
+
+    def test_bundle_validator_rejects_raw_jsonl_and_tft_inside_publishable_bundle(self):
+        report = self.root / "report.md"
+        report.write_text("# Report\\n", encoding="utf-8")
+        self._manifest(report, report.read_bytes())
+        (self.root / "raw.jsonl").write_text('{"logits":[]}\\n', encoding="utf-8")
+        (self.root / "player_1_log.tft").write_text("raw session log", encoding="utf-8")
+        result = validate_bundle(self.root)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("non-Markdown file in audit bundle" in error for error in result["errors"]))
+
+
 if __name__ == "__main__":
     unittest.main()
