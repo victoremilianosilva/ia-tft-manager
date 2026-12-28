@@ -51,6 +51,12 @@ int main() {
     candidate.main_carry_id = 10;
     active = ActiveComposition{candidate, 2};
     priorities.composition_id = "comp-a"; priorities.composition_version = 2; priorities.stale = false;
+    UnitPriority positioned_unit;
+    positioned_unit.champion_id = 10;
+    positioned_unit.intent = UnitIntent::Keep;
+    positioned_unit.on_board = true;
+    positioned_unit.board_slots = {0, 8};
+    priorities.units.push_back(positioned_unit);
     lineup.composition_id = "comp-a"; lineup.composition_version = 2; lineup.stale = false;
     actions.composition_id = "comp-a"; actions.composition_version = 2; actions.stale = false;
     evidence.economy.metadata.source = "EconomicController";
@@ -82,6 +88,11 @@ int main() {
     assert(payload["published_transition"]["invalidates_previous_version"] == true);
     assert(payload["recommendation_to_later_outcome"]["interpretation"] == "correlation_only_not_causation");
     assert(payload["source_metadata"]["source"] == "native");
+    assert(payload["unit_intentions"][0]["board_positions"].size() == 2);
+    assert(payload["unit_intentions"][0]["board_positions"][0]["row"] == 0);
+    assert(payload["unit_intentions"][0]["board_positions"][0]["column"] == 0);
+    assert(payload["unit_intentions"][0]["board_positions"][1]["row"] == 1);
+    assert(payload["unit_intentions"][0]["board_positions"][1]["column"] == 1);
     assert(payload["evidence"]["economy"]["gold"] == 0);
     assert(payload["evidence"]["economy"]["interest"] == 2);
     assert(payload["evidence"]["economy"]["projected_income"].is_null());
