@@ -7,6 +7,7 @@ from pathlib import Path
 
 from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
 from typing import Any, Iterable, Iterator
+from viewer.composition_pivot_audit import audit_composition_pivots
 
 
 def iter_diagnostic_jsonl(
@@ -299,6 +300,7 @@ def audit_diagnostic_records(
         "global_out_of_order_sequences": global_out_of_order,
         "version_regressions": version_regressions,
         "transitions": transitions,
+        "pivot_audit": audit_composition_pivots(records),
         "intent_counts": intents,
         "observed_intent_counts": observed_intents,
         "unique_intent_count": len(unique_intents),
@@ -381,6 +383,27 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         lines.append(f"- {player}, round {item['round']}: {item['from']} v{item['previous_version']} → {item['to']} v{item['new_version']}")
     if not report["transitions"]:
         lines.append("- Nenhuma transição publicada no arquivo.")
+    pivot_audit = report.get("pivot_audit") or {}
+    lines.extend(["", "## Trilha de pivots de composição", ""])
+    lines.append(f"- Classificações: **{dict(pivot_audit.get('counts', {}))}**")
+    lines.append(f"- Pivots confirmados sem origem/destino: **{pivot_audit.get('confirmed_without_endpoints', 0)}**")
+    lines.append("- Reversões são sinalizadas como transições observadas, não como erro automático.")
+    lines.extend(["", "| Estado | Jogador | Round | Seq. | Origem (versão) | Destino (versão) | Motivo | Custo | Unidades removidas/adicionadas | Reversão |",
+                   "|---|---:|---:|---:|---|---|---|---:|---|---|"])
+    for pivot in pivot_audit.get("pivots", []):
+        identity = pivot.get("identity") or {}
+        source = f"{pivot.get('source')} (v{pivot.get('source_version')})"
+        target = f"{pivot.get('destination')} (v{pivot.get('destination_version')})"
+        units = f"-{pivot.get('source_unit_ids') or []} / +{pivot.get('destination_unit_ids') or []}"
+        lines.append("| " + " | ".join(str(value if value is not None else "—").replace("|", "\\|") for value in (
+            pivot.get("status"),
+            f"Jogador {identity.get('player_id') + 1}" if type(identity.get("player_id")) is int else "—",
+            identity.get("round"), identity.get("sequence"), source, target, pivot.get("reason"),
+            pivot.get("transition_cost") if pivot.get("transition_cost") is not None else pivot.get("estimated_gold_cost"),
+            units, f"sim (seq. {pivot.get('reversal_of_sequence')})" if pivot.get("reversal") else "não",
+        )) + " |")
+    if not pivot_audit.get("pivots"):
+        lines.append("| — | — | — | — | — | — | Sem evidência de pivot | — | — | — |")
     lines.extend(["", "## Correlação com resultados posteriores", ""])
     for item in report["correlations"]:
         lines.append(f"- round {item.get('recommendation_round')} → round {item.get('outcome_round')} (composition v{item.get('composition_version')})")
