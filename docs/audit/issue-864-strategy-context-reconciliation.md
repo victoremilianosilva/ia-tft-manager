@@ -36,3 +36,9 @@ A margem é diferença de scores (logits), não probabilidade. Estratégia amost
 O strategy head consome features recorrentes produzidas pelo encoder semântico, estratégia anterior e contexto compacto. HP e streaks são fatores entregues ao encoder, mas a auditoria não atribui causalidade individual a esses fatores nem define regras rígidas do tipo “streak X obriga estratégia Y”. Para explicar uma seleção, são necessários o vetor de entrada persistido, estado recorrente/proveniência, máscara, logits e identidade da boundary.
 
 Nenhum treino, partida ao vivo ou benchmark é executado por esta auditoria. A instrumentação não é adicionada ao hot path de treinamento.
+
+## Distinção entre streak inativo e contexto ausente
+
+O classificador econômico anterior tratava win/loss streak abaixo de 2 como `*_context_unavailable`. Isso confundia um valor observado de 0/1 (streak inativo) com um campo não persistido. A classificação Viewer agora separa `win_streak_not_active` / `loss_streak_not_active` de `*_context_unavailable`.
+
+Da mesma forma, `emergency_context_not_established` agora significa HP observado acima de 40; HP ausente é `emergency_context_unavailable`. Se HP está crítico, mas a oportunidade não pode ser avaliada, o resultado permanece `emergency_opportunity_evidence_incomplete`. Essa separação permite explicar os agregados históricos sem afirmar que o PPO escolheu uma estratégia errada.
