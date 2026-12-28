@@ -544,6 +544,7 @@ def format_economic_decision_audit_markdown(audit: dict[str, Any]) -> str:
             f"- Ações legais={_cell(record.get('legal_action_types'))}; custo referência={_cell(record.get('selected_action_cost_reference'))}; força medida={_cell(record.get('measured_strength_delta'))}; custo oportunidade={_cell(record.get('opportunity_cost_evidence'))}.",
             f"- Ganho esperado={_cell(record.get('expected_gain'))}; risco={_cell(record.get('risk'))}; motivo={_cell(record.get('decision_reason'))}; streak={_cell(record.get('streak_posture'))}; transição rodada={_cell(record.get('round_transition'))}.",
             f"- Projeção futura disponível={_cell(record.get('future_estimate'), 500)}; elegibilidade de aprendizado={_cell(record.get('learning_eligibility'))}.",
+            f"- Composição={_cell(record.get('composition_evidence'), 500)}; pares={_cell(record.get('pair_evidence'), 500)}; vidas restantes={_cell(record.get('remaining_lives'))}; juros={_cell(record.get('interest_evidence'))}.",
             f"- Alternativas={_cell(record.get('alternatives'), 1400)}.",
             f"- Ouro retido com alternativa contextual={_cell(record.get('retained_gold_with_alternatives'))}; status={_cell(record.get('status'))}; gaps={_cell(record.get('evidence_gaps'), 500)}.", "",
         ]
