@@ -2415,6 +2415,13 @@ def build_action_evaluator_decision_audit(
         combat_start_threat_assessment = policy_output.get("combat_start_threat_assessment")
         if not isinstance(combat_start_threat_assessment, dict):
             combat_start_threat_assessment = None
+        combat_snapshot = context.get("combat_snapshot")
+        if not isinstance(combat_snapshot, dict):
+            combat_snapshot = policy_output.get("combat_snapshot")
+        if not isinstance(combat_snapshot, dict) and isinstance(combat_start_threat_assessment, dict):
+            combat_snapshot = combat_start_threat_assessment.get("combat_snapshot", combat_start_threat_assessment.get("snapshot"))
+        if not isinstance(combat_snapshot, dict):
+            combat_snapshot = None
         evaluator_input_delivery = context.get("evaluator_input_delivery")
         evaluator_input_delivery = (
             evaluator_input_delivery if isinstance(evaluator_input_delivery, dict) else {}
@@ -2526,6 +2533,9 @@ def build_action_evaluator_decision_audit(
             "strategic_positioning": evaluator.get("strategic_positioning"),
             "positioning_policy_comparison": positioning_policy_comparison,
             "combat_start_threat_assessment": combat_start_threat_assessment,
+            "combat_snapshot": combat_snapshot,
+            "lobby_id": context.get("lobby_id"),
+            "strategic_context_sequence": context.get("strategic_context_sequence"),
             "native_action_resolution": evaluator.get("native_action_resolution"),
             "shadow_auxiliary_supervision": context.get("shadow_auxiliary_supervision"),
             "correlation_semantics": (
