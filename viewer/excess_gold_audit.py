@@ -931,6 +931,13 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "conditioned_decision_count": 0,
         "action_counts": Counter(),
         "assessment_counts": Counter(),
+        "context_status_counts": Counter(),
+        "fact_pattern_counts": Counter(),
+        "logit_margin_sum": 0.0,
+        "logit_margin_count": 0,
+        "logit_margin_min": None,
+        "logit_margin_max": None,
+        "reconciliation_examples": [],
         "gold_over_50_spend_count": 0,
         "gold_over_50_retention_count": 0,
         "urgency_count": 0,
@@ -954,6 +961,50 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         aggregate["assessment_counts"][
             row["strategy_economic_assessment"]["status"]
         ] += 1
+        reconciliation = row.get("strategy_context_reconciliation") or {}
+        reconciliation_status = str(reconciliation.get("status") or "context_missing")
+        aggregate["context_status_counts"][reconciliation_status] += 1
+        facts = reconciliation.get("native_facts") or {}
+        win_value = _number(facts.get("win_streak"))
+        loss_value = _number(facts.get("loss_streak"))
+        hp_value = _number(facts.get("hp"))
+        if win_value is not None and win_value >= 2:
+            aggregate["fact_pattern_counts"]["win_streak_ge_2"] += 1
+        elif win_value is not None:
+            aggregate["fact_pattern_counts"]["win_streak_lt_2"] += 1
+        else:
+            aggregate["fact_pattern_counts"]["win_streak_missing"] += 1
+        if loss_value is not None and loss_value >= 2:
+            aggregate["fact_pattern_counts"]["loss_streak_ge_2"] += 1
+        elif loss_value is not None:
+            aggregate["fact_pattern_counts"]["loss_streak_lt_2"] += 1
+        else:
+            aggregate["fact_pattern_counts"]["loss_streak_missing"] += 1
+        if hp_value is not None and hp_value <= 40:
+            aggregate["fact_pattern_counts"]["hp_critical_le_40"] += 1
+        elif hp_value is not None:
+            aggregate["fact_pattern_counts"]["hp_above_40"] += 1
+        else:
+            aggregate["fact_pattern_counts"]["hp_missing"] += 1
+        if win_value is not None and loss_value is not None and win_value < 2 and loss_value >= 2:
+            aggregate["fact_pattern_counts"]["no_active_win_streak_loss_streak_ge_2"] += 1
+        head_evidence = reconciliation.get("strategy_head") or {}
+        margin = _number(head_evidence.get("selected_minus_best_legal_logit"))
+        if margin is not None:
+            aggregate["logit_margin_sum"] += margin
+            aggregate["logit_margin_count"] += 1
+            aggregate["logit_margin_min"] = margin if aggregate["logit_margin_min"] is None else min(aggregate["logit_margin_min"], margin)
+            aggregate["logit_margin_max"] = margin if aggregate["logit_margin_max"] is None else max(aggregate["logit_margin_max"], margin)
+        if len(aggregate["reconciliation_examples"]) < 12 and (
+            reconciliation_status != "consistent" or head_evidence.get("status") == "validated"
+        ):
+            aggregate["reconciliation_examples"].append({
+                "identity": row.get("identity"),
+                "strategy": strategy_name,
+                "status": reconciliation_status,
+                "native_facts": facts,
+                "strategy_head": head_evidence,
+            })
         aggregate["valid_selection_count"] += int(selection_status in {
             "valid_ppo_selection_at_boundary", "valid_strategy_persistence",
         })
@@ -998,10 +1049,16 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         strategy_metrics[name] = {
             **{
                 key: value for key, value in aggregate.items()
-                if key not in {"action_counts", "assessment_counts"}
+                if key not in {"action_counts", "assessment_counts", "context_status_counts", "fact_pattern_counts"}
             },
             "action_counts": dict(sorted(aggregate["action_counts"].items())),
             "assessment_counts": dict(sorted(aggregate["assessment_counts"].items())),
+            "context_status_counts": dict(sorted(aggregate["context_status_counts"].items())),
+            "fact_pattern_counts": dict(sorted(aggregate["fact_pattern_counts"].items())),
+            "logit_margin_mean": (
+                aggregate["logit_margin_sum"] / aggregate["logit_margin_count"]
+                if aggregate["logit_margin_count"] else None
+            ),
             "economic_reward_mean": (
                 aggregate["economic_reward_sum"] / aggregate["economic_reward_count"]
                 if aggregate["economic_reward_count"] else None
