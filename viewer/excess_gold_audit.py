@@ -329,6 +329,9 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             (contract_id is not None and contract_id != SEMANTIC_STATE_CONTRACT_ID)
             or (contract_version is not None and contract_version != SEMANTIC_STATE_CONTRACT_VERSION)
             or (semantic_input.get("valid") is False)
+            or (declared_dim is not None and declared_dim != SEMANTIC_NUMERIC_DIM)
+            or (observed_dim is not None and observed_dim != SEMANTIC_NUMERIC_DIM)
+            or len(numeric) != SEMANTIC_NUMERIC_DIM
             or any(_number(value) is None for value in numeric)
         )
     )
