@@ -519,6 +519,26 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
         ],
         "Snapshots só são associados por identidade nativa explícita; proximidade temporal nunca substitui identidade.",
         "",
+        "### Proveniência e identidade observada",
+        "",
+        "| Jogador | Round | Seq. esperada | Estado | Engine match | Seq. snapshot | Origem | Schema | Timestamp lógico | Motivo |",
+        "|---:|---:|---:|---|---|---:|---|---|---:|---|",
+        *[
+            "| " + " | ".join(str(value if value is not None else "—").replace("|", r"\\|").replace("\\n", " ") for value in (
+                item.get("player_id"),
+                item.get("round"),
+                item.get("decision_sequence"),
+                item.get("status"),
+                (item.get("snapshot_identity") or {}).get("engine_match_id"),
+                (item.get("snapshot_metadata") or {}).get("snapshot_sequence"),
+                (item.get("snapshot_metadata") or {}).get("source"),
+                (item.get("snapshot_metadata") or {}).get("schema_version"),
+                (item.get("snapshot_metadata") or {}).get("timestamp_unix_ms"),
+                item.get("reason"),
+            )) + " |"
+            for item in (audit.get("combat_snapshot_audit") or {}).get("records", [])
+        ],
+        "",
         "## Evidência contextual das decisões",
         "",
         "| Jogador | Rodada | PPO | Estado antes (HP/ouro/nível) | Ações legais PPO | Alternativas Evaluator (ação/campeão/elegível/score) | Avaliação |",
