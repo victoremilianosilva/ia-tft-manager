@@ -119,7 +119,7 @@ def test_unit_intents_are_bound_to_snapshot_identity_and_expose_position_coverag
     assert report["intent_field_coverage"]["position"] == {"available": 1}
     rendered = format_diagnostic_audit([record], report)
     assert "Cobertura das intenções por unidade" in rendered
-    assert "2, 3" not in rendered or "position" in rendered
+    assert "row': 2" in rendered
 
 
 def test_unit_intents_keep_missing_position_and_stale_snapshot_explicit():
