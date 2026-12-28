@@ -89,10 +89,41 @@ def classify_combat_snapshot(snapshot: Any, expected: dict) -> tuple[str, str, d
 
     # A snapshot with an explicit incomplete roster or absent validity evidence is
     # not upgraded to a valid tactical snapshot merely because its IDs match.
-    if snapshot.get("player_roster_complete") is False or snapshot.get("opponent_roster_complete") is False:
+    if type(identity["player_id"]) is not int or identity["player_id"] < 0:
+        return "invalid", "invalid_identity_field:player_id", identity
+    if type(identity["round"]) is not int or identity["round"] <= 0:
+        return "invalid", "invalid_identity_field:round", identity
+    if type(identity["decision_sequence"]) is not int or identity["decision_sequence"] <= 0:
+        return "invalid", "invalid_identity_field:decision_sequence", identity
+    if isinstance(identity["engine_match_id"], int) and identity["engine_match_id"] <= 0:
+        return "invalid", "invalid_identity_field:engine_match_id", identity
+
+    opponent_id = snapshot.get("opponent_id")
+    if type(opponent_id) is not int or opponent_id < 0 or opponent_id == identity["player_id"]:
+        return "invalid", "opponent_identity_missing_or_invalid", identity
+    player_hp, opponent_hp = snapshot.get("player_hp"), snapshot.get("opponent_hp")
+    if (
+        isinstance(player_hp, bool) or not isinstance(player_hp, (int, float))
+        or isinstance(opponent_hp, bool) or not isinstance(opponent_hp, (int, float))
+        or player_hp < 0 or opponent_hp < 0
+    ):
+        return "invalid", "combat_hp_missing_or_invalid", identity
+    player_units = snapshot.get("player_unit_ids")
+    opponent_units = snapshot.get("opponent_unit_ids")
+    if (
+        snapshot.get("player_roster_complete") is not True
+        or snapshot.get("opponent_roster_complete") is not True
+        or not isinstance(player_units, list) or not player_units
+        or not isinstance(opponent_units, list) or not opponent_units
+    ):
         return "invalid", "combat_roster_incomplete", identity
-    if snapshot.get("roster_complete") is False:
-        return "invalid", "combat_roster_incomplete", identity
+    if (
+        any(not isinstance(unit_id, str) or not unit_id.strip() for unit_id in player_units + opponent_units)
+        or len(set(player_units)) != len(player_units)
+        or len(set(opponent_units)) != len(opponent_units)
+        or set(player_units).intersection(opponent_units)
+    ):
+        return "invalid", "combat_unit_identity_missing_duplicate_or_shared", identity
     return "matched", "exact_native_combat_identity", identity
 
 
