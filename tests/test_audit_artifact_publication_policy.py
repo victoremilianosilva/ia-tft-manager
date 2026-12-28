@@ -38,12 +38,12 @@ class AuditArtifactPublicationPolicyTests(unittest.TestCase):
             audit_dir = session / "audit"
             audit_dir.mkdir()
             (audit_dir / "audit_contexto_compacto_index.md").write_text(
-                "# Existing audit\\n", encoding="utf-8"
+                "# Existing audit\n", encoding="utf-8"
             )
             exports_dir = session / "audit_exports"
             exports_dir.mkdir()
             raw = exports_dir / "ppo_decision_logits.jsonl"
-            raw_bytes = b'{"decision":1}\\n{"decision":2}\\n'
+            raw_bytes = b'{"decision":1}\n{"decision":2}\n'
             raw.write_bytes(raw_bytes)
 
             result = export_existing_context_markdown(session)
