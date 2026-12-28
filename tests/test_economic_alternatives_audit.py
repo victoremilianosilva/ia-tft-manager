@@ -1,85 +1,150 @@
 from viewer.economic_alternatives_audit import audit_economic_alternatives
 
 
-def test_critical_hp_retained_gold_reports_affordable_buy_and_xp_options():
-    result = audit_economic_alternatives(
-        gold=120, hp=18, level=6, target_level=7, xp=20, stage=4,
-        action_masks={"type_mask": [1, 1, 1], "shop_mask": [1, 1]},
-        shop_candidates=[
-            {"unit_id": "frontline_upgrade", "cost": 3, "priority": 1, "opportunity_cost": 0.4},
+def _masks(*, buy=True, reroll=True, xp=True, sell=True, pass_=True, shop=(1, 1), bench=(1,)):
+    return {"type_mask": [int(buy), int(reroll), int(xp), 0, 0, int(sell), int(pass_), 0, 0],
+            "shop_mask": list(shop), "bench_source_mask": list(bench)}
+
+
+def _audit(**overrides):
+    values = dict(
+        gold=120, hp=18, level=6, target_level=7, xp=20, stage="4-2",
+        action_masks=_masks(), shop_candidates=[
+            {"unit_id": "frontline_upgrade", "cost": 3, "priority": "frontline_fit",
+             "expected_strength_gain": 2.5, "risk": "low", "reason": "pair_completion",
+             "opportunity_cost": 0.4},
             {"unit_id": "irrelevant_unit", "cost": 4},
         ],
         selected_action="PASS", action_source="policy", execution_status="executed",
-        strategy="EMERGENCY_INVESTMENT", measured_strength_delta=None,
+        strategy="EMERGENCY_INVESTMENT",
+        economic_context={"streak": {"type": "loss", "count": 4},
+                          "round_transition": False,
+                          "future_estimate": {"target_level": 7, "rounds": 3},
+                          "expected_gain": 2.5, "investment_risk": "low",
+                          "decision_reason": "critical_board"},
     )
-    assert result["status"] == "audited"
-    assert result["policy_action_confirmed"]
+    values.update(overrides)
+    return audit_economic_alternatives(**values)
+
+
+def test_canonical_action_ids_include_sell_and_pass():
+    result = _audit()
+    assert {"BUY", "REROLL", "BUY_XP", "SELL", "PASS"} <= set(result["legal_action_types"])
+    assert any(x["action"] == "SELL" and x["legal_bench_slots"] == [0] for x in result["alternatives"])
+    assert any(x["action"] == "PASS" for x in result["alternatives"])
+    assert result["legal_mask_contract"] == "tft.ppo-action.v1"
+
+
+def test_critical_hp_and_contextual_buy_option_explain_retained_gold():
+    result = _audit()
+    assert result["policy_action_confirmed"] is True
     assert result["hp_urgency"] == "critical"
     assert result["gold_above_interest_cap"] == 70
-    assert any(x["action"] == "BUY" and x["unit_id"] == "frontline_upgrade" for x in result["alternatives"])
-    assert any(x["action"] == "BUY_XP" and x["affordable"] for x in result["alternatives"])
-    assert result["retained_gold_with_alternatives"]
+    buy = next(x for x in result["alternatives"] if x["action"] == "BUY" and x["unit_id"] == "frontline_upgrade")
+    assert buy["expected_gain"] == 2.5 and buy["risk"] == "low"
+    assert result["retained_gold_with_alternatives"] is True
+    assert result["streak_posture"] == "loss_streak"
     assert result["evaluator_used_as_target"] is False
 
 
-def test_missing_shop_and_target_level_evidence_is_not_zero_or_false():
-    result = audit_economic_alternatives(
-        gold=65, hp=None, level=6, target_level=None, xp=12, stage=None,
-        action_masks={"type_mask": [1, 0, 1]},
-        shop_candidates=None, selected_action="PASS", action_source="policy",
-        execution_status="executed", strategy="ACCUMULATE_RESOURCES",
+def test_win_streak_and_stage_transition_are_preserved_without_fixed_spend_rule():
+    result = _audit(
+        hp=85, strategy="PRESERVE_WIN_STREAK",
+        economic_context={"streak": {"type": "win", "count": 5},
+                          "round_transition": True,
+                          "future_estimate": {"target_level": 8},
+                          "expected_gain": None, "investment_risk": None,
+                          "decision_reason": "protect_interest"},
+        selected_action="PASS",
     )
-    assert result["status"] == "partial_evidence"
-    assert "shop_candidates_unavailable" in result["evidence_gaps"]
-    xp = next(x for x in result["alternatives"] if x["action"] == "BUY_XP")
-    assert xp["status"] == "target_level_evidence_missing"
-    assert result["hp_urgency"] == "not_evidenced"
+    assert result["streak_posture"] == "win_streak"
+    assert result["round_transition"] is True
+    assert result["gold_above_interest_cap"] == 70
+    assert result["retained_gold_with_alternatives"] is False
+    assert "decision_expected_gain_unavailable" in result["evidence_gaps"]
 
 
-def test_forced_action_is_not_counted_as_policy_decision():
-    result = audit_economic_alternatives(
-        gold=90, hp=30, level=5, target_level=6, xp=0, stage=3,
-        action_masks={"type_mask": [1, 1, 1], "shop_mask": [1]},
-        shop_candidates=[{"unit_id": "upgrade", "cost": 2, "priority": 1}],
-        selected_action="BUY", action_source="forced", execution_status="executed",
+def test_loss_streak_and_critical_hp_are_independent_evidence():
+    result = _audit(
+        economic_context={"streak": "LOSS_STREAK", "round_transition": False,
+                          "future_projection": {"level": 7}, "expected_gain": 1.0,
+                          "investment_risk": "medium", "decision_reason": "stabilize"},
         strategy="STABILIZE_BOARD",
     )
+    assert result["streak_posture"] == "loss_streak"
+    assert result["hp_urgency"] == "critical"
+    assert result["risk"] == "medium"
+
+
+def test_target_level_reached_is_not_misrepresented_as_xp_value():
+    result = _audit(level=7, target_level=7, xp=0)
+    xp = next(x for x in result["alternatives"] if x["action"] == "BUY_XP")
+    assert xp["target_reached"] is True
+    assert xp["cost"] == 4
+
+
+def test_no_useful_options_and_unavailable_masks_remain_explicit():
+    result = _audit(
+        action_masks=_masks(buy=True, reroll=False, xp=False, sell=False, pass_=True, shop=(1,)),
+        shop_candidates=[{"unit_id": "unknown", "cost": 3}],
+        economic_context={"streak": None, "round_transition": None,
+                          "future_estimate": None, "expected_gain": None,
+                          "investment_risk": None, "decision_reason": None},
+    )
+    assert result["legal_action_types"] == ["BUY", "PASS"]
+    assert result["retained_gold_with_alternatives"] is False
+    assert "no_useful_buy_option_evidenced" in result["evidence_gaps"]
+    assert "round_transition_context_missing" in result["evidence_gaps"]
+
+
+def test_forced_fallback_is_never_eligible_for_ppo_learning():
+    result = _audit(action_source="fallback", execution_status="executed", selected_action="BUY")
     assert result["policy_action_confirmed"] is False
-    assert result["interpretation"] == "diagnostic_only_no_reward_or_policy_change"
+    assert result["learning_eligibility"] == "excluded_forced_or_unconfirmed"
 
 
-def test_viewer_export_integrates_audit_for_every_decision_and_keeps_forced_separate():
+def test_non_executed_policy_action_is_not_confirmed_learning_evidence():
+    result = _audit(action_source="policy", execution_status="rejected")
+    assert result["policy_action_confirmed"] is False
+
+
+def test_missing_gold_and_shop_context_are_not_zero_or_inferred():
+    result = _audit(gold=None, shop_candidates=None, action_masks=None)
+    assert result["status"] == "economic_state_unavailable"
+    assert "gold" in result["evidence_gaps"]
+    assert result["alternatives"] == []
+
+
+def test_viewer_export_integrates_context_and_keeps_forced_separate():
     from viewer.audit_context_export import build_economic_decision_audit, format_economic_decision_audit_markdown
 
     report = {"decision_timeline": [
-        {
-            "player": "player_1", "round": "4-2", "step": 3, "player_decision_sequence": 9,
-            "action_name": "PASS", "action_source": "policy", "execution_status": "executed",
-            "strategy": "EMERGENCY_INVESTMENT",
-            "decision_context": {
-                "gold": 85, "hp": 12, "level": 6, "target_level": 7, "xp": 16,
-                "action_masks": {"type_mask": [1, 1, 1], "shop_mask": [1]},
-                "shop_candidates": [{"unit_id": "upgrade", "cost": 3, "priority": "frontline_fit"}],
-            },
-        },
-        {
-            "player": "player_1", "round": "4-2", "step": 4,
-            "action_name": "BUY_XP", "action_source": "forced", "execution_status": "executed",
-            "decision_context": {"gold": 30, "hp": 10, "level": 6, "target_level": 7, "xp": 16},
-        },
+        {"player": "player_1", "round": "4-2", "step": 3, "player_decision_sequence": 9,
+         "action_name": "PASS", "action_source": "policy", "execution_status": "executed",
+         "strategy": "EMERGENCY_INVESTMENT",
+         "decision_context": {"gold": 85, "hp": 12, "level": 6, "target_level": 7, "xp": 16,
+                              "action_masks": _masks(), "shop_candidates": [
+                                  {"unit_id": "upgrade", "cost": 3, "priority": "frontline_fit"}],
+                              "streak": {"type": "loss"}, "round_transition": False,
+                              "future_estimate": {"target_level": 7},
+                              "expected_gain": 1.5, "investment_risk": "low",
+                              "decision_reason": "stabilize"}},
+        {"player": "player_1", "round": "4-2", "step": 4, "action_name": "BUY_XP",
+         "action_source": "forced", "execution_status": "executed",
+         "decision_context": {"gold": 30, "hp": 10, "level": 6, "target_level": 7, "xp": 16}},
     ]}
     audit = build_economic_decision_audit(report)
     markdown = format_economic_decision_audit_markdown(audit)
     assert audit["decision_count"] == 2
     assert audit["policy_action_count"] == 1
     assert audit["forced_or_fallback_count"] == 1
-    assert audit["records"][0]["retained_gold_with_alternatives"]
-    assert audit["records"][1]["policy_action_confirmed"] is False
-    assert "Player player_1" in markdown
+    assert audit["records"][0]["streak_posture"] == "loss_streak"
+    assert audit["records"][1]["learning_eligibility"] == "excluded_forced_or_unconfirmed"
+    assert "Ganho esperado=" in markdown
     assert "Evaluator/Controller permanecem fora" in markdown
 
 
-def test_economic_audit_does_not_infer_missing_context_or_evaluator_recommendations():
+def test_evaluator_recommendations_are_not_used_as_economic_evidence():
     from viewer.audit_context_export import build_economic_decision_audit
 
     audit = build_economic_decision_audit({"decision_timeline": [{
@@ -87,7 +152,6 @@ def test_economic_audit_does_not_infer_missing_context_or_evaluator_recommendati
         "decision_context": {},
     }]})
     record = audit["records"][0]
-    assert record["gold"] is None
-    assert record["evidence_gaps"]
     assert record["alternatives"] == []
-    assert audit["policy_action_count"] == 0
+    assert record["policy_action_confirmed"] is False
+    assert "gold" in record["evidence_gaps"]
