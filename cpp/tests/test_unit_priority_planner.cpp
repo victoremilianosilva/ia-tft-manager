@@ -56,12 +56,17 @@ void observed_board_slots_survive_unit_aggregation() {
     ctx.owned_units = {
         {1, 1, 1, true, {}, {}, {0}},
         {1, 2, 1, true, {}, {}, {7, 13}},
+        {9, 1, 1, true, {}, {}, {20}},
     };
     const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
     const auto carry = std::find_if(result.units.begin(), result.units.end(),
         [](const auto& unit) { return unit.champion_id == 1; });
     assert(carry != result.units.end());
     assert((carry->board_slots == std::vector<std::int32_t>{0, 7, 13}));
+    const auto outside = std::find_if(result.units.begin(), result.units.end(),
+        [](const auto& unit) { return unit.champion_id == 9; });
+    assert(outside != result.units.end());
+    assert((outside->board_slots == std::vector<std::int32_t>{20}));
 
     auto normal_ctx = context(active);
     normal_ctx.owned_units = {{1, 1, 1, true, {}, {}, {0}}};
