@@ -76,16 +76,38 @@ def _snapshot_review_key(record: dict[str, Any]) -> tuple:
     )
 
 
-def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
+def _intent_identity_status(record: dict[str, Any]) -> str:
+    required = {
+        "match_id": record.get("match_id"), "player_id": record.get("player_id"),
+        "round": record.get("round"), "sequence": record.get("sequence"),
+        "composition_id": record.get("composition_id"),
+        "composition_version": record.get("composition_version"),
+    }
+    missing = [name for name, value in required.items() if value is None]
+    if missing:
+        return "identity_incomplete:" + ",".join(missing)
+    if (
+        type(required["player_id"]) is not int or required["player_id"] < 0
+        or type(required["round"]) is not int or required["round"] <= 0
+        or type(required["sequence"]) is not int or required["sequence"] <= 0
+        or type(required["composition_version"]) is not int or required["composition_version"] < 0
+    ):
+        return "identity_invalid"
+    return "identity_complete"
+
+
+def _intent_key(record: dict[str, Any], unit: dict[str, Any], fallback_index: int | None = None) -> tuple:
     reasons = unit.get("reasons") or []
     reason_codes = tuple(sorted(
         str(reason.get("code", "")) for reason in reasons if isinstance(reason, dict)
     ))
     return (
-        record.get("player_id", -1), record.get("round"),
-        record.get("composition_version"), unit.get("champion_id"),
-        unit.get("intent"), unit.get("relation"), unit.get("target_star"),
-        reason_codes,
+        record.get("match_id"), record.get("engine_match_id"), record.get("player_id", -1),
+        record.get("round"), record.get("sequence"), record.get("player_sequence"),
+        record.get("composition_id"), record.get("composition_version"),
+        unit.get("champion_id"), unit.get("intent"), unit.get("relation"),
+        unit.get("target_star"), reason_codes,
+        fallback_index if _intent_identity_status(record) != "identity_complete" else None,
     )
 
 
@@ -128,6 +150,7 @@ def audit_diagnostic_records(
     schema_version_counts: Counter[str] = Counter()
     intents: Counter[str] = Counter()
     observed_intents: Counter[str] = Counter()
+    intent_field_coverage: dict[str, Counter[str]] = defaultdict(Counter)
     candidates: Counter[str] = Counter()
     evidence_quality: Counter[str] = Counter()
     transitions: list[dict[str, Any]] = []
@@ -230,33 +253,63 @@ def audit_diagnostic_records(
                 continue
             intent = str(unit.get("intent") or "UNKNOWN")
             observed_intents[intent] += 1
-            key = _intent_key(record, unit)
+            identity_status = _intent_identity_status(record)
+            snapshot_status = (
+                "stale" if availability_status == "stale"
+                else "not_evaluated" if availability_status == "not_evaluated"
+                else "available"
+            )
+            position = unit.get("position", unit.get("board_position"))
+            if position is None:
+                positions = unit.get("board_positions")
+                position = positions if isinstance(positions, list) and positions else None
+            position_status = (
+                "available" if position is not None
+                else "unavailable" if unit.get("on_board") is True
+                else "not_applicable"
+            )
+            field_values = {
+                "champion_id": unit.get("champion_id"), "intent": unit.get("intent"),
+                "copies_owned": unit.get("copies_owned"), "copies_by_star": unit.get("copies_by_star"),
+                "highest_star": unit.get("highest_star"), "target_star": unit.get("target_star"),
+                "position": position,
+            }
+            for field, value in field_values.items():
+                intent_field_coverage[field]["present" if value is not None else "missing"] += 1
+            intent_field_coverage["identity"][identity_status] += 1
+            intent_field_coverage["snapshot"][snapshot_status] += 1
+            intent_field_coverage["position"][position_status] += 1
+            key = _intent_key(record, unit, record_count)
             item = unique_intents.setdefault(key, {
-                "player_id": player_id,
-                "round": record.get("round"),
+                "match_id": record.get("match_id"), "player_id": player_id,
+                "round": record.get("round"), "sequence": sequence,
+                "composition_id": record.get("composition_id"),
                 "composition_version": record.get("composition_version"),
-                "champion_id": unit.get("champion_id"),
-                "intent": intent,
-                "relation": unit.get("relation", "UNKNOWN"),
-                "priority": unit.get("priority"),
+                "identity_status": identity_status, "snapshot_status": snapshot_status,
+                "champion_id": unit.get("champion_id"), "intent": intent,
+                "relation": unit.get("relation", "UNKNOWN"), "priority": unit.get("priority"),
                 "confidence_not_probability": unit.get("confidence_not_probability"),
-                "copies_owned": unit.get("copies_owned"),
-                "highest_star": unit.get("highest_star"),
-                "target_star": unit.get("target_star"),
-                "on_board": unit.get("on_board"),
-                "sale_restricted": unit.get("sale_restricted"),
+                "copies_owned": unit.get("copies_owned"), "copies_by_star": unit.get("copies_by_star"),
+                "copies_in_shop": unit.get("copies_in_shop"),
+                "affordable_shop_copies": unit.get("affordable_shop_copies"),
+                "copies_toward_next_star": unit.get("copies_toward_next_star"),
+                "copies_needed_for_next_star": unit.get("copies_needed_for_next_star"),
+                "highest_star": unit.get("highest_star"), "target_star": unit.get("target_star"),
+                "on_board": unit.get("on_board"), "position": position,
+                "position_status": position_status, "sale_restricted": unit.get("sale_restricted"),
                 "reasons": unit.get("reasons") or [],
-                "first_sequence": sequence,
-                "last_sequence": sequence,
-                "observations": 0,
+                "first_sequence": sequence, "last_sequence": sequence, "observations": 0,
             })
             item["observations"] += 1
             for field in (
-                "relation", "priority", "confidence_not_probability",
-                "copies_owned", "highest_star", "target_star", "on_board",
-                "sale_restricted", "reasons",
+                "relation", "priority", "confidence_not_probability", "copies_owned",
+                "copies_by_star", "copies_in_shop", "affordable_shop_copies",
+                "copies_toward_next_star", "copies_needed_for_next_star",
+                "highest_star", "target_star", "on_board", "sale_restricted", "reasons",
             ):
                 item[field] = unit.get(field)
+            if position is not None:
+                item["position"], item["position_status"] = position, "available"
             if isinstance(sequence, int):
                 if not isinstance(item.get("first_sequence"), int) or sequence < item["first_sequence"]:
                     item["first_sequence"] = sequence
@@ -322,6 +375,7 @@ def audit_diagnostic_records(
         "pivot_audit": audit_composition_pivots(pivot_records),
         "intent_counts": intents,
         "observed_intent_counts": observed_intents,
+        "intent_field_coverage": {field: dict(sorted(counts.items())) for field, counts in sorted(intent_field_coverage.items())},
         "unique_intent_count": len(unique_intents),
         "unique_intents": list(unique_intents.values()),
         "unique_review_count": len(reviews),
@@ -365,10 +419,17 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         lines.append("| sem dados | 0 | 0 |")
     lines.extend([
         "",
+        "## Cobertura das intenções por unidade",
+        "",
+        *[
+            f"- {field}: " + ", ".join(f"{status}={count}" for status, count in sorted(counts.items()))
+            for field, counts in sorted((report.get("intent_field_coverage") or {}).items())
+        ],
+        "",
         "## Detalhamento das intenções",
         "",
-        "| Jogador | Round | Versão | Unidade (ID) | Intenção | Relação | Prioridade | Confiança* | Cópias | Alvo estrelas | Evidências / justificativas | Snapshots |",
-        "|---|---|---:|---:|---|---|---:|---:|---:|---:|---|---:|",
+        "| Jogador | Round | Seq. | Versão | Unidade (ID) | Intenção | Relação | Prioridade | Confiança* | Cópias / estrelas | Posição | Snapshot / identidade | Evidências / justificativas | Snapshots |",
+        "|---|---|---:|---:|---:|---|---|---:|---:|---|---|---|---|---:|",
     ])
     for item in sorted(report["unique_intents"], key=lambda x: (
         int(x.get("player_id", -1) or -1), str(x.get("round")), int(x.get("champion_id", -1) or -1)
@@ -379,13 +440,15 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
         ) or "sem justificativa registrada"
         lines.append("| " + " | ".join(str(value if value is not None else "—").replace("|", "\\|") for value in (
             f"Jogador {int(item['player_id']) + 1}" if isinstance(item.get("player_id"), int) else item.get("player_id"),
-            item.get("round"), item.get("composition_version"), item.get("champion_id"),
+            item.get("round"), item.get("sequence"), item.get("composition_version"), item.get("champion_id"),
             item.get("intent"), item.get("relation"), item.get("priority"),
-            item.get("confidence_not_probability"), item.get("copies_owned"),
-            item.get("target_star"), reasons, item.get("observations"),
+            item.get("confidence_not_probability"),
+            f"{item.get('copies_owned')} / {item.get('copies_by_star')} → {item.get('target_star')}★",
+            f"{item.get('position')} ({item.get('position_status')})",
+            f"{item.get('snapshot_status')} / {item.get('identity_status')}", reasons, item.get("observations"),
         )) + " |")
     if not report["unique_intents"]:
-        lines.append("| — | — | — | — | — | — | — | — | — | — | Sem intenções disponíveis | 0 |")
+        lines.append("| — | — | — | — | — | — | — | — | — | — | — | — | Sem intenções disponíveis | 0 |")
     lines.extend([
         "",
         "* Confiança é um score não calibrado, não uma probabilidade.",

@@ -80,6 +80,8 @@ struct UnitPriorityOwnedUnit {
     // Physical instance counts by star tier; index 0 is intentionally unused.
     // This prevents mixed 1★/2★ copies from being flattened into false progress.
     std::array<std::int32_t, 4> copies_by_star{};
+    // Exact row-major 4x7 board slots occupied by this champion's physical copies.
+    std::vector<std::int32_t> board_slots;
 };
 
 struct UnitPriorityTemporarySupport {
@@ -103,6 +105,8 @@ struct UnitPriorityContext {
     std::vector<UnitPriorityTemporarySupport> temporary_support;
     // Exact native decision sequence for strict planner-evidence joins.
     std::uint64_t sequence{0};
+    // Expensive/optional board-slot detail is copied only for explicit audit capture.
+    bool include_audit_positions{false};
 };
 
 struct UnitPriorityConfig {
@@ -139,6 +143,8 @@ struct UnitPriority {
     bool target_unit{false};
     bool has_pair{false};
     std::int32_t copies_needed_for_pair{0};
+    // Board slots are observed state, not inferred from champion identity.
+    std::vector<std::int32_t> board_slots;
 };
 
 struct UnitPrioritySnapshot {
@@ -196,10 +202,33 @@ public:
         // supplies split locations cannot make the last instance overwrite all
         // earlier copy, star, board, or item evidence.
         std::unordered_map<std::int32_t, UnitPriorityOwnedUnit> owned;
+        const auto merge_board_slots = [&](UnitPriorityOwnedUnit& target,
+                                           const UnitPriorityOwnedUnit& source) {
+            if (!context.include_audit_positions) {
+                target.board_slots.clear();
+                return;
+            }
+            for (const auto slot : source.board_slots) {
+                if (slot < 0 || slot >= 28) {
+                    out.evidence_rejected.push_back("UnitPriorityOwnedUnit:invalid_board_slot");
+                    continue;
+                }
+                if (std::find(target.board_slots.begin(), target.board_slots.end(), slot) ==
+                    target.board_slots.end()) {
+                    target.board_slots.push_back(slot);
+                } else {
+                    out.evidence_rejected.push_back("UnitPriorityOwnedUnit:duplicate_board_slot");
+                }
+            }
+        };
         for (const auto& unit : context.owned_units) {
             if (unit.champion_id < 0 || unit.copies <= 0) continue;
             auto [entry, inserted] = owned.try_emplace(unit.champion_id, unit);
-            if (inserted) continue;
+            if (inserted) {
+                entry->second.board_slots.clear();
+                merge_board_slots(entry->second, unit);
+                continue;
+            }
             auto& aggregate = entry->second;
             const auto saturating_add = [](std::int32_t left, std::int32_t right) {
                 const auto sum = static_cast<std::int64_t>(std::max(0, left)) +
@@ -210,6 +239,7 @@ public:
             aggregate.copies = saturating_add(aggregate.copies, unit.copies);
             aggregate.highest_star = std::max(aggregate.highest_star, unit.highest_star);
             aggregate.on_board = aggregate.on_board || unit.on_board;
+            merge_board_slots(aggregate, unit);
             for (std::size_t star = 1; star <= 3; ++star)
                 aggregate.copies_by_star[star] = saturating_add(
                     aggregate.copies_by_star[star], unit.copies_by_star[star]);
@@ -379,6 +409,7 @@ private:
         out.on_board = owned.on_board;
         out.target_unit = true;
         out.copies_by_star = owned.copies_by_star;
+        if (context.include_audit_positions) out.board_slots = owned.board_slots;
         out.copies_in_shop = ev ? std::max(0, ev->copies_in_shop) : 0;
         out.pool_known = ev && ev->pool_remaining >= 0;
         out.pool_remaining = out.pool_known ? ev->pool_remaining : -1;
@@ -457,6 +488,7 @@ private:
         out.highest_star = std::clamp(owned.highest_star, 1, 3);
         out.on_board = owned.on_board;
         out.copies_by_star = owned.copies_by_star;
+        if (context.include_audit_positions) out.board_slots = owned.board_slots;
         out.copies_in_shop = ev ? std::max(0, ev->copies_in_shop) : 0;
         out.pool_known = ev && ev->pool_remaining >= 0;
         out.pool_remaining = out.pool_known ? ev->pool_remaining : -1;

@@ -97,6 +97,15 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
         "engine_match_id": 42, "composition_id": "comp-a",
         "composition_version": 4,
         "policy_output": {
+            "combat_snapshot": {
+                "match_id": 42, "player_id": 0, "round": 3,
+                "engine_decision_sequence": 20,
+                "schema_version": 2, "producer": "CombatSnapshotBuilder",
+                "timestamp_unix_ms": 123456,
+                "opponent_id": 1, "player_hp": 80.0, "opponent_hp": 70.0,
+                "player_unit_ids": ["p-unit-1"], "opponent_unit_ids": ["o-unit-1"],
+                "player_roster_complete": True, "opponent_roster_complete": True,
+            },
             "positioning_policy_comparison": {
                 "comparison_available": True,
                 "status": "match",
@@ -148,6 +157,12 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
     contextual = build_contextual_ppo_evaluator_audit(evaluator_audit)
     assert contextual["assessment_counts"] == {"legal_action_kind_agreement": 1}
     assert evaluator_audit["records"][0]["positioning_policy_comparison"]["status"] == "match"
+    assert evaluator_audit["records"][0]["combat_snapshot"]["engine_decision_sequence"] == 20
+    assert contextual["combat_snapshot_audit"]["status_counts"] == {"matched": 1}
+    markdown = format_contextual_ppo_evaluator_audit(contextual)
+    assert "Proveniência e identidade observada" in markdown
+    assert "CombatSnapshotBuilder" in markdown
+    assert "123456" in markdown
     assert contextual["positioning_comparison_counts"] == {"match": 1}
     example = contextual["examples"][0]
     assert example["observed_ppo_reward"]["returned_reward"] == 0.25

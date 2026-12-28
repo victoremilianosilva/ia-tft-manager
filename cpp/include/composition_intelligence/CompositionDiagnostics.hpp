@@ -50,7 +50,7 @@ struct CompositionDiagnosticSnapshot {
             {"availability_reason", availability_reason},
             {"classification", {
                 {"observed", {"source_metadata", "economic_evidence", "board_evidence", "item_evidence",
-                              "owned_units", "round", "outcome_observation"}},
+                              "owned_units", "unit_board_positions", "round", "outcome_observation"}},
                 {"inferred", {"composition_decision", "transition_plan", "unit_intentions",
                               "lineup_plan", "action_recommendation"}},
                 {"correlated", {"recommendation_to_later_outcome"}}
@@ -207,6 +207,14 @@ public:
         p["unit_intentions"] = nlohmann::json::array();
         for (const auto& u : priorities.units) {
             nlohmann::json reasons = nlohmann::json::array();
+            nlohmann::json board_positions = nlohmann::json::array();
+            for (const auto slot : u.board_slots) {
+                if (slot < 0 || slot >= 28) continue;
+                board_positions.push_back({
+                    {"slot", slot}, {"row", slot / 7}, {"column", slot % 7},
+                    {"layout", "row_major_4x7"}
+                });
+            }
             for (const auto& r : u.reasons)
                 reasons.push_back({{"code", static_cast<int>(r.code)}, {"message", r.message}});
             p["unit_intentions"].push_back({
@@ -215,6 +223,7 @@ public:
                 {"confidence_not_probability", u.confidence},
                 {"copies_owned", u.copies_owned}, {"highest_star", u.highest_star},
                 {"target_star", u.target_star}, {"on_board", u.on_board},
+                {"board_positions", board_positions},
                 {"target_unit", u.target_unit},
                 {"copies_by_star", std::vector<std::int32_t>(u.copies_by_star.begin(), u.copies_by_star.end())},
                 {"copies_in_shop", u.copies_in_shop},
