@@ -539,6 +539,13 @@ def test_trace_preserves_policy_delivery_and_native_economic_evidence_for_excess
     )
     ppo = audit["records"][0]["ppo"]
     assert ppo["semantic_input"]["valid"] is True
+    native_facts = ppo["strategy_context_native_facts"]
+    assert native_facts["source"] == "native_player_state"
+    assert native_facts["hp"] == 100
+    assert native_facts["win_streak"] == 3
+    assert native_facts["loss_streak"] == 0
+    assert native_facts["identity"]["match_id"] == "session-a"
+    assert native_facts["identity"]["player_decision_sequence"] == 7
     assert ppo["semantic_input"]["contract_version"] == SEMANTIC_STATE_CONTRACT_VERSION
     assert ppo["economic_diagnostics"]["action_cost"] == 4
     assert ppo["legal_action_audit"]["chosen_action_fully_validated"] is True
