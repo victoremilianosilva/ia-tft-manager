@@ -111,7 +111,6 @@ player_*_log.json
 !viewer/sessions/
 !viewer/sessions/**/
 !viewer/sessions/**/player_*_log.json
-!viewer/sessions/**/*.jsonl
 
 # Explicitly preserve local training/fine-tuning logs.
 !/artifacts/*.jsonl
@@ -152,6 +151,6 @@ profiler_traces/
 torch-profiler-operators.json
 torch-profiler-operators.txt
 
-# Allow only the PPO decision-logits export JSONL from Viewer sessions.
-# All other generated Viewer session JSONL files remain ignored.
-!viewer/sessions/**/ppo_decision_logits.jsonl
+# Raw Viewer session evidence stays local; publish compact Markdown reports only.
+viewer/sessions/**/*.tft
+viewer/sessions/**/audit_exports/*.jsonl
