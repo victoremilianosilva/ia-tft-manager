@@ -1602,6 +1602,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A coerência econômica usa apenas sinais observáveis e inconclusivos permanecem explicitamente separados. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
         "",
+        "Interpretação dos status: streak observado abaixo do limiar de ativação (0 ou 1) é `*_streak_not_active`, não contexto ausente. `*_context_unavailable` fica reservado a fato não persistido. Para emergência, HP acima de 40 significa contexto de emergência não estabelecido; HP ausente é `emergency_context_unavailable`. HP crítico continua sendo HP <= 40.",
+        "",
         "## Avaliação da retenção de excesso",
         "",
         "| Avaliação | Decisões |",
