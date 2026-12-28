@@ -157,6 +157,22 @@ def test_unit_intents_are_bound_to_snapshot_identity_and_expose_position_coverag
     assert "row': 2" in rendered
 
 
+def test_unit_intent_coverage_preserves_all_primary_intent_classes():
+    intents = ["SEEK", "KEEP", "HOLD", "REPLACE", "UPGRADE"]
+    record = {
+        "match_id": "session-a", "player_id": 0, "round": 7, "sequence": 140,
+        "composition_id": "comp-c", "composition_version": 5,
+        "diagnostics": {"unit_intentions": [
+            {"champion_id": index + 1, "intent": intent, "copies_owned": index + 1}
+            for index, intent in enumerate(intents)
+        ]},
+    }
+    report = audit_diagnostic_records([record])
+    assert {name: report["intent_counts"][name] for name in intents} == {
+        "SEEK": 1, "KEEP": 1, "HOLD": 1, "REPLACE": 1, "UPGRADE": 1,
+    }
+
+
 def test_unit_intents_ingest_native_board_positions():
     record = {
         "match_id": "session-a", "player_id": 1, "round": 6, "sequence": 120,
