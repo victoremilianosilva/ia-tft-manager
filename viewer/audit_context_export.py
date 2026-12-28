@@ -496,6 +496,7 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
             strategy=decision.get("strategy", context.get("strategy")),
             measured_strength_delta=context.get("measured_strength_delta", econ.get("strength_delta")),
             opportunity_cost_evidence=econ.get("opportunity_cost", context.get("opportunity_cost")),
+            economic_context={**econ, **context},
         )
         result.update({
             "player": decision.get("player"), "round": decision.get("round"),
@@ -541,6 +542,8 @@ def format_economic_decision_audit_markdown(audit: dict[str, Any]) -> str:
             f"- Ação/source/status: {_cell(record.get('selected_action'))} / {_cell(record.get('action_source'))} / {_cell(record.get('execution_status'))}; PPO confirmada={_cell(record.get('policy_action_confirmed'))}.",
             f"- Estratégia={_cell(record.get('strategy'))}; ouro={_cell(record.get('gold'))}; acima do cap={_cell(record.get('gold_above_interest_cap'))}; HP={_cell(record.get('hp'))}; urgência={_cell(record.get('hp_urgency'))}; nível/XP/alvo={_cell(record.get('level'))}/{_cell(record.get('xp'))}/{_cell(record.get('target_level'))}.",
             f"- Ações legais={_cell(record.get('legal_action_types'))}; custo referência={_cell(record.get('selected_action_cost_reference'))}; força medida={_cell(record.get('measured_strength_delta'))}; custo oportunidade={_cell(record.get('opportunity_cost_evidence'))}.",
+            f"- Ganho esperado={_cell(record.get('expected_gain'))}; risco={_cell(record.get('risk'))}; motivo={_cell(record.get('decision_reason'))}; streak={_cell(record.get('streak_posture'))}; transição rodada={_cell(record.get('round_transition'))}.",
+            f"- Projeção futura disponível={_cell(record.get('future_estimate'), 500)}; elegibilidade de aprendizado={_cell(record.get('learning_eligibility'))}.",
             f"- Alternativas={_cell(record.get('alternatives'), 1400)}.",
             f"- Ouro retido com alternativa contextual={_cell(record.get('retained_gold_with_alternatives'))}; status={_cell(record.get('status'))}; gaps={_cell(record.get('evidence_gaps'), 500)}.", "",
         ]
