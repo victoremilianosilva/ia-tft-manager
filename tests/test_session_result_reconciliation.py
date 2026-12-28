@@ -41,3 +41,51 @@ def test_missing_result_fields_remain_partial_not_zero():
     player = build_session_result_reconciliation({"Jogador 1": {}})["players"][0]
     assert player["terminal_hp"] is None and player["placement"] is None
     assert player["terminal_status"] == "unknown"
+
+
+
+def test_eight_explicit_alive_ids_reconcile_at_session_end():
+    metrics = {f"Jogador {i + 1}": _metrics(True, False, 32, i + 1, i) for i in range(8)}
+    audit = build_session_result_reconciliation(metrics, session_metadata={"alive_player_ids": list(range(8))})
+    assert audit["status"] == "consistent"
+    assert audit["session_alive_count"] == audit["terminal_alive_count"] == 8
+    assert audit["session_alive_player_ids"] == audit["terminal_alive_player_ids"] == list(range(8))
+
+
+def test_eliminations_reconcile_with_single_terminal_winner():
+    metrics = {f"Jogador {i + 1}": _metrics(i == 7, i != 7, 32 if i == 7 else 0, i + 1, i) for i in range(8)}
+    audit = build_session_result_reconciliation(metrics, session_metadata={"alive_player_ids": [7]})
+    assert audit["status"] == "consistent"
+    assert audit["session_alive_count"] == audit["terminal_alive_count"] == 1
+    assert audit["issues"] == []
+
+
+def test_eight_session_alive_ids_diverge_from_one_terminal_alive_log():
+    metrics = {f"Jogador {i + 1}": _metrics(i == 7, i != 7, 32 if i == 7 else 0, i + 1, i) for i in range(8)}
+    audit = build_session_result_reconciliation(metrics, session_metadata={"alive_player_ids": list(range(8))})
+    issue = next(issue for issue in audit["issues"] if issue["code"] == "SESSION_ALIVE_COUNT_RECONCILIATION_MISMATCH")
+    assert issue["evidence"]["session_alive_count"] == 8
+    assert issue["evidence"]["terminal_alive_count"] == 1
+    assert issue["evidence"]["session_only_ids"] == list(range(7))
+    assert audit["status"] == "inconsistent"
+
+
+def test_missing_or_duplicate_player_ids_block_consistent_alive_reconciliation():
+    missing = {f"Jogador {i + 1}": _metrics(i == 7, i != 7, 32 if i == 7 else 0, i + 1, None if i == 0 else i) for i in range(8)}
+    audit_missing = build_session_result_reconciliation(missing, session_metadata={"alive_player_ids": [7]})
+    assert audit_missing["status"] == "inconsistent"
+    assert "SESSION_ALIVE_ID_MAPPING_INCOMPLETE" in {issue["code"] for issue in audit_missing["issues"]}
+
+    duplicate = {f"Jogador {i + 1}": _metrics(i == 7, i != 7, 32 if i == 7 else 0, i + 1, 7 if i == 0 else i) for i in range(8)}
+    audit_duplicate = build_session_result_reconciliation(duplicate, session_metadata={"alive_player_ids": [7]})
+    assert audit_duplicate["status"] == "inconsistent"
+    assert "SESSION_PLAYER_ID_DUPLICATE" in {issue["code"] for issue in audit_duplicate["issues"]}
+
+
+def test_duplicate_and_invalid_alive_player_ids_are_reported():
+    metrics = {f"Jogador {i + 1}": _metrics(i == 7, i != 7, 32 if i == 7 else 0, i + 1, i) for i in range(8)}
+    audit = build_session_result_reconciliation(metrics, session_metadata={"alive_player_ids": [7, 7, "not-an-id"]})
+    codes = {issue["code"] for issue in audit["issues"]}
+    assert "SESSION_ALIVE_PLAYER_ID_DUPLICATE" in codes
+    assert "SESSION_ALIVE_PLAYER_ID_INVALID" in codes
+    assert audit["status"] == "inconsistent"
