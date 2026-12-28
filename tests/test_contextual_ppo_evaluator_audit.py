@@ -100,6 +100,8 @@ def test_exact_decision_audit_preserves_masks_and_ex_post_action_evidence():
             "combat_snapshot": {
                 "match_id": 42, "player_id": 0, "round": 3,
                 "engine_decision_sequence": 20,
+                "opponent_id": 1, "player_hp": 80.0, "opponent_hp": 70.0,
+                "player_unit_ids": ["p-unit-1"], "opponent_unit_ids": ["o-unit-1"],
                 "player_roster_complete": True, "opponent_roster_complete": True,
             },
             "positioning_policy_comparison": {
