@@ -117,6 +117,11 @@ def build_session_result_reconciliation(player_metrics: dict[str, Any] | None, *
                     "evidence": {"player_id": player_id,
                         "log_terminal_status": player["terminal_status"], "session_alive": expected}})
 
+    if alive_available and (not terminal_alive_ids_complete or len(mapped_player_ids) != len(players)):
+        issues.append({"code": "SESSION_ALIVE_ID_MAPPING_INCOMPLETE",
+            "message": "A reconciliação dos vivos não é conclusiva: há player_id ausente, duplicado ou status terminal desconhecido.",
+            "evidence": {"player_log_count": len(players), "unique_explicit_player_ids": len(mapped_player_ids),
+                "terminal_alive_ids_complete": terminal_alive_ids_complete}})
     if alive_available and terminal_alive_ids_complete and not alive_ids_invalid and not alive_ids_duplicates:
         if normalized_alive_ids != terminal_alive_ids:
             issues.append({"code": "SESSION_ALIVE_COUNT_RECONCILIATION_MISMATCH",
