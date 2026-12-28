@@ -92,7 +92,7 @@ def _record(
         "identity": {
             "match_id": match, "player_id": player, "round": round_number,
             "stage": 2, "player_decision_sequence": sequence, "engine_match_id": 77,
-            "engine_instance_id": "engine-a",
+            "engine_instance_id": "engine-a", "decision_sequence": 100 + sequence,
         },
         "status": {"action_context": "matched"},
         "ppo": {
@@ -104,6 +104,17 @@ def _record(
                 "loss_streak": loss_streak,
                 "gold_before_interest": gold,
                 "interest_if_resolved_now": min(gold // 10, 5),
+            },
+            "strategy_context_native_facts": {
+                "source": "native_player_state",
+                "identity": {
+                    "match_id": match, "player_id": player,
+                    "player_decision_sequence": sequence,
+                    "engine_instance_id": "engine-a", "engine_match_id": 77,
+                    "decision_sequence": 100 + sequence,
+                    "engine_round": round_number, "player_round": round_number,
+                },
+                "hp": hp, "win_streak": win_streak, "loss_streak": loss_streak,
             },
             "economic_diagnostics": {
                 "action_cost": cost,
@@ -180,6 +191,7 @@ def _record(
                     "player_id": player, "round": round_number,
                     "player_decision_sequence": sequence,
                     "engine_instance_id": "engine-a", "episode_id": 77,
+                    "decision_sequence": 100 + sequence, "round": round_number,
                 },
                 "strategy_mask": [True, True, True, True, True],
                 "strategy_pre_mask_logits": [0.1, 0.7, 0.3, 0.2, 0.0],
@@ -1042,6 +1054,7 @@ def test_strategy_context_reconciliation_keeps_missing_native_fact_inconclusive(
     record = _record()
     record["ppo"]["economy_context"].pop("win_streak")
     record["ppo"]["state_before"].pop("win_streak")
+    record["ppo"]["strategy_context_native_facts"].pop("win_streak")
     audit = build_excess_gold_audit({"records": [record]})
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
 
@@ -1054,6 +1067,7 @@ def test_strategy_audit_distinguishes_inactive_win_streak_from_missing_fact():
     missing = _record(strategy="PRESERVE_WIN_STREAK", win_streak=0, sequence=8)
     missing["ppo"]["economy_context"].pop("win_streak")
     missing["ppo"]["state_before"].pop("win_streak")
+    missing["ppo"]["strategy_context_native_facts"].pop("win_streak")
     audit = build_excess_gold_audit([inactive, missing])
     rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
 
@@ -1065,6 +1079,7 @@ def test_emergency_assessment_separates_noncritical_hp_from_missing_hp():
     noncritical = _record(strategy="EMERGENCY_INVESTMENT", hp=70, action="BUY")
     missing = _record(strategy="EMERGENCY_INVESTMENT", hp=70, action="BUY", sequence=8)
     missing["ppo"]["state_before"].pop("hp")
+    missing["ppo"]["strategy_context_native_facts"].pop("hp")
     audit = build_excess_gold_audit([noncritical, missing])
     rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
 
@@ -1078,8 +1093,21 @@ def test_loss_streak_assessment_distinguishes_inactive_streak_from_missing_fact(
     missing = _record(strategy="PRESERVE_LOSS_STREAK", loss_streak=0, sequence=8)
     missing["ppo"]["economy_context"].pop("loss_streak")
     missing["ppo"]["state_before"].pop("loss_streak")
+    missing["ppo"]["strategy_context_native_facts"].pop("loss_streak")
     audit = build_excess_gold_audit([inactive, missing])
     rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
 
     assert rows[0]["strategy_economic_assessment"]["status"] == "loss_streak_not_active"
     assert rows[1]["strategy_economic_assessment"]["status"] == "loss_streak_context_unavailable"
+
+
+def test_strategy_context_reconciliation_rejects_native_snapshot_identity_mismatch():
+    record = _record()
+    record["ppo"]["strategy_context_native_facts"]["identity"]["player_decision_sequence"] = 99
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    reconciliation = row["strategy_context_reconciliation"]
+
+    assert reconciliation["status"] == "stale"
+    assert "native_player_decision_sequence" in reconciliation["identity_mismatches"]
+    assert reconciliation["native_fact_source"] == "native_player_state_same_policy_context"
