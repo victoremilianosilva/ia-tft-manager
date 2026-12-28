@@ -669,7 +669,7 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
     )
     target = export_dir / "ppo_export_manifest.md"
     temporary = target.with_name(target.name + ".tmp")
-    temporary.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(target)
     return {
         "file_count": len(published_files),
