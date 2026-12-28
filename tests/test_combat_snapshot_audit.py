@@ -61,6 +61,18 @@ def test_combat_snapshot_does_not_fall_back_to_temporal_proximity():
     assert report["correlation_policy"] == "exact_native_identity_only_no_temporal_proximity_fallback"
 
 
+def test_explicit_snapshot_sequence_is_checked_as_temporal_identity():
+    status, reason, _ = classify_combat_snapshot(_snapshot(snapshot_sequence=88), {
+        "engine_match_id": 42,
+        "player_id": 2,
+        "round": 5,
+        "decision_sequence": 91,
+        "snapshot_sequence": 89,
+    })
+    assert status == "identity_incompatible"
+    assert reason == "identity_mismatch:snapshot_sequence"
+
+
 def test_combat_snapshot_missing_stale_invalid_and_incompatible_are_distinct():
     records = [
         _decision(),
