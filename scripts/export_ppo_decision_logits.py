@@ -176,6 +176,9 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
     else:
         active_strategy_provenance = "unknown"
 
+    strategy_validation = _validate_strategy_distribution(
+        selected_logits, selected_mask, selected_probabilities, selected_id,
+    )
     return {
         "selected_id": selected_id,
         "selected_name": selected_name,
@@ -206,8 +209,70 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
             else "context_missing" if vectors_valid
             else "not_persisted"
         ),
+        "distribution_validation": strategy_validation,
     }
 
+
+
+def _validate_strategy_distribution(
+    logits: Any, mask: Any, probabilities: Any, selected_id: Any,
+    *, tolerance: float = 1e-6,
+) -> dict[str, Any]:
+    """Validate the strategy head independently from the action head."""
+    valid_mask = (
+        isinstance(mask, list)
+        and len(mask) == len(STRATEGY_NAMES)
+        and all(type(value) is bool for value in mask)
+        and any(mask)
+    )
+    valid_logits = _valid_numeric_vector(logits, len(STRATEGY_NAMES))
+    valid_probabilities = _valid_numeric_vector(probabilities, len(STRATEGY_NAMES))
+    errors: list[str] = []
+    if not valid_mask:
+        errors.append("strategy_mask_missing_or_invalid")
+    if not valid_logits:
+        errors.append("strategy_logits_missing_or_invalid")
+    if not valid_probabilities:
+        errors.append("strategy_probabilities_missing_or_invalid")
+    maximum_error = None
+    entropy = None
+    if valid_mask and valid_logits and valid_probabilities:
+        legal = [index for index, allowed in enumerate(mask) if allowed]
+        maximum = max(float(logits[index]) for index in legal)
+        weights = [
+            math.exp(float(logits[index]) - maximum) if mask[index] else 0.0
+            for index in range(len(STRATEGY_NAMES))
+        ]
+        total = sum(weights)
+        expected = [weight / total for weight in weights] if total > 0 else []
+        maximum_error = max(
+            abs(float(probabilities[index]) - expected[index])
+            for index in range(len(STRATEGY_NAMES))
+        ) if expected else None
+        if maximum_error is None or maximum_error > tolerance:
+            errors.append("strategy_probability_softmax_mismatch")
+        if any(
+            abs(float(probabilities[index])) > tolerance
+            for index, allowed in enumerate(mask) if not allowed
+        ):
+            errors.append("strategy_masked_probability_nonzero")
+        if abs(sum(float(value) for value in probabilities) - 1.0) > tolerance:
+            errors.append("strategy_probability_sum_not_one")
+        entropy = -sum(
+            float(value) * math.log(float(value))
+            for value in probabilities if float(value) > 0.0
+        )
+    selected = _int(selected_id)
+    if selected is None or not 0 <= selected < len(STRATEGY_NAMES):
+        errors.append("strategy_selected_missing_or_invalid")
+    elif valid_mask and not mask[selected]:
+        errors.append("strategy_selected_action_masked")
+    return {
+        "status": "invalid" if errors else "valid",
+        "errors": errors,
+        "softmax_max_abs_error": maximum_error,
+        "entropy_nats": entropy,
+    }
 
 def _strategy_head_missing_fields(strategy: Mapping[str, Any]) -> list[str]:
     """Name the exact persisted strategy-head provenance fields that are absent/invalid."""
@@ -789,6 +854,15 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         for row in rows
         for error in _mapping(_mapping(row.get("action")).get("probability_validation")).get("errors", [])
     )
+    strategy_distribution_counts = Counter(
+        str(_mapping(_mapping(row.get("strategy")).get("distribution_validation")).get("status", "incomplete"))
+        for row in rows
+    )
+    strategy_distribution_errors = Counter(
+        error
+        for row in rows
+        for error in _mapping(_mapping(row.get("strategy")).get("distribution_validation")).get("errors", [])
+    )
     action_probability_sources = Counter(
         str(_mapping(row.get("action")).get("probability_validation", {}).get("probability_source", "unavailable"))
         for row in rows
@@ -810,6 +884,8 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         f"- Validation status (all identity-valid contexts): {dict(sorted(action_validation_counts.items()))}.",
         f"- Probability source: {dict(sorted(action_probability_sources.items()))}.",
         f"- Validation errors: {dict(sorted(action_validation_errors.items())) or 'none'}.",
+        f"- Strategy-head validation (independent): {dict(sorted(strategy_distribution_counts.items()))}.",
+        f"- Strategy-head validation errors: {dict(sorted(strategy_distribution_errors.items())) or 'none'}.",
         "- Probabilities absent from the persisted record are reconstructed offline from the persisted post-mask logits and legal-action mask; the policy is never rerun.",
         "- Entropy is calculated from the effective probability vector. Deterministic records are checked against masked argmax; stochastic records are checked for legal selection and selected-probability consistency only.",
         "- Strategy-head probabilities are validated separately and are never substituted for action-head probabilities.",
