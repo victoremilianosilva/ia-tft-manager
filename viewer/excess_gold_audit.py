@@ -1623,8 +1623,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "A cabeça estratégica recebe a projeção recorrente, a estratégia anterior e o contexto compacto de idade/reward EMA. Logits são scores, não probabilidades; a margem abaixo é o logit selecionado menos o maior logit de outra estratégia legal. Isso não é atribuição causal nem regra obrigatória de escolha.",
         "",
-        "| Estratégia | Status da reconciliação | Fatos observados | Margem média de logits |",
-        "|---|---|---|---:|",
+        "| Estratégia | Status da reconciliação | Fatos observados | Margem de logits (média; n; min..max) |",
+        "|---|---|---|---|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         statuses = ", ".join(
@@ -1634,14 +1634,21 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{pattern}={count}" for pattern, count in sorted(metrics.get("fact_pattern_counts", {}).items())
         ) or "—"
         margin = metrics.get("logit_margin_mean")
-        margin_label = f"{margin:.6f}" if margin is not None else "—"
+        margin_count = metrics.get("logit_margin_count", 0)
+        margin_min, margin_max = metrics.get("logit_margin_min"), metrics.get("logit_margin_max")
+        margin_label = (
+            f"{margin:.6f}; n={margin_count}; "
+            f"{margin_min:.6f}..{margin_max:.6f}"
+            if margin is not None and margin_min is not None and margin_max is not None
+            else "—"
+        )
         lines.append(f"| {name} | {statuses} | {patterns} | {margin_label} |")
     lines.extend([
         "",
         "### Evidências individuais de identidade, máscara e margem",
         "",
-        "| Partida/jogador/round/seq | Estratégia | Reconciliação | Identidade | Fonte nativa | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
-        "|---|---|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
+        "| Partida/jogador/round/seq | Estratégia ativa/amostrada | Condicionamento | Reconciliação | Identidade | Fonte nativa | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         for example in metrics.get("reconciliation_examples", []):
@@ -1655,13 +1662,19 @@ def format_excess_gold_audit(audit: dict) -> str:
             margin = head.get("selected_minus_best_legal_logit")
             margin_label = f"{margin:.6f}" if isinstance(margin, (int, float)) else "—"
             context_label = head.get("strategy_context")
+            strategy_label = f"{head.get('active_strategy') or name}/{head.get('sampled_strategy') or '—'}"
+            conditioning_label = (
+                f"policy_id={head.get('policy_active_strategy_id', '—')}; "
+                f"action={head.get('action_policy_conditioning', '—')}; "
+                f"previous={head.get('previous_strategy_id_input', '—')}"
+            )
             input_label = (
                 f"{head.get('head_input_contract') or '—'}:"
                 f"{head.get('head_input_length') if head.get('head_input_length') is not None else '—'}"
                 f"/{head.get('head_input_status', '—')}"
             )
             lines.append(
-                f"| {identity_label} | {name} | {example.get('status')} | "
+                f"| {identity_label} | {strategy_label} | {conditioning_label} | {example.get('status')} | "
                 f"{example.get('identity_status', '—')} | {example.get('native_fact_source', '—')} | "
                 f"{hp_value if hp_value is not None else '—'} | "
                 f"{win_value if win_value is not None else '—'} | "
