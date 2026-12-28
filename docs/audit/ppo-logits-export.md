@@ -106,3 +106,11 @@ inválida, HP crítico sem ação econômica legal ou ouro indisponível). Isso 
 confundir o conjunto filtrado com a cobertura total de contextos e não tenta reconstruir
 distribuições ausentes. Os logits, probabilidades e máscaras são apenas os valores
 persistidos no instante da inferência; nenhuma inferência é executada novamente.
+
+
+A seção `Contextos individuais excluídos do JSONL` lista a identidade de cada
+contexto com identidade válida que não passou pelo filtro, junto da classificação
+exata aplicada. Contextos sem identidade são contados separadamente, pois não há
+chave confiável para listá-los. O estado `stale` não é inferido: só pode ser afirmado
+quando a sessão contém marcador explícito de temporalidade/proveniência que o prove;
+caso contrário, a limitação fica declarada como não verificável.

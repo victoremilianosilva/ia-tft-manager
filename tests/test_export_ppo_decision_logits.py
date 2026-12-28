@@ -327,3 +327,25 @@ def test_strategy_conditioned_summary_excludes_unknown_and_invalid_strategy_rows
     buy = next(item for item in summary if item["strategy"] == "EMERGENCY_INVESTMENT" and item["action"] == "BUY")
     assert buy["legal_decisions"] == 2
     assert buy["mean_probability_when_legal"] == 0.45
+
+
+
+def test_filter_reason_classifies_each_exclusion_without_inference():
+    from scripts.export_ppo_decision_logits import _filter_reason
+
+    valid_mask = [True, False, False, True, False, True, True]
+    assert _filter_reason(
+        {"gold": 49, "hp": 50, "action": {"mask": valid_mask}}, 50, 20
+    ) == "excluded_below_gold_threshold_without_legal_economic_action"
+    assert _filter_reason(
+        {"gold": 49, "hp": 10, "action": {"mask": valid_mask}}, 50, 20
+    ) == "excluded_critical_hp_without_legal_economic_action"
+    assert _filter_reason(
+        {"gold": None, "hp": 50, "action": {"mask": valid_mask}}, 50, 20
+    ) == "excluded_missing_gold_without_legal_economic_action"
+    assert _filter_reason(
+        {"gold": 49, "hp": 50, "action": {"mask": [True]}}, 50, 20
+    ) == "excluded_action_mask_missing_or_invalid"
+    assert _filter_reason(
+        {"gold": 50, "action": {"mask": [True]}}, 50, 20
+    ) == "included_high_gold"

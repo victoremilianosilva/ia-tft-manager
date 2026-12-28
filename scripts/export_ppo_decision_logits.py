@@ -565,6 +565,11 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         _filter_reason(row, gold_min, critical_hp) for row in rows
     )
     selected = [row for row in rows if _filtered(row, gold_min, critical_hp)]
+    excluded_contexts = [
+        (row, _filter_reason(row, gold_min, critical_hp))
+        for row in rows
+        if not _filtered(row, gold_min, critical_hp)
+    ]
     jsonl_path = out_dir / "ppo_decision_logits.jsonl"
     csv_path = out_dir / "ppo_decision_logits.csv"
     report_path = out_dir / "ppo_decision_logits.md"
@@ -715,6 +720,22 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "- Mean action probabilities are computed only across decisions where the action was legal; selected-action probability is averaged only where that action was selected.",
         "- The persisted strategy-head input is the exact concatenated feature vector consumed by strategy_head; recurrent/previous-strategy/context components are retained separately when captured.",
         "- This export is offline and read-only. It does not alter rewards, masks, policy weights, or Evaluator/Controller inputs.",
+    ])
+    report.extend(["", "## Contextos individuais excluídos do JSONL", ""])
+    report.extend([
+        "| Player | Engine match | Decision sequence | Player decision sequence | Classification |",
+        "|---:|---:|---:|---:|---|",
+    ])
+    for row, reason in excluded_contexts:
+        report.append(
+            f"| {row.get('player_id', '—')} | {row.get('engine_match_id', '—')} | "
+            f"{row.get('decision_sequence', '—')} | {row.get('player_decision_sequence', '—')} | {reason} |"
+        )
+    if not excluded_contexts:
+        report.append("| — | — | — | — | none |")
+    report.extend([
+        "- Contextos sem identidade utilizável não podem ser listados por identidade; sua contagem aparece na reconciliação de identidade.",
+        "- Staleness não é inferida: sem marcador temporal/proveniência explícito, o status permanece não verificável.",
         "", "## SQLite record counts", "",
     ])
     report.extend(f"- {name}: {count}" for name, count in sorted(summary["sqlite_counts"].items()))
