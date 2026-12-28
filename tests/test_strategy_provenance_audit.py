@@ -57,3 +57,16 @@ def test_missing_identity_or_head_payload_stays_inconclusive():
     result = classify_strategy_provenance(_decision(strategy_head_input=None), {})
     assert result["status"] == "inconclusive"
     assert result["identity_valid"] is False
+
+def test_gru_continuation_is_distinguished_from_reset():
+    result = classify_strategy_provenance(
+        _decision(boundary=False, decision_valid=False, sampled_strategy_id=None,
+                 active_strategy_id=1, strategy_mask=None, strategy_logits=None,
+                 strategy_pre_mask_logits=None, strategy_probabilities=None),
+        _identity(),
+        {"status": "continued", "contract_id": "tft.ppo.gru-memory.v1",
+         "hidden_size": 512, "state_scope": "engine_episode_player"},
+    )
+    assert result["kind"] == "retained_previous"
+    assert result["recurrent_state"]["status"] == "continued"
+    assert result["recurrent_state"]["hidden_size"] == 512
