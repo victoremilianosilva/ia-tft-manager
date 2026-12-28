@@ -546,6 +546,8 @@ def test_trace_preserves_policy_delivery_and_native_economic_evidence_for_excess
     assert native_facts["loss_streak"] == 0
     assert native_facts["identity"]["match_id"] == "session-a"
     assert native_facts["identity"]["player_decision_sequence"] == 7
+    assert native_facts["identity"]["engine_round"] == 3
+    assert native_facts["identity"]["player_round"] == 3
     assert ppo["semantic_input"]["contract_version"] == SEMANTIC_STATE_CONTRACT_VERSION
     assert ppo["economic_diagnostics"]["action_cost"] == 4
     assert ppo["legal_action_audit"]["chosen_action_fully_validated"] is True
