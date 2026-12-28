@@ -81,6 +81,7 @@ def classify_strategy_provenance(decision: dict, identity: dict | None = None,
         },
         "recurrent_state": {
             "contract_id": memory.get("contract_id") or decision.get("policy_memory_contract"),
+            "status": memory.get("status") or ("reset" if reset_reason else "continued" if identity_valid else "unavailable"),
             "state_scope": memory.get("state_scope"), "hidden_size": (
                 memory.get("hidden_size") or decision.get("recurrent_state_hidden_size")
             ),
