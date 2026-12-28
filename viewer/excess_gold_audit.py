@@ -296,7 +296,7 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
 
     head_identity = _mapping(strategy.get("head_identity"))
     identity_fields = {
-        "player_id": "player_id", "round": "round",
+        "player_id": "player_id",
         "player_decision_sequence": "player_decision_sequence",
         "engine_instance_id": "engine_instance_id",
         "decision_sequence": "decision_sequence",
@@ -315,7 +315,10 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             identity_checks[head_key] = "mismatch"
         else:
             identity_checks[head_key] = "match"
-    required = ("player_id", "round", "player_decision_sequence", "engine_instance_id")
+    # Trace round is player-relative; strategy head round is the global Engine round.
+    # Exact join uses player, per-player sequence and Engine/episode identity.
+    identity_checks["round"] = "not_compared_player_round_vs_engine_round"
+    required = ("player_id", "player_decision_sequence", "engine_instance_id")
     identity_complete = all(head_identity.get(key) is not None for key in required)
     freshness = semantic_input.get("freshness_status") or semantic_input.get("status") or semantic.get("freshness_status")
     if str(freshness or "").casefold() == "stale" or identity_mismatches:
@@ -366,6 +369,17 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
     context_valid = isinstance(context, list) and len(context) == 2 and all(_number(x) is not None for x in context)
     head_input = strategy.get("strategy_head_input")
     recurrent = strategy.get("strategy_recurrent_features")
+    previous_strategy_input = strategy.get("strategy_previous_id_input")
+    hierarchical_input = _mapping(policy_input.get("hierarchical"))
+    policy_active_strategy_id = hierarchical_input.get("active_strategy_id")
+    head_input_valid = (
+        strategy.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
+        and isinstance(head_input, list) and all(_number(x) is not None for x in head_input)
+        and isinstance(recurrent, list) and all(_number(x) is not None for x in recurrent)
+        and len(head_input) == len(recurrent) + len(STRATEGY_CHOICES)
+        and context_valid and isinstance(previous_strategy_input, int)
+        and -1 <= previous_strategy_input < len(STRATEGY_CHOICES)
+    )
     return {
         "status": status, "semantic_contract_valid": contract_valid,
         "identity_status": "mismatch" if identity_mismatches else "complete" if identity_complete and not identity_missing else "incomplete",
@@ -383,8 +397,14 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             "selected_minus_best_legal_logit": margin,
             "margin_semantics": "logit_score_difference_not_probability_or_causal_attribution",
             "head_input_contract": strategy.get("strategy_head_input_contract"),
+            "head_input_status": "complete" if head_input_valid else "missing_or_invalid",
+            "head_input": head_input if head_input_valid else None,
             "head_input_length": len(head_input) if isinstance(head_input, list) else None,
+            "recurrent_features": recurrent if isinstance(recurrent, list) else None,
             "recurrent_features_length": len(recurrent) if isinstance(recurrent, list) else None,
+            "previous_strategy_id_input": previous_strategy_input,
+            "policy_active_strategy_id": policy_active_strategy_id,
+            "action_policy_conditioning": strategy.get("action_policy_conditioning"),
             "strategy_context": context if context_valid else None,
             "strategy_context_feature_names": ["normalized_strategy_age", "recent_reward_ema"],
         },
