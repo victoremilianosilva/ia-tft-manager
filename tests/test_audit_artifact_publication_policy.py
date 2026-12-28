@@ -14,9 +14,9 @@ class AuditArtifactPublicationPolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             export_dir = Path(temporary)
             jsonl = export_dir / "ppo_decision_logits.jsonl"
-            jsonl.write_bytes(b'{"decision":1}\\n{"decision":2}\\n')
+            jsonl.write_bytes(b'{"decision":1}\n{"decision":2}\n')
             report = export_dir / "ppo_decision_logits.md"
-            report.write_text("# PPO evidence\\n- SQLite schema: 7\\n", encoding="utf-8")
+            report.write_text("# PPO evidence\n- SQLite schema: 7\n", encoding="utf-8")
 
             result = _write_ppo_export_manifest(export_dir)
 
@@ -42,7 +42,7 @@ class AuditArtifactPublicationPolicyTests(unittest.TestCase):
         checked = subprocess.run(
             ["git", "check-ignore", "--no-index", "--stdin"],
             cwd=repository_root,
-            input="\\n".join(candidates) + "\\n",
+            input="\n".join(candidates) + "\n",
             text=True,
             capture_output=True,
             check=False,
