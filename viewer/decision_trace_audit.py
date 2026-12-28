@@ -211,6 +211,141 @@ def _semantic_numeric_row(semantic: Any) -> list:
     return list(numeric)
 
 
+
+def _unit_snapshot_index(state: Any) -> dict[str, list[dict]] | None:
+    """Index native board/bench units by exact champion ID and retain native slots."""
+    if not isinstance(state, dict):
+        return None
+    board, bench = state.get("board"), state.get("bench")
+    if not isinstance(board, list) or not isinstance(bench, list):
+        return None
+    indexed: dict[str, list[dict]] = defaultdict(list)
+    for area, values in (("board", board), ("bench", bench)):
+        slot = 0
+        for row in values:
+            cells = row if isinstance(row, list) else [row]
+            for unit in cells:
+                if isinstance(unit, dict) and unit.get("occupied", True):
+                    champion_id = unit.get("champion_id")
+                    if champion_id is not None:
+                        indexed[str(champion_id)].append({
+                            "uuid": str(unit.get("uuid") or "").strip() or None,
+                            "area": area,
+                            "slot": slot,
+                            "star": unit.get("star"),
+                            "items": unit.get("items", unit.get("equipped_items")),
+                        })
+                slot += 1
+    return dict(indexed)
+
+
+def reconcile_unit_intent_execution(
+    intention: dict, ppo_payload: dict
+) -> dict:
+    """Reconcile one planner intention against the selected/executed action and native delta.
+
+    Planner intent is comparison evidence only. Missing snapshots or identities remain
+    explicit; no unit position or continuity is synthesized.
+    """
+    champion_id = intention.get("champion_id")
+    if champion_id is None:
+        return {
+            "status": "unit_identity_unavailable",
+            "delta": "not_comparable",
+            "delta_source": "none",
+            "execution": "unconfirmed",
+        }
+
+    selected = str(
+        ppo_payload.get("proposed_action")
+        or ppo_payload.get("action")
+        or ""
+    ).upper()
+    executed = str(ppo_payload.get("executed_action") or "").upper()
+    source = str(ppo_payload.get("action_source") or "").casefold()
+    execution_status = str(ppo_payload.get("execution_status") or "").casefold()
+    forced = any(token in source or token in execution_status for token in ("forced", "fallback"))
+    if forced:
+        execution = "forced_or_fallback"
+    elif selected and executed and selected != executed:
+        execution = "selected_executed_mismatch"
+    elif executed:
+        execution = "policy_executed"
+    else:
+        execution = "execution_unconfirmed"
+
+    before = _unit_snapshot_index(ppo_payload.get("state_before"))
+    after = _unit_snapshot_index(ppo_payload.get("state_after"))
+    if before is None or after is None:
+        # Explicit unit_changes can ground an add/remove even when the full
+        # snapshots are incomplete. Otherwise keep the legacy observation label
+        # but expose snapshot_incomplete separately so it is never read as proof
+        # that the action left state unchanged.
+        changes = ppo_payload.get("unit_changes")
+        changes = changes if isinstance(changes, dict) else {}
+        key = str(champion_id)
+        added = any(
+            isinstance(item, dict) and str(item.get("champion_id")) == key
+            for item in changes.get("added", [])
+        )
+        removed = any(
+            isinstance(item, dict) and str(item.get("champion_id")) == key
+            for item in changes.get("removed", [])
+        )
+        delta = "unit_added" if added else "unit_removed" if removed else "no_matching_add_or_remove_delta_observed"
+        return {
+            "status": "snapshot_incomplete",
+            "delta": delta,
+            "delta_source": "unit_changes" if added or removed else "none",
+            "execution": execution,
+        }
+
+    key = str(champion_id)
+    old_units = before.get(key, [])
+    new_units = after.get(key, [])
+    if len(new_units) > len(old_units):
+        delta = "unit_added"
+    elif len(new_units) < len(old_units):
+        delta = "unit_removed"
+    else:
+        old_by_uuid = {item["uuid"]: item for item in old_units if item.get("uuid")}
+        new_by_uuid = {item["uuid"]: item for item in new_units if item.get("uuid")}
+        shared = set(old_by_uuid) & set(new_by_uuid)
+        moved = any(
+            old_by_uuid[uuid]["area"] != new_by_uuid[uuid]["area"]
+            or old_by_uuid[uuid]["slot"] != new_by_uuid[uuid]["slot"]
+            for uuid in shared
+        )
+        upgraded = any(
+            old_by_uuid[uuid].get("star") != new_by_uuid[uuid].get("star")
+            for uuid in shared
+        )
+        items_changed = any(
+            old_by_uuid[uuid].get("items") != new_by_uuid[uuid].get("items")
+            for uuid in shared
+        )
+        if moved:
+            delta = "unit_moved"
+        elif upgraded:
+            delta = "unit_star_changed"
+        elif items_changed:
+            delta = "unit_items_changed"
+        else:
+            delta = "no_unit_delta_observed"
+    return {
+        "status": "delta_observed" if delta != "no_unit_delta_observed" else "no_unit_delta_observed",
+        "delta": delta,
+        "delta_source": "native_before_after_snapshot",
+        "identity_quality": (
+            "stable_uuid" if any(item.get("uuid") for item in old_units + new_units)
+            else "champion_id_and_native_slot"
+        ),
+        "before_count": len(old_units),
+        "after_count": len(new_units),
+        "execution": execution,
+    }
+
+
 def _composition_availability(record: dict) -> str:
     status = str(record.get("availability_status") or "").strip().lower()
     reason = str(record.get("availability_reason") or record.get("stale_reason") or "").strip().casefold()
@@ -1213,21 +1348,8 @@ def build_end_to_end_decision_trace(
                 action_relation = "no_direct_unit_action"
             else:
                 action_relation = "action_relation_unknown"
-            unit_changes = ppo_payload.get("unit_changes") or {}
-            added_ids = {
-                str(item.get("champion_id")) for item in unit_changes.get("added", [])
-                if isinstance(item, dict) and item.get("champion_id") is not None
-            }
-            removed_ids = {
-                str(item.get("champion_id")) for item in unit_changes.get("removed", [])
-                if isinstance(item, dict) and item.get("champion_id") is not None
-            }
-            if champion_key is not None and champion_key in added_ids:
-                observed_change = "unit_added"
-            elif champion_key is not None and champion_key in removed_ids:
-                observed_change = "unit_removed"
-            else:
-                observed_change = "no_matching_add_or_remove_delta_observed"
+            reconciliation = reconcile_unit_intent_execution(intention, ppo_payload)
+            observed_change = reconciliation["delta"]
             composition_intent_counts[intent_name] += 1
             composition_intent_action_counts[intent_name][action_name] += 1
             composition_intent_rows.append({
@@ -1241,7 +1363,14 @@ def build_end_to_end_decision_trace(
                 "highest_star": intention.get("highest_star"),
                 "target_star": intention.get("target_star"),
                 "action": action_name, "action_relation": action_relation,
-                "observed_unit_change": observed_change, "action_reward": action_reward,
+                "observed_unit_change": observed_change,
+                "reconciliation_status": reconciliation["status"],
+                "delta_source": reconciliation["delta_source"],
+                "identity_quality": reconciliation.get("identity_quality"),
+                "before_count": reconciliation.get("before_count"),
+                "after_count": reconciliation.get("after_count"),
+                "execution_classification": reconciliation["execution"],
+                "action_reward": action_reward,
                 "interpretation": "exact_decision_correlation_not_causality",
             })
     composition_intent_metrics = {
@@ -1251,6 +1380,17 @@ def build_end_to_end_decision_trace(
             intent: dict(actions) for intent, actions in composition_intent_action_counts.items()
         },
         "decision_status_counts": dict(composition_intent_status_counts),
+        "reconciliation_status_counts": dict(Counter(row["reconciliation_status"] for row in composition_intent_rows)),
+        "execution_classification_counts": dict(Counter(row["execution_classification"] for row in composition_intent_rows)),
+        "delta_counts": dict(Counter(row["observed_unit_change"] for row in composition_intent_rows)),
+        "by_intent_reconciliation": {
+            intent: dict(Counter(row["reconciliation_status"] for row in composition_intent_rows if row["intent"] == intent))
+            for intent in sorted({row["intent"] for row in composition_intent_rows})
+        },
+        "by_action_reconciliation": {
+            action: dict(Counter(row["reconciliation_status"] for row in composition_intent_rows if row["action"] == action))
+            for action in sorted({row["action"] for row in composition_intent_rows})
+        },
         "correlated_examples": composition_intent_rows[:100],
         "correlation_scope": "exact_engine_player_round_global_sequence_composition_identity",
         "interpretation": "correlation_only_not_causality",
@@ -1352,6 +1492,21 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     lines.append("- Estado da cobertura:")
     for status_name, count in sorted((composition_intent_metrics.get("decision_status_counts") or {}).items()):
         lines.append(f"  - {status_name}: {count}")
+    lines.append("- Reconciliação da execução e dos deltas nativos:")
+    for status_name, count in sorted((composition_intent_metrics.get("reconciliation_status_counts") or {}).items()):
+        lines.append(f"  - {status_name}: {count}")
+    lines.append("- Classificação da execução:")
+    for status_name, count in sorted((composition_intent_metrics.get("execution_classification_counts") or {}).items()):
+        lines.append(f"  - {status_name}: {count}")
+    lines.append("- Deltas observados:")
+    for status_name, count in sorted((composition_intent_metrics.get("delta_counts") or {}).items()):
+        lines.append(f"  - {status_name}: {count}")
+    lines.append("- Cobertura por intenção:")
+    for intent, counts in sorted((composition_intent_metrics.get("by_intent_reconciliation") or {}).items()):
+        lines.append(f"  - {intent}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
+    lines.append("- Cobertura por ação:")
+    for action, counts in sorted((composition_intent_metrics.get("by_action_reconciliation") or {}).items()):
+        lines.append(f"  - {action}: " + ", ".join(f"{name}={count}" for name, count in sorted(counts.items())))
     lines.append("- Exemplos correlacionados (limitados a 100; correlação não prova causalidade):")
     for example in composition_intent_metrics.get("correlated_examples", []):
         lines.append(
@@ -1359,6 +1514,7 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"seq={example.get('player_decision_sequence')} unidade={example.get('champion_id')} "
             f"intenção={example.get('intent')} ação={example.get('action')} "
             f"relação={example.get('action_relation')} mudança={example.get('observed_unit_change')} "
+            f"reconciliação={example.get('reconciliation_status')} execução={example.get('execution_classification')} "
             f"reward_ação={example.get('action_reward') if example.get('action_reward') is not None else '—'}."
         )
     lines.append("- Vínculos usam identidade exata; ausência de delta identificável não significa compra ignorada ou decisão errada.")

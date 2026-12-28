@@ -37,3 +37,20 @@ The comparison is diagnostic-only, sampled every ten rollout steps. TensorBoard 
 ## Interpretation
 
 This is an action-grounded, one-decision-horizon comparison. It is not claimed to be a second strategic planner or a learned six-class classifier. The labels answer: *what did PPO's selected action imply for the units it actually touched?* Strategic labels for untouched units require evidence over a longer horizon and must not be fabricated from a single action.
+
+
+## Executed-action and native-state reconciliation
+
+The Viewer decision trace correlates each composition intention with the exact PPO
+decision identity and reports selected action, executed action, and execution origin
+separately. Unit deltas are derived from the native before/after board and bench
+snapshots using champion identity; stable UUIDs are used to recognize movement,
+star changes, and item changes when present. No slot or position is synthesized.
+
+Coverage distinguishes an observed delta, a complete snapshot with no unit delta,
+an incomplete snapshot, and an unavailable unit identity. Execution is independently
+classified as policy-executed, forced/fallback, selected/executed mismatch, or
+unconfirmed. Reports include counts by intent and action. These are read-only
+diagnostics: Planner intent does not become a PPO label, target, reward, or policy
+input. A state delta is evidence of a transition, not proof that the intention
+caused it.
