@@ -782,7 +782,6 @@ def _decision_record(record: dict) -> dict | None:
         "strategy": strategy.get("active_strategy"),
         "strategy_selection": strategy_selection,
         "strategy_context_reconciliation": strategy_context_reconciliation,
-        "strategy_context_reconciliation": strategy_context_reconciliation,
         "strategy_economic_assessment": strategy_economic_assessment,
         "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
         "future_projection_policy_status": (
