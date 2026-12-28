@@ -97,7 +97,8 @@ def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
         str(reason.get("code", "")) for reason in reasons if isinstance(reason, dict)
     ))
     return (
-        record.get("match_id"), record.get("player_id", -1), record.get("round"),
+        record.get("match_id"), record.get("engine_match_id"), record.get("player_id", -1),
+        record.get("round"), record.get("sequence"), record.get("player_sequence"),
         record.get("composition_id"), record.get("composition_version"),
         unit.get("champion_id"), unit.get("intent"), unit.get("relation"),
         unit.get("target_star"), reason_codes,
