@@ -273,11 +273,24 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
         and isinstance(numeric, list) and len(numeric) == SEMANTIC_NUMERIC_DIM
         and all(_number(value) is not None for value in numeric)
     )
-    raw_native = {
-        "hp": before.get("hp"),
-        "win_streak": economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak"),
-        "loss_streak": economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak"),
-    }
+    native_context = _mapping(ppo.get("strategy_context_native_facts"))
+    native_context_present = native_context.get("source") == "native_player_state"
+    native_context_identity = _mapping(native_context.get("identity"))
+    if native_context_present:
+        raw_native = {
+            "hp": native_context.get("hp"),
+            "win_streak": native_context.get("win_streak"),
+            "loss_streak": native_context.get("loss_streak"),
+        }
+        native_fact_source = "native_player_state_same_policy_context"
+    else:
+        # Legacy traces retain a useful fallback, but cannot prove same-snapshot delivery.
+        raw_native = {
+            "hp": before.get("hp"),
+            "win_streak": economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak"),
+            "loss_streak": economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak"),
+        }
+        native_fact_source = "legacy_player_log_fallback_not_same_policy_snapshot"
     native = {name: _number(value) for name, value in raw_native.items()}
     valid = {
         "hp": native["hp"] is not None and 0.0 <= native["hp"] <= 100.0,
@@ -326,11 +339,54 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             identity_checks[head_key] = "mismatch"
         else:
             identity_checks[head_key] = "match"
-    # Trace round is player-relative; strategy head round is the global Engine round.
-    # Exact join uses player, per-player sequence and Engine/episode identity.
-    identity_checks["round"] = "not_compared_player_round_vs_engine_round"
-    required = ("player_id", "player_decision_sequence", "engine_instance_id")
-    identity_complete = all(head_identity.get(key) is not None for key in required)
+    native_identity_fields = {
+        "match_id": "match_id",
+        "player_id": "player_id",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "engine_match_id": "engine_match_id",
+        "decision_sequence": "decision_sequence",
+    }
+    for trace_key, native_key in native_identity_fields.items():
+        expected, observed = identity.get(trace_key), native_context_identity.get(native_key)
+        if expected is None:
+            continue
+        if observed is None:
+            identity_missing.append("native_" + native_key)
+            identity_checks["native_" + native_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append("native_" + native_key)
+            identity_checks["native_" + native_key] = "mismatch"
+        else:
+            identity_checks["native_" + native_key] = "match"
+    player_round = identity.get("round")
+    native_player_round = native_context_identity.get("player_round")
+    if player_round is not None:
+        if native_player_round is None:
+            identity_missing.append("native_player_round")
+            identity_checks["native_player_round"] = "not_persisted"
+        elif str(player_round) != str(native_player_round):
+            identity_mismatches.append("native_player_round")
+            identity_checks["native_player_round"] = "mismatch"
+        else:
+            identity_checks["native_player_round"] = "match"
+    engine_round = native_context_identity.get("engine_round")
+    head_round = head_identity.get("round")
+    if engine_round is None or head_round is None:
+        identity_missing.append("native_engine_round_or_head_round")
+        identity_checks["engine_round"] = "not_persisted"
+    elif str(engine_round) != str(head_round):
+        identity_mismatches.append("native_engine_round")
+        identity_checks["engine_round"] = "mismatch"
+    else:
+        identity_checks["engine_round"] = "match"
+    head_required = ("player_id", "player_decision_sequence", "engine_instance_id", "episode_id", "decision_sequence", "round")
+    native_required = ("match_id", "player_id", "player_decision_sequence", "engine_instance_id", "engine_match_id", "decision_sequence", "engine_round", "player_round")
+    identity_complete = (
+        all(head_identity.get(key) is not None for key in head_required)
+        and native_context_present
+        and all(native_context_identity.get(key) is not None for key in native_required)
+    )
     freshness = semantic_input.get("freshness_status") or semantic_input.get("status") or semantic.get("freshness_status")
     semantic_vector_present = isinstance(numeric, list)
     semantic_contract_declared = contract_id is not None or contract_version is not None
@@ -420,7 +476,9 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
         "status": status, "semantic_contract_valid": contract_valid,
         "identity_status": "mismatch" if identity_mismatches else "complete" if identity_complete and not identity_missing else "incomplete",
         "identity_checks": identity_checks, "identity_mismatches": identity_mismatches,
-        "identity_missing_fields": identity_missing, "native_facts": native,
+        "identity_missing_fields": identity_missing,
+        "native_fact_source": native_fact_source,
+        "native_facts": native,
         "facts": facts, "missing_facts": missing, "mismatched_facts": mismatches,
         "strategy_head": {
             "status": head_status, "sampling_status": strategy.get("sampling_status"),
