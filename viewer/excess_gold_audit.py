@@ -1552,8 +1552,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "### Evidências individuais de identidade, máscara e margem",
         "",
-        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits | Margem selecionado−melhor legal | Status da cabeça |",
-        "|---|---|---|---:|---:|---:|---|---|---|---|---:|---|",
+        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         for example in metrics.get("reconciliation_examples", []):
@@ -1579,7 +1579,9 @@ def format_excess_gold_audit(audit: dict) -> str:
                 f"{loss_value if loss_value is not None else '—'} | "
                 f"{context_label if context_label is not None else '—'} | {input_label} | "
                 f"{head.get('mask') if head.get('mask') is not None else '—'} | "
+                f"{head.get('pre_mask_logits') if head.get('pre_mask_logits') is not None else '—'} | "
                 f"{head.get('logits') if head.get('logits') is not None else '—'} | "
+                f"{head.get('probabilities') if head.get('probabilities') is not None else '—'} | "
                 f"{margin_label} | {head.get('status', '—')} |"
             )
     lines.extend([
