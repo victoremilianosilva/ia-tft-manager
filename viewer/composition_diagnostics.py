@@ -86,7 +86,8 @@ def _intent_identity_status(record: dict[str, Any]) -> str:
     missing = [name for name, value in required.items() if value is None]
     if missing:
         return "identity_incomplete:" + ",".join(missing)
-    if type(required["player_id"]) is not int or type(required["round"]) is not int or type(required["sequence"]) is not int:
+    if (type(required["player_id"]) is not int or type(required["round"]) is not int
+            or type(required["sequence"]) is not int or required["round"] < 0 or required["sequence"] < 0):
         return "identity_invalid"
     return "identity_complete"
 
@@ -439,7 +440,7 @@ def format_diagnostic_audit(records: list[dict[str, Any]], report: dict[str, Any
             f"{item.get('snapshot_status')} / {item.get('identity_status')}", reasons, item.get("observations"),
         )) + " |")
     if not report["unique_intents"]:
-        lines.append("| — | — | — | — | — | — | — | — | — | — | Sem intenções disponíveis | 0 |")
+        lines.append("| — | — | — | — | — | — | — | — | — | — | — | — | Sem intenções disponíveis | 0 |")
     lines.extend([
         "",
         "* Confiança é um score não calibrado, não uma probabilidade.",
