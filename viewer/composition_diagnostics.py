@@ -7,7 +7,10 @@ from pathlib import Path
 
 from viewer.partitioned_artifacts import iter_partitioned_raw_jsonl_lines
 from typing import Any, Iterable, Iterator
-from viewer.composition_pivot_audit import audit_composition_pivots
+try:
+    from viewer.composition_pivot_audit import audit_composition_pivots
+except ImportError:
+    from composition_pivot_audit import audit_composition_pivots
 
 
 def iter_diagnostic_jsonl(
@@ -200,6 +203,8 @@ def audit_diagnostic_records(
                 "published_transition": payload.get("published_transition"),
                 "transition_plan": payload.get("transition_plan"),
                 "composition_decision": payload.get("composition_decision"),
+                "lineup_plan": payload.get("lineup_plan"),
+                "evidence": payload.get("evidence"),
             },
         })
         review_key = _snapshot_review_key(record)
