@@ -75,7 +75,10 @@ def classify_combat_snapshot(snapshot: Any, expected: dict) -> tuple[str, str, d
         return "invalid", "invalid_identity_field:engine_match_id", identity
 
     # A provided lobby/engine-instance/episode is part of the identity contract.
-    optional_identity = ("lobby_id", "engine_instance_id", "episode_id", "strategic_context_sequence")
+    optional_identity = (
+        "lobby_id", "engine_instance_id", "episode_id",
+        "strategic_context_sequence", "snapshot_sequence",
+    )
     for key in optional_identity:
         expected_value = expected.get(key)
         actual_value = identity.get(key)
@@ -148,7 +151,11 @@ def audit_combat_snapshot_records(records: Iterable[dict]) -> dict:
             "decision_sequence": _first(diagnostic, "decision_sequence", "sequence"),
             "strategic_context_sequence": record.get("strategic_context_sequence"),
             "lobby_id": record.get("lobby_id"),
-            "engine_instance_id": _first(diagnostic, "engine_instance_id", "engine_instance"),
+            "engine_instance_id": (
+                _first(diagnostic, "engine_instance_id", "engine_instance")
+                if _first(diagnostic, "engine_instance_id", "engine_instance") is not None
+                else record.get("engine_instance_id")
+            ),
             "episode_id": diagnostic.get("episode_id"),
         }
         snapshot = record.get("combat_snapshot")
