@@ -965,27 +965,26 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         reconciliation_status = str(reconciliation.get("status") or "context_missing")
         aggregate["context_status_counts"][reconciliation_status] += 1
         facts = reconciliation.get("native_facts") or {}
-        win_value = _number(facts.get("win_streak"))
-        loss_value = _number(facts.get("loss_streak"))
-        hp_value = _number(facts.get("hp"))
+        fact_checks = reconciliation.get("facts") or {}
+        identity_exact = reconciliation.get("identity_status") == "complete"
+        def matched_native_fact(name):
+            item = fact_checks.get(name) or {}
+            return _number(facts.get(name)) if identity_exact and item.get("matches") is True else None
+        win_value = matched_native_fact("win_streak")
+        loss_value = matched_native_fact("loss_streak")
+        hp_value = matched_native_fact("hp")
         if win_value is not None and win_value >= 2:
             aggregate["fact_pattern_counts"]["win_streak_ge_2"] += 1
         elif win_value is not None:
             aggregate["fact_pattern_counts"]["win_streak_lt_2"] += 1
-        else:
-            aggregate["fact_pattern_counts"]["win_streak_missing"] += 1
         if loss_value is not None and loss_value >= 2:
             aggregate["fact_pattern_counts"]["loss_streak_ge_2"] += 1
         elif loss_value is not None:
             aggregate["fact_pattern_counts"]["loss_streak_lt_2"] += 1
-        else:
-            aggregate["fact_pattern_counts"]["loss_streak_missing"] += 1
         if hp_value is not None and hp_value <= 40:
             aggregate["fact_pattern_counts"]["hp_critical_le_40"] += 1
         elif hp_value is not None:
             aggregate["fact_pattern_counts"]["hp_above_40"] += 1
-        else:
-            aggregate["fact_pattern_counts"]["hp_missing"] += 1
         if win_value is not None and loss_value is not None and win_value < 2 and loss_value >= 2:
             aggregate["fact_pattern_counts"]["no_active_win_streak_loss_streak_ge_2"] += 1
         head_evidence = reconciliation.get("strategy_head") or {}
