@@ -576,6 +576,7 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
     # Existing sessions can receive the PPO export without repeating the full audit.
     with tempfile.TemporaryDirectory(prefix=".audit-exports-build-", dir=root) as build:
         staging_exports = Path(build) / "audit_exports"
+        _preserve_local_ppo_exports(root / "audit_exports", staging_exports)
         ppo_export = _generate_ppo_export(root, staging_exports)
         exports_dir = root / "audit_exports"
         backup_exports = root / f".audit-exports-previous-{uuid.uuid4().hex}"
@@ -600,6 +601,21 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
         "export_dir": str(exports_dir),
         "ppo_export": ppo_export,
     }
+
+
+def _preserve_local_ppo_exports(existing_dir: Path, staging_dir: Path) -> None:
+    """Carry forward local raw JSONL evidence when rebuilding a Markdown export directory."""
+    if not existing_dir.is_dir():
+        return
+    for source in existing_dir.rglob("*.jsonl"):
+        if source.is_symlink() or not source.is_file():
+            continue
+        relative = source.relative_to(existing_dir)
+        target = staging_dir / relative
+        if target.exists():
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
 
 
 def _write_ppo_export_manifest(export_dir: Path) -> dict:
@@ -817,6 +833,7 @@ def generate_complete_audit(
                 "Exportando logits, probabilidades, máscaras e reconciliação PPO do SQLite.",
                 sqlite_exists=(root / "viewer_session.sqlite3").is_file(),
             )
+            _preserve_local_ppo_exports(root / "audit_exports", staging_exports_dir)
             ppo_export = _generate_ppo_export(root, staging_exports_dir)
 
             trace.set_phase("validate_deliverables", "Validando entregáveis obrigatórios.")
