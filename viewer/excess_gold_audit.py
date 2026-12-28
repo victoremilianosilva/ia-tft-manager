@@ -263,11 +263,12 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
         and isinstance(numeric, list) and len(numeric) == SEMANTIC_NUMERIC_DIM
         and all(_number(value) is not None for value in numeric)
     )
-    native = {
-        "hp": _number(before.get("hp")),
-        "win_streak": _number(economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak")),
-        "loss_streak": _number(economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak")),
+    raw_native = {
+        "hp": before.get("hp"),
+        "win_streak": economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak"),
+        "loss_streak": economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak"),
     }
+    native = {name: _number(value) for name, value in raw_native.items()}
     valid = {
         "hp": native["hp"] is not None and 0.0 <= native["hp"] <= 100.0,
         "win_streak": native["win_streak"] is not None and native["win_streak"] >= 0 and native["win_streak"].is_integer(),
@@ -321,13 +322,33 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
     required = ("player_id", "player_decision_sequence", "engine_instance_id")
     identity_complete = all(head_identity.get(key) is not None for key in required)
     freshness = semantic_input.get("freshness_status") or semantic_input.get("status") or semantic.get("freshness_status")
+    semantic_vector_present = isinstance(numeric, list)
+    semantic_contract_declared = contract_id is not None or contract_version is not None
+    semantic_invalid = (
+        semantic_vector_present and (
+            (contract_id is not None and contract_id != SEMANTIC_STATE_CONTRACT_ID)
+            or (contract_version is not None and contract_version != SEMANTIC_STATE_CONTRACT_VERSION)
+            or (semantic_input.get("valid") is False)
+            or any(_number(value) is None for value in numeric)
+        )
+    )
+    native_invalid = any(
+        raw_native[name] is not None and (
+            native[name] is None or not valid[name]
+        )
+        for name in native
+    )
     if str(freshness or "").casefold() == "stale" or identity_mismatches:
         status = "stale"
-    elif not contract_valid or any(not value for value in valid.values()):
+    elif semantic_invalid or native_invalid:
         status = "invalid"
     elif mismatches:
         status = "contradiction_confirmed"
-    elif missing or not identity_complete or identity_missing:
+    elif (
+        missing or not identity_complete or identity_missing
+        or not semantic_vector_present or not semantic_contract_declared
+        or any(raw_native[name] is None for name in raw_native)
+    ):
         status = "context_missing"
     else:
         status = "consistent"
