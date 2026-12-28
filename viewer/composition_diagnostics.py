@@ -128,6 +128,7 @@ def audit_diagnostic_records(
     candidates: Counter[str] = Counter()
     evidence_quality: Counter[str] = Counter()
     transitions: list[dict[str, Any]] = []
+    pivot_records: list[dict[str, Any]] = []
     correlations: list[dict[str, Any]] = []
     recommendation_count = 0
     reviews: dict[tuple, dict[str, Any]] = {}
@@ -188,6 +189,19 @@ def audit_diagnostic_records(
             availability_reason_counts[availability_reason or "sem motivo informado"] += 1
 
         payload = record.get("diagnostics") or {}
+        pivot_records.append({
+            "match_id": record.get("match_id"), "player_id": player_id,
+            "sequence": sequence, "round": record.get("round"),
+            "composition_version": record.get("composition_version"),
+            "stale": stale, "stale_reason": stale_reason,
+            "availability_status": availability_status,
+            "availability_reason": availability_reason,
+            "diagnostics": {
+                "published_transition": payload.get("published_transition"),
+                "transition_plan": payload.get("transition_plan"),
+                "composition_decision": payload.get("composition_decision"),
+            },
+        })
         review_key = _snapshot_review_key(record)
         review = reviews.setdefault(review_key, {
             "player_id": player_id,
@@ -300,7 +314,7 @@ def audit_diagnostic_records(
         "global_out_of_order_sequences": global_out_of_order,
         "version_regressions": version_regressions,
         "transitions": transitions,
-        "pivot_audit": audit_composition_pivots(records),
+        "pivot_audit": audit_composition_pivots(pivot_records),
         "intent_counts": intents,
         "observed_intent_counts": observed_intents,
         "unique_intent_count": len(unique_intents),
