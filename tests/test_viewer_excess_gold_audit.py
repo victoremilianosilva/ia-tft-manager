@@ -1018,7 +1018,7 @@ def test_strategy_context_reconciliation_marks_identity_mismatch_as_stale():
 def test_strategy_context_reconciliation_separates_missing_and_invalid_semantic_context():
     missing = _record()
     missing["ppo"]["semantic_input"]["valid"] = False
-    invalid = _record()
+    invalid = _record(sequence=8)
     invalid["ppo"]["policy_input"]["semantic_state"]["numeric"][8] = float("nan")
     audit = build_excess_gold_audit({"records": [missing, invalid]})
     rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
@@ -1042,7 +1042,7 @@ def test_excess_gold_report_includes_strategy_fact_and_logit_reconciliation():
     report = format_excess_gold_audit(audit)
 
     assert "Reconciliação da estratégia ativa com fatos entregues à policy" in report
-    assert "selected−melhor legal" in report
+    assert "Margem selecionado−melhor legal" in report
     assert "loss_streak_ge_2" in report
     assert "logit_score_difference_not_probability_or_causal_attribution" in report or (
         "não é atribuição causal" in report
