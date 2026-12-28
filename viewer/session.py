@@ -1468,6 +1468,36 @@ class ViewerSession:
             "source": "ppo_target_level_candidate_policy",
         }
         strategy_decision = {
+            "audit_contract_id": "tft.viewer.strategy-provenance.v1",
+            "selection_status": (
+                "selected_new" if bool(strategy_decision_valid[0].item()) and strategy_sample is not None
+                else "retained_previous" if previous_strategy_id >= 0
+                else "reset_without_prior_strategy" if memory_reset_reason
+                else "inconclusive"
+            ),
+            "head_identity": {
+                "engine_instance_id": snapshot.get("engine_instance_id"),
+                "episode_id": snapshot.get("episode_id"),
+                "player_id": int(player_id),
+                "round": snapshot.get("round"),
+                "decision_sequence": snapshot.get("decision_sequence"),
+                "player_decision_sequence": player_sequences[player_id],
+            },
+            "strategy_context_evidence": {
+                "status": "available" if bool(torch.isfinite(strategy_context).all().item()) else "invalid",
+                "source": "viewer_strategy_age_and_reward_ema",
+                "feature_names": ["normalized_strategy_age", "recent_reward_ema"],
+                "features": [float(value) for value in strategy_context[0].detach().cpu().tolist()],
+                "validity": {
+                    "age": int(self.strategy_age[player_id].item()) >= 0,
+                    "outcome_ema": bool(np.isfinite(float(self.strategy_outcome_ema[player_id].item()))),
+                },
+                "novelty": float(strategy_novelty[0].item()),
+                "plan_transition": bool(plan_transition),
+            },
+            "recurrent_input_state_norm": float(initial_recurrent_state[0].norm().item()),
+            "strategy_recurrent_features_norm": float(strategy_recurrent_features[0].norm().item()),
+            "recurrent_state_hidden_size": int(initial_recurrent_state.shape[-1]),
             "decision_valid": bool(strategy_decision_valid[0].item()),
             "boundary": bool(strategy_decision_valid[0].item()),
             "boundary_reason": strategy_reason_names.get(int(strategy_boundary_reason[0].item()), "none"),

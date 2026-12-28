@@ -8,6 +8,11 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Any, Iterable
 
+try:
+    from viewer.strategy_provenance_audit import classify_strategy_provenance
+except ImportError:
+    from strategy_provenance_audit import classify_strategy_provenance
+
 from semantic_observation import (
     SEMANTIC_DOMAIN_FEATURES,
     SEMANTIC_NUMERIC_DIM,
@@ -23,7 +28,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 6
+TRACE_SCHEMA_VERSION = 7
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -895,6 +900,21 @@ def build_end_to_end_decision_trace(
                 "semantic_input": semantic_input,
                 "hierarchical_policy_input": hierarchical_policy_input,
                 "strategy_decision": strategy_decision,
+                "strategy_provenance": classify_strategy_provenance(
+                    strategy_decision,
+                    strategy_decision.get("head_identity") if isinstance(strategy_decision.get("head_identity"), dict) else {
+                        "match_id": identity[0] if valid_identity else None,
+                        "player_id": identity[1] if valid_identity else None,
+                        "round": identity[2] if valid_identity else None,
+                        "player_decision_sequence": identity[3] if valid_identity else None,
+                        "engine_instance_id": (
+                            context_payload.get("engine_instance_id")
+                            or action_event.get("engine_instance_id")
+                            or source.get("engine_instance_id")
+                        ),
+                    },
+                    _recurrent_memory_record(context_payload, policy_output, action_event, identity),
+                ),
                 "composition_plan": composition_plan_context,
                 "policy_output": policy_output,
                 "policy_diagnostics": action_event.get("policy_diagnostics") or {},
@@ -1017,6 +1037,7 @@ def build_end_to_end_decision_trace(
 
     strategy_counts: Counter[str] = Counter()
     strategy_transitions: Counter[str] = Counter()
+    strategy_provenance_counts: Counter[str] = Counter()
     strategy_by_player: dict[str, Counter[str]] = defaultdict(Counter)
     plan_counts: Counter[str] = Counter()
     plan_revisions: Counter[str] = Counter()
@@ -1030,6 +1051,11 @@ def build_end_to_end_decision_trace(
         player_label = str(identity.get("player_id", "unknown"))
         ppo_record = record.get("ppo") or {}
         strategy = ppo_record.get("strategy_decision") or {}
+        strategy_provenance = ppo_record.get("strategy_provenance") or {}
+        strategy_provenance_counts[
+            str(strategy_provenance.get("kind") or "inconclusive")
+            + ":" + str(strategy_provenance.get("status") or "inconclusive")
+        ] += 1
         active = strategy.get("active_strategy")
         if isinstance(active, str) and active:
             strategy_counts[active] += 1
@@ -1238,6 +1264,7 @@ def build_end_to_end_decision_trace(
         "strategy_metrics": {
             "active_strategy_counts": dict(strategy_counts),
             "transition_counts": dict(strategy_transitions),
+            "provenance_counts": dict(strategy_provenance_counts),
             "by_player": {key: dict(value) for key, value in strategy_by_player.items()},
         },
         "composition_plan_metrics": {
@@ -1343,6 +1370,12 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     )
     lines.append("- Os payloads completos permanecem no campo controller_shadow de cada decisão; não são entradas de policy.")
 
+    lines.extend(["", "## Proveniência da cabeça estratégica PPO", ""])
+    lines.append("- Classificação por decisão (seleção nova, retenção, reset, máscara inválida, fallback ou inconclusivo):")
+    for label, count in sorted((audit.get("strategy_metrics") or {}).get("provenance_counts", {}).items()):
+        lines.append(f"  - {label}: {count}")
+    lines.append("- A seleção é reconstruível somente quando identidade, input efetivo, máscara, logits pré/pós-máscara e probabilidades estão presentes.")
+    lines.append("- Fatores/contexto exibem fonte e validade; não são explicações causais post-hoc. GRU é representada por identidade, contrato e normas, sem duplicar o tensor oculto.")
     lines.extend(["", "## Composição e nível-alvo entregues à policy", ""])
     for name, count in sorted((plan_metrics.get("counts") or {}).items()):
         lines.append(f"- {name}: {count}")
@@ -1360,13 +1393,20 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
         "",
         "## Trilha de decisões e trade-offs",
         "",
-        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Troca | Motivo da fronteira | Composição@versão | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Outcome posterior | Status |",
-        "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---:|---:|---|---|",
+        "| Jogador | Round | Seq. | Ação PPO | Estratégia ativa | Proveniência PPO | Fatores/contexto | Troca | Motivo da fronteira | Composição@versão | Nível-alvo | Gold/Level/XP | Controller shadow | Evaluator × PPO | Reward ação | Opportunity cost | Outcome posterior | Status |",
+        "|---:|---:|---:|---|---|---|---|---|---|---|---|---|---|---|---:|---:|---|---|",
     ])
     for record in audit.get("records", ()):
         identity = record.get("identity") or {}
         ppo = record.get("ppo") or {}
         strategy = ppo.get("strategy_decision") or {}
+        strategy_provenance = ppo.get("strategy_provenance") or {}
+        strategy_context = strategy_provenance.get("strategy_context") or {}
+        strategy_factor_label = (
+            str(strategy_context.get("source") or "—") + ":"
+            + str(strategy_context.get("status") or "unavailable")
+            + " " + str(strategy_context.get("feature_names") or [])
+        )
         plan = ppo.get("composition_plan") or {}
         composition = plan.get("composition") or {}
         target = plan.get("target_level") or {}
@@ -1440,6 +1480,8 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
             f"{ppo.get('proposed_action') or ppo.get('action') or '—'}"
             f"{' → ' + str(ppo.get('executed_action')) if ppo.get('executed_action') and ppo.get('executed_action') != ppo.get('proposed_action') else ''} | "
             f"{strategy.get('active_strategy') or 'indisponível'} | "
+            f"{strategy_provenance.get('kind', 'inconclusive')}/{strategy_provenance.get('status', 'inconclusive')} | "
+            f"{strategy_factor_label} | "
             f"{'sim' if strategy.get('transition') is True else 'não' if strategy.get('transition') is False else '—'} | "
             f"{strategy.get('boundary_reason') or '—'} | "
             f"{(str(composition.get('identity')) + '@' + str(composition.get('version'))) if composition.get('identity') else 'indisponível'} | "
