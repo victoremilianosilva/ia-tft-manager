@@ -72,6 +72,24 @@ def test_combat_snapshot_missing_stale_invalid_and_incompatible_are_distinct():
     }
 
 
+def test_snapshot_source_and_schema_version_are_reported_without_inference():
+    record = _decision()
+    record["combat_snapshot"] = _snapshot(
+        schema_version=2,
+        producer="CombatSnapshotBuilder",
+        timestamp_unix_ms=123456,
+    )
+    report = audit_combat_snapshot_records([record])
+    metadata = report["records"][0]["snapshot_metadata"]
+    assert metadata == {
+        "source": "CombatSnapshotBuilder",
+        "schema_version": 2,
+        "snapshot_sequence": None,
+        "timestamp_unix_ms": 123456,
+        "metadata_status": "complete",
+    }
+
+
 def test_lobby_identity_is_checked_when_the_decision_contract_supplies_it():
     status, reason, _ = classify_combat_snapshot(_snapshot(lobby_id="lobby-b"), {
         "engine_match_id": 42,
