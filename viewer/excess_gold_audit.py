@@ -1522,8 +1522,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "### Evidências individuais de identidade, máscara e margem",
         "",
-        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Máscara | Logits | Margem selecionado−melhor legal | Status da cabeça |",
-        "|---|---|---|---:|---:|---:|---|---|---:|---|",
+        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---:|---:|---:|---|---|---|---|---:|---|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         for example in metrics.get("reconciliation_examples", []):
@@ -1536,11 +1536,18 @@ def format_excess_gold_audit(audit: dict) -> str:
             hp_value, win_value, loss_value = facts.get("hp"), facts.get("win_streak"), facts.get("loss_streak")
             margin = head.get("selected_minus_best_legal_logit")
             margin_label = f"{margin:.6f}" if isinstance(margin, (int, float)) else "—"
+            context_label = head.get("strategy_context")
+            input_label = (
+                f"{head.get('head_input_contract') or '—'}:"
+                f"{head.get('head_input_length') if head.get('head_input_length') is not None else '—'}"
+                f"/{head.get('head_input_status', '—')}"
+            )
             lines.append(
                 f"| {identity_label} | {name} | {example.get('status')} | "
                 f"{hp_value if hp_value is not None else '—'} | "
                 f"{win_value if win_value is not None else '—'} | "
                 f"{loss_value if loss_value is not None else '—'} | "
+                f"{context_label if context_label is not None else '—'} | {input_label} | "
                 f"{head.get('mask') if head.get('mask') is not None else '—'} | "
                 f"{head.get('logits') if head.get('logits') is not None else '—'} | "
                 f"{margin_label} | {head.get('status', '—')} |"
