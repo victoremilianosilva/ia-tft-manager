@@ -69,31 +69,95 @@ def build_session_result_reconciliation(player_metrics: dict[str, Any] | None, *
                 "evidence": {"placement": placement, "players": labels}})
     alive_ids = metadata.get("alive_player_ids")
     alive_available = isinstance(alive_ids, (list, tuple, set))
-    normalized_alive_ids = {str(value) for value in alive_ids} if alive_available else set()
+    normalized_alive_ids: set[int] = set()
+    alive_ids_invalid = []
+    alive_ids_duplicates = []
     if alive_available:
-        for player in players:
-            if player["player_id"] is None or player["terminal_status"] == "unknown": continue
-            expected = str(player["player_id"]) in normalized_alive_ids
+        for raw_id in alive_ids:
+            parsed_id = _int_or_none(raw_id)
+            if parsed_id is None:
+                alive_ids_invalid.append(raw_id)
+                continue
+            if parsed_id in normalized_alive_ids:
+                alive_ids_duplicates.append(parsed_id)
+            normalized_alive_ids.add(parsed_id)
+        if alive_ids_invalid:
+            issues.append({"code": "SESSION_ALIVE_PLAYER_ID_INVALID",
+                "message": "alive_player_ids contém valores sem identidade inteira explícita.",
+                "evidence": {"invalid_ids": alive_ids_invalid}})
+        if alive_ids_duplicates:
+            issues.append({"code": "SESSION_ALIVE_PLAYER_ID_DUPLICATE",
+                "message": "alive_player_ids contém IDs duplicados.",
+                "evidence": {"duplicate_ids": sorted(set(alive_ids_duplicates))}})
+
+    # Compare only explicit native player IDs. Labels such as "Jogador 1" are
+    # presentation names and are never silently converted into engine IDs.
+    terminal_alive_ids: set[int] = set()
+    terminal_alive_ids_complete = True
+    mapped_player_ids: set[int] = set()
+    for player in players:
+        player_id = _int_or_none(player.get("player_id"))
+        if player_id is None:
+            terminal_alive_ids_complete = False
+            continue
+        if player_id in mapped_player_ids:
+            terminal_alive_ids_complete = False
+            continue
+        mapped_player_ids.add(player_id)
+        if player["terminal_status"] == "alive":
+            terminal_alive_ids.add(player_id)
+        elif player["terminal_status"] in {"unknown", "conflicting"}:
+            terminal_alive_ids_complete = False
+        if alive_available and player["terminal_status"] != "unknown":
+            expected = player_id in normalized_alive_ids
             observed = player["terminal_status"] == "alive"
             if expected != observed:
                 issues.append({"code": "SESSION_ALIVE_PLAYER_ID_MISMATCH",
                     "message": f"{player['player_log']}: status terminal diverge de alive_player_ids da sessão.",
-                    "evidence": {"player_id": player["player_id"],
+                    "evidence": {"player_id": player_id,
                         "log_terminal_status": player["terminal_status"], "session_alive": expected}})
+
+    if alive_available and (not terminal_alive_ids_complete or len(mapped_player_ids) != len(players)):
+        issues.append({"code": "SESSION_ALIVE_ID_MAPPING_INCOMPLETE",
+            "message": "A reconciliação dos vivos não é conclusiva: há player_id ausente, duplicado ou status terminal desconhecido.",
+            "evidence": {"player_log_count": len(players), "unique_explicit_player_ids": len(mapped_player_ids),
+                "terminal_alive_ids_complete": terminal_alive_ids_complete}})
+    if alive_available and terminal_alive_ids_complete and not alive_ids_invalid and not alive_ids_duplicates:
+        if normalized_alive_ids != terminal_alive_ids:
+            issues.append({"code": "SESSION_ALIVE_COUNT_RECONCILIATION_MISMATCH",
+                "message": "O conjunto de jogadores vivos no encerramento da sessão diverge dos últimos estados terminais explicitamente vivos nos player logs.",
+                "evidence": {
+                    "session_alive_ids": sorted(normalized_alive_ids),
+                    "terminal_alive_ids": sorted(terminal_alive_ids),
+                    "session_alive_count": len(normalized_alive_ids),
+                    "terminal_alive_count": len(terminal_alive_ids),
+                    "session_only_ids": sorted(normalized_alive_ids - terminal_alive_ids),
+                    "terminal_only_ids": sorted(terminal_alive_ids - normalized_alive_ids),
+                    "comparison": "explicit_player_id_set",
+                }})
     explicit_count = sum(p["terminal_status"] != "unknown" for p in players)
     complete = len(players) == 8 and len(placements) == 8 and set(placements) == set(range(1, 9))
     status = "inconsistent" if issues else ("consistent" if players and explicit_count == len(players) and complete else "partial")
     return {
-        "schema_version": 1, "status": status, "player_count": len(players),
+        "schema_version": 2, "status": status, "player_count": len(players),
         "explicit_terminal_status_count": explicit_count, "placement_count": len(placements),
         "placements_complete_1_to_8": complete, "session_alive_player_ids_available": alive_available,
         "session_alive_player_ids": sorted(normalized_alive_ids),
+        "terminal_alive_player_ids": sorted(terminal_alive_ids),
+        "terminal_alive_player_ids_complete": terminal_alive_ids_complete,
+        "alive_player_id_mapping_count": len(mapped_player_ids),
+        "alive_player_id_mapping_unique": len(mapped_player_ids) == sum(
+            _int_or_none(p.get("player_id")) is not None for p in players),
+        "session_alive_count": len(normalized_alive_ids) if alive_available else None,
+        "terminal_alive_count": len(terminal_alive_ids) if terminal_alive_ids_complete else None,
         "terminal_status_counts": {state: sum(p["terminal_status"] == state for p in players)
             for state in ("alive", "eliminated", "unknown", "conflicting")},
         "players": players, "issues": issues,
-        "interpretation": ("Cada linha usa o último state_after observado no player log. O estado econômico "
-            "continua separado e pode representar o último snapshot ainda vivo. HP zero isolado não "
-            "prova eliminação; alive_player_ids só é comparado quando player_id explícito existe."),
+        "interpretation": ("Cada linha usa o último state_after observado no player log; alive_player_ids "
+            "e o contador de vivos são comparados por player_id nativo explícito, sem inferir IDs a partir "
+            "dos rótulos dos logs. O estado econômico continua separado e pode representar o último snapshot "
+            "ainda vivo, enquanto o estado terminal usa o último state_after observado. HP zero isolado não "
+            "prova eliminação. Identidades ausentes, inválidas ou duplicadas impedem uma reconciliação completa."),
     }
 
 
@@ -105,6 +169,9 @@ def format_session_result_reconciliation(audit: dict[str, Any]) -> str:
         f"- Colocações distintas: {audit.get('placement_count', 0)}.",
         f"- Colocações 1–8 completas: {'sim' if audit.get('placements_complete_1_to_8') else 'não'}.",
         f"- alive_player_ids da sessão disponível: {'sim' if audit.get('session_alive_player_ids_available') else 'não'}.",
+        f"- Vivos declarados pela sessão: {audit.get('session_alive_count') if audit.get('session_alive_count') is not None else 'indisponível'}.",
+        f"- Últimos estados terminais explicitamente vivos: {audit.get('terminal_alive_count') if audit.get('terminal_alive_count') is not None else 'incompleto'}.",
+        f"- IDs vivos reconciliados: {'sim' if audit.get('terminal_alive_player_ids_complete') and audit.get('session_alive_player_ids_available') and audit.get('session_alive_player_ids') == audit.get('terminal_alive_player_ids') else 'não / evidência insuficiente'}.",
         "", "## Evidência por jogador", "",
         "| Player log | player_id | Captura | Status terminal | HP terminal | Colocação |",
         "|---|---:|---|---|---:|---:|"]
