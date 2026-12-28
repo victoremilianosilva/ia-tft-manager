@@ -1477,6 +1477,59 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['actionable_opportunity_count']} | {assessment_counts} | "
             f"{economic_label} | {coherence_label} |"
         )
+
+    lines.extend([
+        "",
+        "## Reconciliação da estratégia ativa com fatos entregues à policy",
+        "",
+        "A reconciliação compara HP e streaks do estado nativo da mesma decisão com os índices 0, 8 e 9 do vetor semântico v9 (HP/100, win_streak/10 e loss_streak/10). A identidade da cabeça estratégica é confrontada com a identidade exata do trace. Contexto ausente, stale, inválido e divergência numérica confirmada são estados distintos.",
+        "",
+        "A cabeça estratégica recebe a projeção recorrente, a estratégia anterior e o contexto compacto de idade/reward EMA. Logits são scores, não probabilidades; a margem abaixo é o logit selecionado menos o maior logit de outra estratégia legal. Isso não é atribuição causal nem regra obrigatória de escolha.",
+        "",
+        "| Estratégia | Status da reconciliação | Fatos observados | Margem média de logits |",
+        "|---|---|---|---:|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        statuses = ", ".join(
+            f"{status}={count}" for status, count in sorted(metrics.get("context_status_counts", {}).items())
+        ) or "—"
+        patterns = ", ".join(
+            f"{pattern}={count}" for pattern, count in sorted(metrics.get("fact_pattern_counts", {}).items())
+        ) or "—"
+        margin = metrics.get("logit_margin_mean")
+        margin_label = f"{margin:.6f}" if margin is not None else "—"
+        lines.append(f"| {name} | {statuses} | {patterns} | {margin_label} |")
+    lines.extend([
+        "",
+        "### Evidências individuais de identidade, máscara e margem",
+        "",
+        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Máscara | Logits | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---:|---:|---:|---|---|---:|---|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        for example in metrics.get("reconciliation_examples", []):
+            identity = example.get("identity") or {}
+            facts = example.get("native_facts") or {}
+            head = example.get("strategy_head") or {}
+            identity_label = "/".join(str(identity.get(key, "—")) for key in (
+                "match_id", "player_id", "round", "player_decision_sequence"
+            ))
+            hp_value, win_value, loss_value = facts.get("hp"), facts.get("win_streak"), facts.get("loss_streak")
+            margin = head.get("selected_minus_best_legal_logit")
+            margin_label = f"{margin:.6f}" if isinstance(margin, (int, float)) else "—"
+            lines.append(
+                f"| {identity_label} | {name} | {example.get('status')} | "
+                f"{hp_value if hp_value is not None else '—'} | "
+                f"{win_value if win_value is not None else '—'} | "
+                f"{loss_value if loss_value is not None else '—'} | "
+                f"{head.get('mask') if head.get('mask') is not None else '—'} | "
+                f"{head.get('logits') if head.get('logits') is not None else '—'} | "
+                f"{margin_label} | {head.get('status', '—')} |"
+            )
+    lines.extend([
+        "",
+        "A classificação `contradiction_confirmed` significa que o fato nativo e sua projeção semântica divergiram na mesma identidade; não significa que a estratégia escolhida contrariou uma regra de negócio. `stale` exige marcador explícito de stale ou divergência de identidade. `context_missing` indica cobertura insuficiente. Nenhuma estratégia é declarada errada apenas por correlação agregada.",
+    ])
     lines.extend([
         "",
         "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A coerência econômica usa apenas sinais observáveis e inconclusivos permanecem explicitamente separados. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
