@@ -1,7 +1,7 @@
 # Proveniência do treinamento e checkpoint
 
 - Estado: `checkpoint_present_manifest_not_found`.
-- Checkpoint da sessão: C:\Users\cilio\Desktop\Ideia louca\ia-tft-manager\native_ppo_checkpoint.pt.
+- Checkpoint da sessão: <LOCAL_PATH>
 - SHA-256 declarado pela sessão: 577976d22ec12633b564279b9cf74e3b9198663adef65f85d41509ad8979a005.
 - Artifact manifest: não encontrado.
 - Run manifest: não encontrado.
