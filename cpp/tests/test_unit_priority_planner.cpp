@@ -62,6 +62,14 @@ void observed_board_slots_survive_unit_aggregation() {
         [](const auto& unit) { return unit.champion_id == 1; });
     assert(carry != result.units.end());
     assert((carry->board_slots == std::vector<std::int32_t>{0, 7, 13}));
+
+    auto normal_ctx = context(active);
+    normal_ctx.owned_units = {{1, 1, 1, true, {}, {}, {0}}};
+    const auto normal_result = UnitPriorityPlanner{}.resolve(active, normal_ctx);
+    const auto normal_carry = std::find_if(normal_result.units.begin(), normal_result.units.end(),
+        [](const auto& unit) { return unit.champion_id == 1; });
+    assert(normal_carry != normal_result.units.end());
+    assert(normal_carry->board_slots.empty());
 }
 
 void shared_and_bridge_units_survive_pivot() {
