@@ -380,6 +380,23 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
         identity_checks["engine_round"] = "mismatch"
     else:
         identity_checks["engine_round"] = "match"
+    native_to_head_fields = {
+        "player_id": "player_id",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "engine_match_id": "episode_id",
+        "decision_sequence": "decision_sequence",
+    }
+    for native_key, head_key in native_to_head_fields.items():
+        expected, observed = native_context_identity.get(native_key), head_identity.get(head_key)
+        if expected is None or observed is None:
+            identity_missing.append("native_head_" + native_key)
+            identity_checks["native_head_" + native_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append("native_head_" + native_key)
+            identity_checks["native_head_" + native_key] = "mismatch"
+        else:
+            identity_checks["native_head_" + native_key] = "match"
     head_required = ("player_id", "player_decision_sequence", "engine_instance_id", "episode_id", "decision_sequence", "round")
     native_required = ("match_id", "player_id", "player_decision_sequence", "engine_instance_id", "engine_match_id", "decision_sequence", "engine_round", "player_round")
     identity_complete = (
