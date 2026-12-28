@@ -349,3 +349,23 @@ def test_filter_reason_classifies_each_exclusion_without_inference():
     assert _filter_reason(
         {"gold": 50, "action": {"mask": [True]}}, 50, 20
     ) == "included_high_gold"
+
+
+
+def test_strategy_head_missing_fields_names_unavailable_provenance():
+    from scripts.export_ppo_decision_logits import _strategy_head_missing_fields
+
+    missing = _strategy_head_missing_fields({
+        "head_input_contract": None,
+        "head_input": None,
+        "recurrent_features": [0.1, 0.2],
+        "strategy_context": None,
+        "previous_strategy_id_input": None,
+    })
+
+    assert missing == [
+        "strategy_head_input_contract",
+        "strategy_head_input",
+        "strategy_context",
+        "strategy_previous_id_input",
+    ]

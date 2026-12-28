@@ -209,6 +209,28 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _strategy_head_missing_fields(strategy: Mapping[str, Any]) -> list[str]:
+    """Name the exact persisted strategy-head provenance fields that are absent/invalid."""
+    missing = []
+    if strategy.get("head_input_contract") != "tft.ppo.strategy-head-input.v1":
+        missing.append("strategy_head_input_contract")
+    if not _valid_numeric_vector(strategy.get("head_input")):
+        missing.append("strategy_head_input")
+    recurrent = strategy.get("recurrent_features")
+    if not _valid_numeric_vector(recurrent):
+        missing.append("strategy_recurrent_features")
+    head_input = strategy.get("head_input")
+    if _valid_numeric_vector(head_input) and _valid_numeric_vector(recurrent):
+        if len(head_input) != len(recurrent) + len(STRATEGY_NAMES):
+            missing.append("strategy_head_input_shape")
+    if not _valid_numeric_vector(strategy.get("strategy_context"), 2):
+        missing.append("strategy_context")
+    previous = strategy.get("previous_strategy_id_input")
+    if previous is None or not -1 <= previous < len(STRATEGY_NAMES):
+        missing.append("strategy_previous_id_input")
+    return missing
+
+
 def _action_evidence(policy_output: Mapping[str, Any], policy_input: Mapping[str, Any]) -> dict[str, Any]:
     distribution = _type_distribution(policy_output)
     action = policy_output.get("action")
@@ -672,6 +694,27 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         f"| {strategy_name} | {action_name} | {count} |"
         for (strategy_name, action_name), count in sorted(strategy_action_counts.items())
     )
+    incomplete_strategy_rows = [
+        row for row in rows
+        if _mapping(row.get("strategy")).get("provenance_status") != "complete"
+    ]
+    report.extend([
+        "", "## Strategy-head provenance gaps by decision", "",
+        f"- Incomplete/invalid provenance records: {len(incomplete_strategy_rows)}.",
+        "| Player | Engine match | Decision sequence | Player decision sequence | Active strategy provenance | Head provenance | Missing/invalid fields |",
+        "|---:|---:|---:|---:|---|---|---|",
+    ])
+    for row in incomplete_strategy_rows:
+        strategy = _mapping(row.get("strategy"))
+        missing_fields = _strategy_head_missing_fields(strategy)
+        report.append(
+            f"| {row.get('player_id', '—')} | {row.get('engine_match_id', '—')} | "
+            f"{row.get('decision_sequence', '—')} | {row.get('player_decision_sequence', '—')} | "
+            f"{strategy.get('active_strategy_provenance', 'unknown')} | "
+            f"{strategy.get('provenance_status', 'unknown')} | {', '.join(missing_fields) or 'not identified'} |"
+        )
+    if not incomplete_strategy_rows:
+        report.append("| — | — | — | — | — | complete | none |")
     report.extend([
         "", "## Strategy selection → best legal alternative", "",
         f"- Coverage: {strategy_choice_margin_coverage}.",
