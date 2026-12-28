@@ -621,10 +621,9 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
             while chunk := stream.read(1024 * 1024):
                 digest.update(chunk)
                 size_bytes += len(chunk)
-                if suffix == ".jsonl":
-                    record_count += chunk.count(b"\\n")
-                    if not chunk.endswith(b"\\n"):
-                        record_count = record_count
+        if suffix == ".jsonl":
+            with path.open("rb") as stream:
+                record_count = sum(1 for _ in stream)
         item = {
             "path": path.relative_to(export_dir).as_posix(),
             "size_bytes": size_bytes,
