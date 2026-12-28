@@ -45,9 +45,12 @@ A auditoria da Composition Intelligence agora:
   para unidades fora do tabuleiro;
 - mantém stale, identidade incompleta e ausência de evidência em categorias separadas.
 
-O produtor C++ atual de `UnitPriority` fornece `on_board`, cópias e estrelas, mas não emite
-coordenadas/slot físico. Portanto, a auditoria identifica essa lacuna explicitamente; ela não
-atribui posição usando apenas `champion_id`.
+O contrato C++ agora aceita slots físicos observados em `UnitPriorityOwnedUnit.board_slots` e os
+propaga até `unit_intentions.board_positions` como slot/linha/coluna na grade row-major 4×7.
+A captura desses slots é opt-in por `UnitPriorityContext.include_audit_positions` (desligado
+por padrão), evitando alocação/cópia adicional no caminho normal. Se o chamador não fornecer
+os slots durante a captura de auditoria, a posição permanece explicitamente `unavailable`;
+ela nunca é inferida a partir de `champion_id`.
 
 ## Isolamento PPO / Evaluator
 
