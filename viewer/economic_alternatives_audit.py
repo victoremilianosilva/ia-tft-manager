@@ -151,6 +151,10 @@ def audit_economic_alternatives(
         posture = "win_streak" if "WIN" in streak.upper() else ("loss_streak" if "LOSS" in streak.upper() else None)
     round_transition = _first(context, "round_transition", "is_round_transition", "stage_transition", "is_stage_transition")
     future = _first(context, "future_estimate", "future_projection", "future_state_estimate")
+    composition = _first(context, "composition", "composition_state", "active_composition", "team_composition")
+    pairs = _first(context, "pairs", "pair_progress", "upgrade_pairs", "unit_pairs")
+    remaining_lives = _finite(_first(context, "remaining_lives", "lives", "player_lives", "health_remaining"))
+    interest = _finite(_first(context, "interest", "interest_income", "current_interest"))
     expected_gain = _finite(_first(context, "expected_gain", "expected_strength_gain", "measured_strength_delta"))
     risk = _first(context, "investment_risk", "risk_evidence", "risk")
     reason = _first(context, "decision_reason", "reason_code", "selection_reason")
@@ -167,6 +171,14 @@ def audit_economic_alternatives(
         gaps.append("streak_context_missing")
     if future is None:
         gaps.append("future_estimate_unavailable")
+    if composition is None:
+        gaps.append("composition_context_unavailable")
+    if pairs is None:
+        gaps.append("pair_context_unavailable")
+    if remaining_lives is None:
+        gaps.append("remaining_lives_unavailable")
+    if interest is None:
+        gaps.append("interest_context_unavailable")
     if expected_gain is None:
         gaps.append("decision_expected_gain_unavailable")
     if risk is None:
@@ -183,6 +195,8 @@ def audit_economic_alternatives(
         "hp_urgency": "critical" if urgent else ("not_critical" if health is not None else "not_evidenced"),
         "level": lvl, "target_level": target, "xp": xp_value, "stage": stage_value,
         "round_transition": round_transition, "future_estimate": future,
+        "composition_evidence": composition, "pair_evidence": pairs,
+        "remaining_lives": remaining_lives, "interest_evidence": interest,
         "legal_action_types": [name for name, enabled in legal.items() if enabled],
         "alternatives": alternatives, "selected_action_cost_reference": selected_cost,
         "retained_gold_with_alternatives": retained,
