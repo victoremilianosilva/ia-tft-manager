@@ -47,6 +47,22 @@ void resolves_keep_upgrade_seek_and_version() {
     stale.composition_version++;
     assert(planner.resolve(active, stale).stale);
 }
+void observed_board_slots_survive_unit_aggregation() {
+    ActiveCompositionManager manager;
+    manager.publish(comp());
+    const auto active = *manager.current();
+    auto ctx = context(active);
+    ctx.owned_units = {
+        {1, 1, 1, true, {}, {}, {0}},
+        {1, 2, 1, true, {}, {}, {7, 13}},
+    };
+    const auto result = UnitPriorityPlanner{}.resolve(active, ctx);
+    const auto carry = std::find_if(result.units.begin(), result.units.end(),
+        [](const auto& unit) { return unit.champion_id == 1; });
+    assert(carry != result.units.end());
+    assert((carry->board_slots == std::vector<std::int32_t>{0, 7, 13}));
+}
+
 void shared_and_bridge_units_survive_pivot() {
     ActiveCompositionManager manager;
     manager.publish(comp());
@@ -557,6 +573,7 @@ int main() {
     resolves_keep_upgrade_seek_and_version();
     std::cerr << "PASS resolves_keep_upgrade_seek_and_version\n";
     std::cerr << "RUN shared_and_bridge_units_survive_pivot\n";
+    observed_board_slots_survive_unit_aggregation();
     shared_and_bridge_units_survive_pivot();
     std::cerr << "PASS shared_and_bridge_units_survive_pivot\n";
     std::cerr << "RUN equipped_items_restrict_sale_and_low_evidence_holds\n";
