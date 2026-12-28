@@ -192,7 +192,11 @@ def _strategy_economic_assessment(
             return {"status": "potential_emergency_underinvestment", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
         if urgent and not opportunity_evidence_complete:
             return {"status": "emergency_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
-        return {"status": "emergency_context_not_established", "evidence": ["hp_criticality_not_evidenced"] if not urgent else []}
+        if urgent:
+            return {"status": "emergency_context_established_no_actionable_opportunity", "evidence": ["hp_critical", "no_actionable_opportunity"]}
+        if hp is None:
+            return {"status": "emergency_context_unavailable", "evidence": ["hp_unavailable"]}
+        return {"status": "emergency_context_not_established", "evidence": ["hp_above_critical_threshold"]}
     elif strategy == "STABILIZE_BOARD":
         if spend_action and benefit:
             return {"status": "supported_board_stabilization", "evidence": ["investment_executed", "measured_immediate_benefit"]}
@@ -202,25 +206,31 @@ def _strategy_economic_assessment(
             return {"status": "stabilization_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
         return {"status": "board_stabilization_evidence_inconclusive", "evidence": []}
     elif strategy == "PRESERVE_WIN_STREAK":
-        if win_streak is not None and win_streak >= 2:
+        if win_streak is None:
+            return {"status": "win_streak_context_unavailable", "evidence": ["win_streak_not_persisted"]}
+        if win_streak >= 2:
             if preserve_action and not urgent and not has_actionable_opportunity and opportunity_evidence_complete:
                 return {"status": "consistent_win_streak_preservation", "evidence": ["active_win_streak", "no_urgent_opportunity"]}
             if spend_action and benefit:
                 return {"status": "supported_win_streak_protection", "evidence": ["active_win_streak", "measured_immediate_benefit"]}
             return {"status": "win_streak_decision_inconclusive", "evidence": ["active_win_streak"]}
-        return {"status": "win_streak_context_unavailable", "evidence": []}
+        return {"status": "win_streak_not_active", "evidence": ["win_streak_below_activation_threshold"]}
     elif strategy == "PRESERVE_LOSS_STREAK":
-        if loss_streak is not None and loss_streak >= 2 and hp is not None and hp > 40:
-            if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
-                return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
-            if preserve_action and not opportunity_evidence_complete:
-                return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
-            if spend_action:
-                return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
-            return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
-        if urgent:
-            return {"status": "loss_streak_strategy_under_health_pressure", "evidence": ["hp_critical"]}
-        return {"status": "loss_streak_context_unavailable", "evidence": []}
+        if loss_streak is None:
+            return {"status": "loss_streak_context_unavailable", "evidence": ["loss_streak_not_persisted"]}
+        if loss_streak < 2:
+            return {"status": "loss_streak_not_active", "evidence": ["loss_streak_below_activation_threshold"]}
+        if hp is None:
+            return {"status": "loss_streak_hp_context_unavailable", "evidence": ["hp_not_persisted"]}
+        if hp <= 40:
+            return {"status": "loss_streak_strategy_under_health_pressure", "evidence": ["hp_critical", "active_loss_streak"]}
+        if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
+            return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
+        if preserve_action and not opportunity_evidence_complete:
+            return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
+        if spend_action:
+            return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
+        return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
     return {"status": "strategy_action_inconclusive", "evidence": []}
 
 
@@ -230,6 +240,297 @@ def _first_row(value: Any) -> list | None:
     if value and isinstance(value[0], list):
         return value[0]
     return value
+
+
+# v9 semantic global feature offsets: HP/100, win_streak/10, loss_streak/10.
+STRATEGY_FACT_FEATURES = {"hp": 0, "win_streak": 8, "loss_streak": 9}
+STRATEGY_FACT_TOLERANCE = 1e-6
+
+
+def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
+                                     economy: dict, strategy: dict) -> dict:
+    """Compare same-decision native facts with the exact v9 semantic policy input.
+
+    This validates projection integrity; it does not prescribe which strategy
+    should be selected or attribute a decision causally to any raw feature.
+    """
+    semantic_input = _mapping(ppo.get("semantic_input"))
+    policy_input = _mapping(ppo.get("policy_input"))
+    semantic = _mapping(policy_input.get("semantic_state"))
+    numeric = _first_row(semantic.get("numeric"))
+    contract_id = semantic_input.get("contract_id") or semantic.get("contract_id")
+    contract_version = semantic_input.get("contract_version")
+    if contract_version is None:
+        contract_version = semantic.get("contract_version")
+    declared_dim = semantic_input.get("numeric_dim_declared")
+    observed_dim = semantic_input.get("numeric_dim_observed")
+    contract_valid = (
+        semantic_input.get("valid") is True
+        and contract_id == SEMANTIC_STATE_CONTRACT_ID
+        and contract_version == SEMANTIC_STATE_CONTRACT_VERSION
+        and declared_dim in (None, SEMANTIC_NUMERIC_DIM)
+        and observed_dim in (None, SEMANTIC_NUMERIC_DIM)
+        and isinstance(numeric, list) and len(numeric) == SEMANTIC_NUMERIC_DIM
+        and all(_number(value) is not None for value in numeric)
+    )
+    native_context = _mapping(ppo.get("strategy_context_native_facts"))
+    native_context_present = native_context.get("source") == "native_player_state"
+    native_context_identity = _mapping(native_context.get("identity"))
+    if native_context_present:
+        raw_native = {
+            "hp": native_context.get("hp"),
+            "win_streak": native_context.get("win_streak"),
+            "loss_streak": native_context.get("loss_streak"),
+        }
+        native_fact_source = "native_player_state_same_policy_context"
+    else:
+        # Legacy traces retain a useful fallback, but cannot prove same-snapshot delivery.
+        raw_native = {
+            "hp": before.get("hp"),
+            "win_streak": economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak"),
+            "loss_streak": economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak"),
+        }
+        native_fact_source = "legacy_player_log_fallback_not_same_policy_snapshot"
+    native = {name: _number(value) for name, value in raw_native.items()}
+    valid = {
+        "hp": native["hp"] is not None and 0.0 <= native["hp"] <= 100.0,
+        "win_streak": native["win_streak"] is not None and native["win_streak"] >= 0 and native["win_streak"].is_integer(),
+        "loss_streak": native["loss_streak"] is not None and native["loss_streak"] >= 0 and native["loss_streak"].is_integer(),
+    }
+    normalized = {
+        "hp": native["hp"] / 100.0 if valid["hp"] else None,
+        "win_streak": native["win_streak"] / 10.0 if valid["win_streak"] else None,
+        "loss_streak": native["loss_streak"] / 10.0 if valid["loss_streak"] else None,
+    }
+    facts, mismatches, missing = {}, [], []
+    for name, offset in STRATEGY_FACT_FEATURES.items():
+        projected = _number(numeric[offset]) if contract_valid else None
+        expected = normalized[name]
+        delta = projected - expected if projected is not None and expected is not None else None
+        matches = abs(delta) <= STRATEGY_FACT_TOLERANCE if delta is not None else None
+        if matches is False:
+            mismatches.append(name)
+        if matches is None:
+            missing.append(name)
+        facts[name] = {
+            "native_value": native[name], "native_normalized": expected,
+            "semantic_value": projected, "delta": delta, "matches": matches,
+            "valid": valid[name], "semantic_feature_index": offset,
+        }
+
+    head_identity = _mapping(strategy.get("head_identity"))
+    identity_fields = {
+        "player_id": "player_id",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "decision_sequence": "decision_sequence",
+        "engine_match_id": "episode_id",
+    }
+    identity_checks, identity_mismatches, identity_missing = {}, [], []
+    for trace_key, head_key in identity_fields.items():
+        expected, observed = identity.get(trace_key), head_identity.get(head_key)
+        if expected is None:
+            continue
+        if observed is None:
+            identity_missing.append(head_key)
+            identity_checks[head_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append(head_key)
+            identity_checks[head_key] = "mismatch"
+        else:
+            identity_checks[head_key] = "match"
+    native_identity_fields = {
+        "match_id": "match_id",
+        "player_id": "player_id",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "engine_match_id": "engine_match_id",
+        "decision_sequence": "decision_sequence",
+    }
+    for trace_key, native_key in native_identity_fields.items():
+        expected, observed = identity.get(trace_key), native_context_identity.get(native_key)
+        if expected is None:
+            continue
+        if observed is None:
+            identity_missing.append("native_" + native_key)
+            identity_checks["native_" + native_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append("native_" + native_key)
+            identity_checks["native_" + native_key] = "mismatch"
+        else:
+            identity_checks["native_" + native_key] = "match"
+    player_round = identity.get("round")
+    native_player_round = native_context_identity.get("player_round")
+    if player_round is not None:
+        if native_player_round is None:
+            identity_missing.append("native_player_round")
+            identity_checks["native_player_round"] = "not_persisted"
+        elif str(player_round) != str(native_player_round):
+            identity_mismatches.append("native_player_round")
+            identity_checks["native_player_round"] = "mismatch"
+        else:
+            identity_checks["native_player_round"] = "match"
+    engine_round = native_context_identity.get("engine_round")
+    head_round = head_identity.get("round")
+    if engine_round is None or head_round is None:
+        identity_missing.append("native_engine_round_or_head_round")
+        identity_checks["engine_round"] = "not_persisted"
+    elif str(engine_round) != str(head_round):
+        identity_mismatches.append("native_engine_round")
+        identity_checks["engine_round"] = "mismatch"
+    else:
+        identity_checks["engine_round"] = "match"
+    native_to_head_fields = {
+        "player_id": "player_id",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "engine_match_id": "episode_id",
+        "decision_sequence": "decision_sequence",
+    }
+    for native_key, head_key in native_to_head_fields.items():
+        expected, observed = native_context_identity.get(native_key), head_identity.get(head_key)
+        if expected is None or observed is None:
+            identity_missing.append("native_head_" + native_key)
+            identity_checks["native_head_" + native_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append("native_head_" + native_key)
+            identity_checks["native_head_" + native_key] = "mismatch"
+        else:
+            identity_checks["native_head_" + native_key] = "match"
+    head_required = ("player_id", "player_decision_sequence", "engine_instance_id", "episode_id", "decision_sequence", "round")
+    native_required = ("match_id", "player_id", "player_decision_sequence", "engine_instance_id", "engine_match_id", "decision_sequence", "engine_round", "player_round")
+    identity_complete = (
+        all(head_identity.get(key) is not None for key in head_required)
+        and native_context_present
+        and all(native_context_identity.get(key) is not None for key in native_required)
+    )
+    freshness = semantic_input.get("freshness_status") or semantic_input.get("status") or semantic.get("freshness_status")
+    semantic_vector_present = isinstance(numeric, list)
+    semantic_contract_declared = contract_id is not None or contract_version is not None
+    semantic_invalid = (
+        semantic_vector_present and (
+            (contract_id is not None and contract_id != SEMANTIC_STATE_CONTRACT_ID)
+            or (contract_version is not None and contract_version != SEMANTIC_STATE_CONTRACT_VERSION)
+            or (semantic_input.get("valid") is False)
+            or (declared_dim is not None and declared_dim != SEMANTIC_NUMERIC_DIM)
+            or (observed_dim is not None and observed_dim != SEMANTIC_NUMERIC_DIM)
+            or len(numeric) != SEMANTIC_NUMERIC_DIM
+            or any(_number(value) is None for value in numeric)
+        )
+    )
+    native_invalid = any(
+        raw_native[name] is not None and (
+            native[name] is None or not valid[name]
+        )
+        for name in native
+    )
+    if str(freshness or "").casefold() == "stale" or identity_mismatches:
+        status = "stale"
+    elif semantic_invalid or native_invalid:
+        status = "invalid"
+    elif mismatches:
+        status = "contradiction_confirmed"
+    elif (
+        missing or not identity_complete or identity_missing
+        or not semantic_vector_present or not semantic_contract_declared
+        or contract_id is None or contract_version is None
+        or semantic_input.get("valid") is not True
+        or any(raw_native[name] is None for name in raw_native)
+    ):
+        status = "context_missing"
+    else:
+        status = "consistent"
+
+    mask, logits = strategy.get("strategy_mask"), strategy.get("strategy_logits")
+    probabilities = strategy.get("strategy_probabilities")
+    selected_id = strategy.get("sampled_strategy_id")
+    if selected_id is None and strategy.get("boundary") is not True:
+        selected_id = strategy.get("active_strategy_id")
+    selected_id = selected_id if isinstance(selected_id, int) and not isinstance(selected_id, bool) else None
+    head_status = "not_a_new_boundary" if strategy.get("boundary") is False else "boundary_status_unavailable"
+    legal_ids = []
+    selected_logit = competitor_logit = margin = None
+    if strategy.get("boundary") is True:
+        mask_valid = (
+            isinstance(mask, list) and len(mask) == len(STRATEGY_CHOICES)
+            and all(type(value) is bool for value in mask)
+        )
+        logits_shape_valid = isinstance(logits, list) and len(logits) == len(STRATEGY_CHOICES)
+        if not mask_valid or not logits_shape_valid:
+            head_status = "missing_or_invalid_mask_logits"
+        elif selected_id is None or not 0 <= selected_id < len(STRATEGY_CHOICES):
+            head_status = "invalid_selected_strategy"
+        else:
+            legal_ids = [i for i, allowed in enumerate(mask) if allowed]
+            if not legal_ids or selected_id not in legal_ids:
+                head_status = "selected_strategy_not_legal"
+            elif any(_number(logits[i]) is None for i in legal_ids):
+                head_status = "invalid_legal_strategy_logits"
+            else:
+                selected_logit = _number(logits[selected_id])
+                competitors = [_number(logits[i]) for i in legal_ids if i != selected_id]
+                if competitors:
+                    competitor_logit = max(competitors)
+                    margin = selected_logit - competitor_logit
+                    head_status = "validated"
+                else:
+                    head_status = "single_legal_strategy"
+    context = strategy.get("strategy_context")
+    context_valid = isinstance(context, list) and len(context) == 2 and all(_number(x) is not None for x in context)
+    head_input = strategy.get("strategy_head_input")
+    recurrent = strategy.get("strategy_recurrent_features")
+    previous_strategy_input = strategy.get("strategy_previous_id_input")
+    hierarchical_input = _mapping(policy_input.get("hierarchical"))
+    policy_active_strategy_id = hierarchical_input.get("active_strategy_id")
+    head_input_valid = (
+        strategy.get("strategy_head_input_contract") == "tft.ppo.strategy-head-input.v1"
+        and isinstance(head_input, list) and all(_number(x) is not None for x in head_input)
+        and isinstance(recurrent, list) and all(_number(x) is not None for x in recurrent)
+        and len(head_input) == len(recurrent) + len(STRATEGY_CHOICES)
+        and context_valid and isinstance(previous_strategy_input, int)
+        and -1 <= previous_strategy_input < len(STRATEGY_CHOICES)
+    )
+    return {
+        "status": status, "semantic_contract_valid": contract_valid,
+        "identity_status": "mismatch" if identity_mismatches else "complete" if identity_complete and not identity_missing else "incomplete",
+        "identity_checks": identity_checks, "identity_mismatches": identity_mismatches,
+        "identity_missing_fields": identity_missing,
+        "native_fact_source": native_fact_source,
+        "native_facts": native,
+        "facts": facts, "missing_facts": missing, "mismatched_facts": mismatches,
+        "strategy_head": {
+            "status": head_status, "sampling_status": strategy.get("sampling_status"),
+            "boundary": strategy.get("boundary"), "active_strategy": strategy.get("active_strategy"),
+            "sampled_strategy": strategy.get("sampled_strategy"),
+            "mask": mask if isinstance(mask, list) else None, "legal_strategy_ids": legal_ids,
+            "logits": logits if isinstance(logits, list) else None,
+            "pre_mask_logits": strategy.get("strategy_pre_mask_logits"),
+            "probabilities": probabilities if isinstance(probabilities, list) else None,
+            "selected_logit": selected_logit, "strongest_legal_competitor_logit": competitor_logit,
+            "selected_minus_best_legal_logit": margin,
+            "margin_semantics": "logit_score_difference_not_probability_or_causal_attribution",
+            "head_input_contract": strategy.get("strategy_head_input_contract"),
+            "head_input_status": (
+                "not_a_new_boundary" if strategy.get("boundary") is False
+                else "boundary_status_unavailable" if strategy.get("boundary") is not True
+                else "complete" if head_input_valid else "missing_or_invalid"
+            ),
+            "head_input": head_input if head_input_valid else None,
+            "head_input_length": len(head_input) if isinstance(head_input, list) else None,
+            "recurrent_features": recurrent if isinstance(recurrent, list) else None,
+            "recurrent_features_length": len(recurrent) if isinstance(recurrent, list) else None,
+            "previous_strategy_id_input": previous_strategy_input,
+            "policy_active_strategy_id": policy_active_strategy_id,
+            "action_policy_conditioning": strategy.get("action_policy_conditioning"),
+            "strategy_context": context if context_valid else None,
+            "strategy_context_feature_names": ["normalized_strategy_age", "recent_reward_ema"],
+        },
+        "interpretation": (
+            "Native/semantic agreement validates fact delivery only. The strategy head "
+            "consumes recurrent features and prior-strategy/context inputs; raw streak/HP "
+            "values are not direct causal attributions or mandatory strategy rules."
+        ),
+    }
 
 
 def _mask_values(masks: dict, name: str) -> list | None:
@@ -454,6 +755,9 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
+    strategy_context_reconciliation = _strategy_context_reconciliation(
+        ppo, identity, before, economy, strategy
+    )
     strategy_selection = _strategy_selection_audit(
         strategy, delivery.get("active_strategy_id")
     )
@@ -567,6 +871,7 @@ def _decision_record(record: dict) -> dict | None:
         "win_streak": win_streak,
         "strategy": strategy.get("active_strategy"),
         "strategy_selection": strategy_selection,
+        "strategy_context_reconciliation": strategy_context_reconciliation,
         "strategy_economic_assessment": strategy_economic_assessment,
         "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
         "future_projection_policy_status": (
@@ -766,6 +1071,13 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         "conditioned_decision_count": 0,
         "action_counts": Counter(),
         "assessment_counts": Counter(),
+        "context_status_counts": Counter(),
+        "fact_pattern_counts": Counter(),
+        "logit_margin_sum": 0.0,
+        "logit_margin_count": 0,
+        "logit_margin_min": None,
+        "logit_margin_max": None,
+        "reconciliation_examples": [],
         "gold_over_50_spend_count": 0,
         "gold_over_50_retention_count": 0,
         "urgency_count": 0,
@@ -789,6 +1101,52 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         aggregate["assessment_counts"][
             row["strategy_economic_assessment"]["status"]
         ] += 1
+        reconciliation = row.get("strategy_context_reconciliation") or {}
+        reconciliation_status = str(reconciliation.get("status") or "context_missing")
+        aggregate["context_status_counts"][reconciliation_status] += 1
+        facts = reconciliation.get("native_facts") or {}
+        fact_checks = reconciliation.get("facts") or {}
+        identity_exact = reconciliation.get("identity_status") == "complete"
+        def matched_native_fact(name):
+            item = fact_checks.get(name) or {}
+            return _number(facts.get(name)) if identity_exact and item.get("matches") is True else None
+        win_value = matched_native_fact("win_streak")
+        loss_value = matched_native_fact("loss_streak")
+        hp_value = matched_native_fact("hp")
+        if win_value is not None and win_value >= 2:
+            aggregate["fact_pattern_counts"]["win_streak_ge_2"] += 1
+        elif win_value is not None:
+            aggregate["fact_pattern_counts"]["win_streak_lt_2"] += 1
+        if loss_value is not None and loss_value >= 2:
+            aggregate["fact_pattern_counts"]["loss_streak_ge_2"] += 1
+        elif loss_value is not None:
+            aggregate["fact_pattern_counts"]["loss_streak_lt_2"] += 1
+        if hp_value is not None and hp_value <= 40:
+            aggregate["fact_pattern_counts"]["hp_critical_le_40"] += 1
+        elif hp_value is not None:
+            aggregate["fact_pattern_counts"]["hp_above_40"] += 1
+        if win_value is not None and loss_value is not None and win_value < 2 and loss_value >= 2:
+            aggregate["fact_pattern_counts"]["no_active_win_streak_loss_streak_ge_2"] += 1
+        head_evidence = reconciliation.get("strategy_head") or {}
+        margin = _number(head_evidence.get("selected_minus_best_legal_logit"))
+        if margin is not None:
+            aggregate["logit_margin_sum"] += margin
+            aggregate["logit_margin_count"] += 1
+            aggregate["logit_margin_min"] = margin if aggregate["logit_margin_min"] is None else min(aggregate["logit_margin_min"], margin)
+            aggregate["logit_margin_max"] = margin if aggregate["logit_margin_max"] is None else max(aggregate["logit_margin_max"], margin)
+        if len(aggregate["reconciliation_examples"]) < 12 and (
+            reconciliation_status != "consistent" or head_evidence.get("status") == "validated"
+        ):
+            aggregate["reconciliation_examples"].append({
+                "identity": row.get("identity"),
+                "strategy": strategy_name,
+                "status": reconciliation_status,
+                "identity_status": reconciliation.get("identity_status"),
+                "identity_mismatches": reconciliation.get("identity_mismatches"),
+                "native_fact_source": reconciliation.get("native_fact_source"),
+                "native_facts": facts,
+                "strategy_head": head_evidence,
+            })
         aggregate["valid_selection_count"] += int(selection_status in {
             "valid_ppo_selection_at_boundary", "valid_strategy_persistence",
         })
@@ -833,10 +1191,16 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
         strategy_metrics[name] = {
             **{
                 key: value for key, value in aggregate.items()
-                if key not in {"action_counts", "assessment_counts"}
+                if key not in {"action_counts", "assessment_counts", "context_status_counts", "fact_pattern_counts"}
             },
             "action_counts": dict(sorted(aggregate["action_counts"].items())),
             "assessment_counts": dict(sorted(aggregate["assessment_counts"].items())),
+            "context_status_counts": dict(sorted(aggregate["context_status_counts"].items())),
+            "fact_pattern_counts": dict(sorted(aggregate["fact_pattern_counts"].items())),
+            "logit_margin_mean": (
+                aggregate["logit_margin_sum"] / aggregate["logit_margin_count"]
+                if aggregate["logit_margin_count"] else None
+            ),
             "economic_reward_mean": (
                 aggregate["economic_reward_sum"] / aggregate["economic_reward_count"]
                 if aggregate["economic_reward_count"] else None
@@ -1232,7 +1596,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Seleção PPO e comportamento econômico por estratégia",
         "",
-        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak ativo (>=2) | Loss streak ativo (>=2) | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
         "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
@@ -1255,9 +1619,87 @@ def format_excess_gold_audit(audit: dict) -> str:
             f"{metrics['actionable_opportunity_count']} | {assessment_counts} | "
             f"{economic_label} | {coherence_label} |"
         )
+
+    lines.extend([
+        "",
+        "## Reconciliação da estratégia ativa com fatos entregues à policy",
+        "",
+        "A reconciliação compara HP e streaks do estado nativo da mesma decisão com os índices 0, 8 e 9 do vetor semântico v9 (HP/100, win_streak/10 e loss_streak/10). A identidade da cabeça estratégica é confrontada com a identidade exata do trace. Contexto ausente, stale, inválido e divergência numérica confirmada são estados distintos.",
+        "",
+        "A cabeça estratégica recebe a projeção recorrente, a estratégia anterior e o contexto compacto de idade/reward EMA. Logits são scores, não probabilidades; a margem abaixo é o logit selecionado menos o maior logit de outra estratégia legal. Isso não é atribuição causal nem regra obrigatória de escolha.",
+        "",
+        "| Estratégia | Status da reconciliação | Fatos observados | Margem de logits (média; n; min..max) |",
+        "|---|---|---|---|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        statuses = ", ".join(
+            f"{status}={count}" for status, count in sorted(metrics.get("context_status_counts", {}).items())
+        ) or "—"
+        patterns = ", ".join(
+            f"{pattern}={count}" for pattern, count in sorted(metrics.get("fact_pattern_counts", {}).items())
+        ) or "—"
+        margin = metrics.get("logit_margin_mean")
+        margin_count = metrics.get("logit_margin_count", 0)
+        margin_min, margin_max = metrics.get("logit_margin_min"), metrics.get("logit_margin_max")
+        margin_label = (
+            f"{margin:.6f}; n={margin_count}; "
+            f"{margin_min:.6f}..{margin_max:.6f}"
+            if margin is not None and margin_min is not None and margin_max is not None
+            else "—"
+        )
+        lines.append(f"| {name} | {statuses} | {patterns} | {margin_label} |")
+    lines.extend([
+        "",
+        "### Evidências individuais de identidade, máscara e margem",
+        "",
+        "| Partida/jogador/round/seq | Estratégia ativa/amostrada | Condicionamento | Reconciliação | Identidade | Fonte nativa | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
+    ])
+    for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
+        for example in metrics.get("reconciliation_examples", []):
+            identity = example.get("identity") or {}
+            facts = example.get("native_facts") or {}
+            head = example.get("strategy_head") or {}
+            identity_label = "/".join(str(identity.get(key, "—")) for key in (
+                "match_id", "player_id", "round", "player_decision_sequence"
+            ))
+            hp_value, win_value, loss_value = facts.get("hp"), facts.get("win_streak"), facts.get("loss_streak")
+            margin = head.get("selected_minus_best_legal_logit")
+            margin_label = f"{margin:.6f}" if isinstance(margin, (int, float)) else "—"
+            context_label = head.get("strategy_context")
+            strategy_label = f"{head.get('active_strategy') or name}/{head.get('sampled_strategy') or '—'}"
+            conditioning_label = (
+                f"policy_id={head.get('policy_active_strategy_id', '—')}; "
+                f"action={head.get('action_policy_conditioning', '—')}; "
+                f"previous={head.get('previous_strategy_id_input', '—')}"
+            )
+            input_label = (
+                f"{head.get('head_input_contract') or '—'}:"
+                f"{head.get('head_input_length') if head.get('head_input_length') is not None else '—'}"
+                f"/{head.get('head_input_status', '—')}"
+            )
+            lines.append(
+                f"| {identity_label} | {strategy_label} | {conditioning_label} | {example.get('status')} | "
+                f"{example.get('identity_status', '—')} | {example.get('native_fact_source', '—')} | "
+                f"{hp_value if hp_value is not None else '—'} | "
+                f"{win_value if win_value is not None else '—'} | "
+                f"{loss_value if loss_value is not None else '—'} | "
+                f"{context_label if context_label is not None else '—'} | {input_label} | "
+                f"{head.get('mask') if head.get('mask') is not None else '—'} | "
+                f"{head.get('pre_mask_logits') if head.get('pre_mask_logits') is not None else '—'} | "
+                f"{head.get('logits') if head.get('logits') is not None else '—'} | "
+                f"{head.get('probabilities') if head.get('probabilities') is not None else '—'} | "
+                f"{margin_label} | {head.get('status', '—')} |"
+            )
+    lines.extend([
+        "",
+        "A classificação `contradiction_confirmed` significa que o fato nativo e sua projeção semântica divergiram na mesma identidade; não significa que a estratégia escolhida contrariou uma regra de negócio. `stale` exige marcador explícito de stale ou divergência de identidade. `context_missing` indica cobertura insuficiente. Nenhuma estratégia é declarada errada apenas por correlação agregada.",
+    ])
     lines.extend([
         "",
         "Seleção válida exige sampled/active strategy, log-probability e boundary coerentes; entre boundaries, a estratégia deve persistir sem novo sample. A coerência econômica usa apenas sinais observáveis e inconclusivos permanecem explicitamente separados. A tabela cruza ações e rewards por postura, mas não presume que a reward econômica seja condicionada ao rótulo.",
+        "",
+        "Interpretação dos status: streak observado abaixo do limiar de ativação (0 ou 1) é `*_streak_not_active`, não contexto ausente. `*_context_unavailable` fica reservado a fato não persistido. Para emergência, HP acima de 40 significa contexto de emergência não estabelecido; HP ausente é `emergency_context_unavailable`. HP crítico continua sendo HP <= 40.",
         "",
         "## Avaliação da retenção de excesso",
         "",
