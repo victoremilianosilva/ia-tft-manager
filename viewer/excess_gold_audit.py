@@ -192,7 +192,11 @@ def _strategy_economic_assessment(
             return {"status": "potential_emergency_underinvestment", "evidence": ["hp_critical", "actionable_opportunity_not_taken"]}
         if urgent and not opportunity_evidence_complete:
             return {"status": "emergency_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
-        return {"status": "emergency_context_not_established", "evidence": ["hp_criticality_not_evidenced"] if not urgent else []}
+        if urgent:
+            return {"status": "emergency_context_established_no_actionable_opportunity", "evidence": ["hp_critical", "no_actionable_opportunity"]}
+        if hp is None:
+            return {"status": "emergency_context_unavailable", "evidence": ["hp_unavailable"]}
+        return {"status": "emergency_context_not_established", "evidence": ["hp_above_critical_threshold"]}
     elif strategy == "STABILIZE_BOARD":
         if spend_action and benefit:
             return {"status": "supported_board_stabilization", "evidence": ["investment_executed", "measured_immediate_benefit"]}
@@ -202,25 +206,31 @@ def _strategy_economic_assessment(
             return {"status": "stabilization_opportunity_evidence_incomplete", "evidence": ["hp_critical", "shop_or_target_level_evidence_incomplete"]}
         return {"status": "board_stabilization_evidence_inconclusive", "evidence": []}
     elif strategy == "PRESERVE_WIN_STREAK":
-        if win_streak is not None and win_streak >= 2:
+        if win_streak is None:
+            return {"status": "win_streak_context_unavailable", "evidence": ["win_streak_not_persisted"]}
+        if win_streak >= 2:
             if preserve_action and not urgent and not has_actionable_opportunity and opportunity_evidence_complete:
                 return {"status": "consistent_win_streak_preservation", "evidence": ["active_win_streak", "no_urgent_opportunity"]}
             if spend_action and benefit:
                 return {"status": "supported_win_streak_protection", "evidence": ["active_win_streak", "measured_immediate_benefit"]}
             return {"status": "win_streak_decision_inconclusive", "evidence": ["active_win_streak"]}
-        return {"status": "win_streak_context_unavailable", "evidence": []}
+        return {"status": "win_streak_not_active", "evidence": ["win_streak_below_activation_threshold"]}
     elif strategy == "PRESERVE_LOSS_STREAK":
-        if loss_streak is not None and loss_streak >= 2 and hp is not None and hp > 40:
-            if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
-                return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
-            if preserve_action and not opportunity_evidence_complete:
-                return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
-            if spend_action:
-                return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
-            return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
-        if urgent:
-            return {"status": "loss_streak_strategy_under_health_pressure", "evidence": ["hp_critical"]}
-        return {"status": "loss_streak_context_unavailable", "evidence": []}
+        if loss_streak is None:
+            return {"status": "loss_streak_context_unavailable", "evidence": ["loss_streak_not_persisted"]}
+        if loss_streak < 2:
+            return {"status": "loss_streak_not_active", "evidence": ["loss_streak_below_activation_threshold"]}
+        if hp is None:
+            return {"status": "loss_streak_hp_context_unavailable", "evidence": ["hp_not_persisted"]}
+        if hp <= 40:
+            return {"status": "loss_streak_strategy_under_health_pressure", "evidence": ["hp_critical", "active_loss_streak"]}
+        if preserve_action and not has_actionable_opportunity and opportunity_evidence_complete:
+            return {"status": "consistent_controlled_loss_preservation", "evidence": ["active_loss_streak", "hp_above_critical_threshold", "no_actionable_opportunity"]}
+        if preserve_action and not opportunity_evidence_complete:
+            return {"status": "loss_streak_opportunity_evidence_incomplete", "evidence": ["active_loss_streak", "shop_or_target_level_evidence_incomplete"]}
+        if spend_action:
+            return {"status": "investment_requires_loss_streak_review", "evidence": ["active_loss_streak", "spending_during_controlled_loss"]}
+        return {"status": "loss_streak_decision_inconclusive", "evidence": ["active_loss_streak"]}
     return {"status": "strategy_action_inconclusive", "evidence": []}
 
 
