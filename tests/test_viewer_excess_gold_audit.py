@@ -191,7 +191,7 @@ def _record(
                     "player_id": player, "round": round_number,
                     "player_decision_sequence": sequence,
                     "engine_instance_id": "engine-a", "episode_id": 77,
-                    "decision_sequence": 100 + sequence, "round": round_number,
+                    "decision_sequence": 100 + sequence,
                 },
                 "strategy_mask": [True, True, True, True, True],
                 "strategy_pre_mask_logits": [0.1, 0.7, 0.3, 0.2, 0.0],
@@ -982,6 +982,7 @@ def test_strategy_context_reconciliation_matches_same_decision_native_facts_and_
 
     assert reconciliation["status"] == "consistent"
     assert reconciliation["identity_status"] == "complete"
+    assert reconciliation["native_fact_source"] == "native_player_state_same_policy_context"
     assert reconciliation["facts"]["hp"]["semantic_value"] == pytest.approx(0.35)
     assert reconciliation["facts"]["win_streak"]["native_value"] == 0
     assert reconciliation["facts"]["loss_streak"]["native_value"] == 4
