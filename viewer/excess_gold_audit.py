@@ -1119,6 +1119,9 @@ def build_excess_gold_audit(decision_trace: dict | Iterable[dict]) -> dict:
                 "identity": row.get("identity"),
                 "strategy": strategy_name,
                 "status": reconciliation_status,
+                "identity_status": reconciliation.get("identity_status"),
+                "identity_mismatches": reconciliation.get("identity_mismatches"),
+                "native_fact_source": reconciliation.get("native_fact_source"),
                 "native_facts": facts,
                 "strategy_head": head_evidence,
             })
@@ -1620,8 +1623,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "### Evidências individuais de identidade, máscara e margem",
         "",
-        "| Partida/jogador/round/seq | Estratégia | Reconciliação | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
-        "|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
+        "| Partida/jogador/round/seq | Estratégia | Reconciliação | Identidade | Fonte nativa | HP | Win streak | Loss streak | Contexto idade/EMA | Head input | Máscara | Logits pré-máscara | Logits pós-máscara | Probabilidades | Margem selecionado−melhor legal | Status da cabeça |",
+        "|---|---|---|---|---|---:|---:|---:|---|---|---|---|---|---|---:|---|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
         for example in metrics.get("reconciliation_examples", []):
@@ -1642,6 +1645,7 @@ def format_excess_gold_audit(audit: dict) -> str:
             )
             lines.append(
                 f"| {identity_label} | {name} | {example.get('status')} | "
+                f"{example.get('identity_status', '—')} | {example.get('native_fact_source', '—')} | "
                 f"{hp_value if hp_value is not None else '—'} | "
                 f"{win_value if win_value is not None else '—'} | "
                 f"{loss_value if loss_value is not None else '—'} | "
