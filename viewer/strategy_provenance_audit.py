@@ -30,9 +30,12 @@ def classify_strategy_provenance(decision: dict, identity: dict | None = None,
     logits = _vector(decision.get("strategy_logits"))
     probabilities = _vector(decision.get("strategy_probabilities"))
     head_input = _vector(decision.get("strategy_head_input"))
-    identity_valid = all(identity.get(key) is not None for key in (
-        "match_id", "player_id", "round", "player_decision_sequence", "engine_instance_id"
-    ))
+    identity_valid = bool(
+        (identity.get("match_id") is not None or identity.get("episode_id") is not None)
+        and all(identity.get(key) is not None for key in (
+            "player_id", "round", "player_decision_sequence", "engine_instance_id"
+        ))
+    )
     lengths = [len(value) for value in (mask, pre_logits, logits, probabilities) if value is not None]
     shape_consistent = bool(lengths) and len(set(lengths)) == 1
     mask_valid = bool(mask is not None and all(isinstance(x, bool) for x in mask) and any(mask))
