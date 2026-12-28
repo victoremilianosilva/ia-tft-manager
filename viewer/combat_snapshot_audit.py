@@ -6,6 +6,7 @@ timestamp/proximity fallback and this module is not imported by PPO inference.
 from __future__ import annotations
 
 from collections import Counter
+import math
 from typing import Any, Iterable
 
 
@@ -105,6 +106,7 @@ def classify_combat_snapshot(snapshot: Any, expected: dict) -> tuple[str, str, d
     if (
         isinstance(player_hp, bool) or not isinstance(player_hp, (int, float))
         or isinstance(opponent_hp, bool) or not isinstance(opponent_hp, (int, float))
+        or not math.isfinite(player_hp) or not math.isfinite(opponent_hp)
         or player_hp < 0 or opponent_hp < 0
     ):
         return "invalid", "combat_hp_missing_or_invalid", identity
