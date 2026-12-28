@@ -5,6 +5,7 @@ import pytest
 from scripts.export_ppo_decision_logits import (
     _action_evidence,
     _validate_action_distribution,
+    _validate_strategy_distribution,
 )
 
 
@@ -92,5 +93,30 @@ def test_action_evidence_uses_reconstructed_probabilities_without_policy_reexecu
     }
     result = _action_evidence(policy_output, {}, True)
     assert result["probability_validation"]["status"] == "probabilities_reconstructed"
-    assert result["probability_source"] if "probability_source" in result else result["probability_validation"]["probability_source"]
+    assert result["probability_validation"]["probability_source"] == "reconstructed_from_masked_logits"
     assert result["probabilities"][2] == pytest.approx(result["selected_probability"])
+
+
+
+def test_strategy_head_softmax_is_validated_separately():
+    logits = [0.0, -1.0, 2.0, 1.0, -2.0]
+    mask = [True, True, True, True, False]
+    weights = [math.exp(value - 2.0) for value in logits[:4]] + [0.0]
+    total = sum(weights)
+    probabilities = [value / total for value in weights]
+    result = _validate_strategy_distribution(logits, mask, probabilities, 2)
+    assert result["status"] == "valid"
+    assert result["errors"] == []
+    assert result["softmax_max_abs_error"] == pytest.approx(0.0)
+
+
+def test_strategy_head_validation_rejects_masked_probability_and_wrong_selection():
+    result = _validate_strategy_distribution(
+        [0.0, -1.0, 2.0, 1.0, -2.0],
+        [True, True, True, True, False],
+        [0.05, 0.05, 0.7, 0.1, 0.1],
+        4,
+    )
+    assert result["status"] == "invalid"
+    assert "strategy_masked_probability_nonzero" in result["errors"]
+    assert "strategy_selected_action_masked" in result["errors"]
