@@ -151,9 +151,35 @@ def _strategy_evidence(policy_output: Mapping[str, Any]) -> dict[str, Any]:
         )
     else:
         selection_integrity = "catalog_valid_mask_not_persisted"
+    sampling_status = decision.get("sampling_status")
+    catalog_identity_valid = (
+        selected_id is not None
+        and 0 <= selected_id < len(STRATEGY_NAMES)
+        and selected_name == STRATEGY_NAMES[selected_id]
+    )
+    if not catalog_identity_valid:
+        active_strategy_provenance = (
+            "invalid" if selected_id is not None or selected_name is not None
+            else "unknown"
+        )
+    elif sampling_status == "sampled_at_boundary":
+        active_strategy_provenance = (
+            "selected_at_boundary"
+            if decision.get("decision_valid") is True
+            and isinstance(selected_mask, list)
+            and len(selected_mask) == len(STRATEGY_NAMES)
+            and selected_mask[selected_id] is True
+            else "invalid"
+        )
+    elif sampling_status == "retained_previous_strategy":
+        active_strategy_provenance = "retained_previous"
+    else:
+        active_strategy_provenance = "unknown"
+
     return {
         "selected_id": selected_id,
         "selected_name": selected_name,
+        "active_strategy_provenance": active_strategy_provenance,
         "selection_integrity": selection_integrity,
         "decision_valid": decision.get("decision_valid"),
         "boundary_reason": decision.get("boundary_reason"),
@@ -342,15 +368,25 @@ def _strategy_action_probability_summary(
     missing_distribution = 0
     complete_distribution = 0
 
+    unknown_active_strategy = 0
+    invalid_active_strategy = 0
     for row in rows:
         strategy = _mapping(row.get("strategy"))
         strategy_name = strategy.get("selected_name")
-        if not isinstance(strategy_name, str) or not strategy_name:
+        provenance = strategy.get("active_strategy_provenance", "unknown")
+        if provenance == "unknown":
+            unknown_active_strategy += 1
+            continue
+        if provenance == "invalid":
+            invalid_active_strategy += 1
+            continue
+        if not isinstance(strategy_name, str) or strategy_name not in STRATEGY_NAMES:
+            invalid_active_strategy += 1
             continue
         strategy_counts[strategy_name] += 1
-        if strategy.get("sampling_status") == "sampled_at_boundary":
+        if provenance == "selected_at_boundary":
             boundary_counts[strategy_name] += 1
-        elif strategy.get("sampling_status") == "retained_previous_strategy":
+        elif provenance == "retained_previous":
             retained_counts[strategy_name] += 1
 
         action = _mapping(row.get("action"))
@@ -403,6 +439,8 @@ def _strategy_action_probability_summary(
         })
     coverage = {
         "strategy_contexts": sum(strategy_counts.values()),
+        "active_strategy_unknown": unknown_active_strategy,
+        "active_strategy_invalid": invalid_active_strategy,
         "action_distributions_complete": complete_distribution,
         "action_distributions_missing": missing_distribution,
         "strategy_boundary_counts": dict(sorted(boundary_counts.items())),
@@ -487,21 +525,33 @@ def _strategy_choice_margin_summary(
     return result, dict(sorted(coverage.items()))
 
 
-def _filtered(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> bool:
+def _filter_reason(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> str:
+    """Classify export eligibility without treating absent evidence as a negative."""
     action = _mapping(row.get("action"))
     mask = action.get("mask")
-    economic_legal = False
-    if isinstance(mask, list):
-        economic_legal = any(
-            index < len(mask) and bool(mask[index]) for index in (1, 2)
-        )
+    mask_valid = (
+        isinstance(mask, list)
+        and len(mask) == len(ACTION_NAMES)
+        and all(type(value) is bool for value in mask)
+    )
+    economic_legal = bool(mask_valid and any(mask[index] for index in (1, 2)))
     gold = _number(row.get("gold"))
     hp = _number(row.get("hp"))
-    return bool(
-        (gold is not None and gold >= gold_min)
-        or (hp is not None and hp <= critical_hp and economic_legal)
-        or economic_legal
-    )
+    if gold is not None and gold >= gold_min:
+        return "included_high_gold"
+    if economic_legal:
+        return "included_buy_xp_or_reroll_legal"
+    if not mask_valid:
+        return "excluded_action_mask_missing_or_invalid"
+    if hp is not None and hp <= critical_hp:
+        return "excluded_critical_hp_without_legal_economic_action"
+    if gold is None:
+        return "excluded_missing_gold_without_legal_economic_action"
+    return "excluded_below_gold_threshold_without_legal_economic_action"
+
+
+def _filtered(row: Mapping[str, Any], gold_min: float, critical_hp: float) -> bool:
+    return _filter_reason(row, gold_min, critical_hp).startswith("included_")
 
 
 def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
@@ -511,6 +561,9 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     with ViewerSQLiteAuditReader(database, expected_match_id=expected_match_id) as reader:
         rows, summary = build_rows(reader)
 
+    filter_reconciliation = Counter(
+        _filter_reason(row, gold_min, critical_hp) for row in rows
+    )
     selected = [row for row in rows if _filtered(row, gold_min, critical_hp)]
     jsonl_path = out_dir / "ppo_decision_logits.jsonl"
     csv_path = out_dir / "ppo_decision_logits.csv"
@@ -562,14 +615,19 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
             })
 
     action_counts = Counter(str(_mapping(row["action"]).get("selected_name")) for row in rows)
-    strategy_counts = Counter(str(_mapping(row["strategy"]).get("selected_name")) for row in rows)
+    strategy_counts = Counter(
+        str(_mapping(row["strategy"]).get("selected_name"))
+        for row in rows
+        if _mapping(row["strategy"]).get("active_strategy_provenance")
+        in {"selected_at_boundary", "retained_previous"}
+    )
     strategy_action_counts = Counter(
         (
-            str(_mapping(row["strategy"]).get("selected_name") or "UNKNOWN"),
+            str(_mapping(row["strategy"]).get("selected_name")),
             str(_mapping(row["action"]).get("selected_name") or "UNKNOWN"),
         )
         for row in rows
-        if _mapping(row.get("strategy")).get("sampling_status") == "sampled_at_boundary"
+        if _mapping(row.get("strategy")).get("active_strategy_provenance") == "selected_at_boundary"
     )
     strategy_provenance_counts = Counter(
         str(_mapping(row["strategy"]).get("provenance_status") or "unknown")
@@ -586,7 +644,8 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "# Offline PPO logits and masks export", "",
         f"- Match: `{summary['match_id']}`",
         f"- SQLite schema: {summary['schema_version']} · integrity: {summary['sqlite_integrity']}",
-        f"- Decision contexts: {len(rows)} · filtered exports: {len(selected)}",
+        f"- Canonical SQLite decision contexts: {summary['sqlite_counts'].get('decision_context', len(rows))} · contexts with valid identity: {len(rows)} · exported: {len(selected)} · excluded by explicit filter: {len(rows) - len(selected)}.",
+        f"- Contexts without usable identity: {summary['reconciliation'].get('context_missing_identity', 0)}.",
         f"- Filter: gold >= {gold_min:g}, critical HP <= {critical_hp:g}, or BUY_XP/REROLL legal.",
         f"- Action-event reconciliation: matched={matched}, unmatched={summary['reconciliation'].get('event_unmatched', 0)}, ambiguous={summary['reconciliation'].get('event_ambiguous', 0)}.",
         "", "## Evidence coverage", "",
@@ -627,6 +686,7 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     report.extend([
         "", "## Active strategy → PPO action probabilities", "",
         f"- Coverage: {strategy_action_probability_coverage}.",
+        "- Unknown/invalid strategy identities are excluded from strategy-conditioned means and counted separately; no strategy is inferred from neighboring decisions.",
         "- Rows are grouped by the strategy recorded as active in each decision context, including retained strategies; means are conditional on that action being legal under the captured mask.",
         "",
         "| Active strategy | PPO action | Legal decisions | Mean P(action) when legal | Selected | Mean P(action) when selected |",
@@ -658,7 +718,13 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "", "## SQLite record counts", "",
     ])
     report.extend(f"- {name}: {count}" for name, count in sorted(summary["sqlite_counts"].items()))
-    report.extend(["", "## Reconciliation counters", ""])
+    report.extend(["", "## Export filter reconciliation", ""])
+    report.extend(f"- {name}: {count}" for name, count in sorted(filter_reconciliation.items()))
+    report.extend([
+        "",
+        "## Reconciliation counters",
+        "",
+    ])
     report.extend(f"- {name}: {count}" for name, count in sorted(summary["reconciliation"].items()))
     report.extend(["", "## Files", "", f"- `{jsonl_path.name}`: filtered decision records with full vectors.",
                    f"- `{csv_path.name}`: compact economic/action comparison.",
@@ -666,8 +732,9 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     report_path.write_text("\n".join(report), encoding="utf-8")
     return {
         "match_id": summary["match_id"], "decisions": len(rows),
-        "filtered": len(selected), "jsonl": str(jsonl_path),
-        "csv": str(csv_path), "report": str(report_path),
+        "filtered": len(selected), "excluded": len(rows) - len(selected),
+        "filter_reconciliation": dict(sorted(filter_reconciliation.items())),
+        "jsonl": str(jsonl_path), "csv": str(csv_path), "report": str(report_path),
         "reconciliation": summary["reconciliation"],
     }
 

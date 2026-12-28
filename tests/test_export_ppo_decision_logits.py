@@ -224,3 +224,106 @@ def test_strategy_selection_integrity_rejects_out_of_range_and_preserves_missing
     missing = _strategy_evidence({"strategy_decision": {"decision_valid": False}})
     assert out_of_range["selection_integrity"] == "strategy_id_out_of_range"
     assert missing["selection_integrity"] == "missing_selection"
+
+
+def test_active_strategy_provenance_separates_boundary_retention_unknown_and_invalid():
+    from scripts.export_ppo_decision_logits import _strategy_evidence
+
+    boundary = _strategy_evidence({
+        "strategy_decision": {
+            "decision_valid": True,
+            "sampled_strategy_id": 2,
+            "sampled_strategy": "EMERGENCY_INVESTMENT",
+            "strategy_mask": [True, True, True, True, True],
+            "sampling_status": "sampled_at_boundary",
+        },
+    })
+    retained = _strategy_evidence({
+        "strategy_decision": {
+            "decision_valid": False,
+            "active_strategy_id": 2,
+            "active_strategy": "EMERGENCY_INVESTMENT",
+            "sampling_status": "retained_previous_strategy",
+        },
+    })
+    invalid = _strategy_evidence({
+        "strategy_decision": {
+            "active_strategy_id": 2,
+            "active_strategy": "STABILIZE_BOARD",
+            "sampling_status": "retained_previous_strategy",
+        },
+    })
+    unknown = _strategy_evidence({
+        "strategy_decision": {
+            "active_strategy_id": 2,
+            "active_strategy": "EMERGENCY_INVESTMENT",
+        },
+    })
+
+    assert boundary["active_strategy_provenance"] == "selected_at_boundary"
+    assert retained["active_strategy_provenance"] == "retained_previous"
+    assert invalid["active_strategy_provenance"] == "invalid"
+    assert unknown["active_strategy_provenance"] == "unknown"
+
+
+def test_strategy_conditioned_summary_excludes_unknown_and_invalid_strategy_rows():
+    from scripts.export_ppo_decision_logits import _strategy_action_probability_summary
+
+    rows = [
+        {
+            "strategy": {
+                "selected_id": 2,
+                "selected_name": "EMERGENCY_INVESTMENT",
+                "active_strategy_provenance": "selected_at_boundary",
+                "sampling_status": "sampled_at_boundary",
+            },
+            "action": {
+                "selected_id": 0,
+                "probabilities": [0.7, 0.1, 0.1, 0.0, 0.0, 0.05, 0.05],
+                "mask": [True, True, True, False, False, True, True],
+            },
+        },
+        {
+            "strategy": {
+                "selected_id": 2,
+                "selected_name": "EMERGENCY_INVESTMENT",
+                "active_strategy_provenance": "retained_previous",
+                "sampling_status": "retained_previous_strategy",
+            },
+            "action": {
+                "selected_id": 2,
+                "probabilities": [0.2, 0.1, 0.5, 0.0, 0.0, 0.1, 0.1],
+                "mask": [True, True, True, False, False, True, True],
+            },
+        },
+        {
+            "strategy": {
+                "selected_id": 2,
+                "selected_name": "EMERGENCY_INVESTMENT",
+                "active_strategy_provenance": "invalid",
+            },
+            "action": {
+                "probabilities": [0.2, 0.1, 0.5, 0.0, 0.0, 0.1, 0.1],
+                "mask": [True, True, True, False, False, True, True],
+            },
+        },
+        {
+            "strategy": {
+                "active_strategy_provenance": "unknown",
+            },
+            "action": {
+                "probabilities": [0.2, 0.1, 0.5, 0.0, 0.0, 0.1, 0.1],
+                "mask": [True, True, True, False, False, True, True],
+            },
+        },
+    ]
+
+    from scripts.export_ppo_decision_logits import _strategy_action_probability_summary
+    summary, coverage = _strategy_action_probability_summary(rows)
+
+    assert coverage["strategy_contexts"] == 2
+    assert coverage["active_strategy_invalid"] == 1
+    assert coverage["active_strategy_unknown"] == 1
+    buy = next(item for item in summary if item["strategy"] == "EMERGENCY_INVESTMENT" and item["action"] == "BUY")
+    assert buy["legal_decisions"] == 2
+    assert buy["mean_probability_when_legal"] == 0.45

@@ -88,3 +88,21 @@ choice such as `PRESERVE_WIN_STREAK` versus `EMERGENCY_INVESTMENT`. It is
 policy-output evidence, not feature attribution or proof that a particular
 context field caused the choice; the exact head input is retained so a later
 offline sensitivity analysis can be performed without fabricating inputs.
+
+
+## Estratégia ativa: integridade e reconciliação do filtro
+
+A distribuição condicionada é agrupada somente quando a identidade da estratégia ativa
+é válida no catálogo e sua origem está explícita: `selected_at_boundary` para uma
+nova amostragem válida ou `retained_previous` para a estratégia persistida. Registros
+com estratégia desconhecida ou identidade inválida permanecem no JSONL/contexto de
+auditoria, mas não contaminam médias condicionadas; são contabilizados separadamente.
+Não há propagação da estratégia de uma decisão vizinha.
+
+O relatório reconcilia o total de linhas canônicas do SQLite, contextos com identidade
+utilizável, registros exportados e exclusões pelo filtro. Cada exclusão recebe uma
+categoria explícita (ouro abaixo do limiar sem BUY_XP/REROLL legal, máscara ausente ou
+inválida, HP crítico sem ação econômica legal ou ouro indisponível). Isso evita
+confundir o conjunto filtrado com a cobertura total de contextos e não tenta reconstruir
+distribuições ausentes. Os logits, probabilidades e máscaras são apenas os valores
+persistidos no instante da inferência; nenhuma inferência é executada novamente.
