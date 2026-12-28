@@ -232,6 +232,170 @@ def _first_row(value: Any) -> list | None:
     return value
 
 
+# v9 semantic global feature offsets: HP/100, win_streak/10, loss_streak/10.
+STRATEGY_FACT_FEATURES = {"hp": 0, "win_streak": 8, "loss_streak": 9}
+STRATEGY_FACT_TOLERANCE = 1e-6
+
+
+def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
+                                     economy: dict, strategy: dict) -> dict:
+    """Compare same-decision native facts with the exact v9 semantic policy input.
+
+    This validates projection integrity; it does not prescribe which strategy
+    should be selected or attribute a decision causally to any raw feature.
+    """
+    semantic_input = _mapping(ppo.get("semantic_input"))
+    policy_input = _mapping(ppo.get("policy_input"))
+    semantic = _mapping(policy_input.get("semantic_state"))
+    numeric = _first_row(semantic.get("numeric"))
+    contract_id = semantic_input.get("contract_id") or semantic.get("contract_id")
+    contract_version = semantic_input.get("contract_version")
+    if contract_version is None:
+        contract_version = semantic.get("contract_version")
+    declared_dim = semantic_input.get("numeric_dim_declared")
+    observed_dim = semantic_input.get("numeric_dim_observed")
+    contract_valid = (
+        semantic_input.get("valid") is True
+        and contract_id == SEMANTIC_STATE_CONTRACT_ID
+        and contract_version == SEMANTIC_STATE_CONTRACT_VERSION
+        and declared_dim in (None, SEMANTIC_NUMERIC_DIM)
+        and observed_dim in (None, SEMANTIC_NUMERIC_DIM)
+        and isinstance(numeric, list) and len(numeric) == SEMANTIC_NUMERIC_DIM
+        and all(_number(value) is not None for value in numeric)
+    )
+    native = {
+        "hp": _number(before.get("hp")),
+        "win_streak": _number(economy.get("win_streak") if economy.get("win_streak") is not None else before.get("win_streak")),
+        "loss_streak": _number(economy.get("loss_streak") if economy.get("loss_streak") is not None else before.get("loss_streak")),
+    }
+    valid = {
+        "hp": native["hp"] is not None and 0.0 <= native["hp"] <= 100.0,
+        "win_streak": native["win_streak"] is not None and native["win_streak"] >= 0 and native["win_streak"].is_integer(),
+        "loss_streak": native["loss_streak"] is not None and native["loss_streak"] >= 0 and native["loss_streak"].is_integer(),
+    }
+    normalized = {
+        "hp": native["hp"] / 100.0 if valid["hp"] else None,
+        "win_streak": native["win_streak"] / 10.0 if valid["win_streak"] else None,
+        "loss_streak": native["loss_streak"] / 10.0 if valid["loss_streak"] else None,
+    }
+    facts, mismatches, missing = {}, [], []
+    for name, offset in STRATEGY_FACT_FEATURES.items():
+        projected = _number(numeric[offset]) if contract_valid else None
+        expected = normalized[name]
+        delta = projected - expected if projected is not None and expected is not None else None
+        matches = abs(delta) <= STRATEGY_FACT_TOLERANCE if delta is not None else None
+        if matches is False:
+            mismatches.append(name)
+        if matches is None:
+            missing.append(name)
+        facts[name] = {
+            "native_value": native[name], "native_normalized": expected,
+            "semantic_value": projected, "delta": delta, "matches": matches,
+            "valid": valid[name], "semantic_feature_index": offset,
+        }
+
+    head_identity = _mapping(strategy.get("head_identity"))
+    identity_fields = {
+        "player_id": "player_id", "round": "round",
+        "player_decision_sequence": "player_decision_sequence",
+        "engine_instance_id": "engine_instance_id",
+        "decision_sequence": "decision_sequence",
+        "engine_match_id": "episode_id",
+    }
+    identity_checks, identity_mismatches, identity_missing = {}, [], []
+    for trace_key, head_key in identity_fields.items():
+        expected, observed = identity.get(trace_key), head_identity.get(head_key)
+        if expected is None:
+            continue
+        if observed is None:
+            identity_missing.append(head_key)
+            identity_checks[head_key] = "not_persisted"
+        elif str(expected) != str(observed):
+            identity_mismatches.append(head_key)
+            identity_checks[head_key] = "mismatch"
+        else:
+            identity_checks[head_key] = "match"
+    required = ("player_id", "round", "player_decision_sequence", "engine_instance_id")
+    identity_complete = all(head_identity.get(key) is not None for key in required)
+    freshness = semantic_input.get("freshness_status") or semantic_input.get("status") or semantic.get("freshness_status")
+    if str(freshness or "").casefold() == "stale" or identity_mismatches:
+        status = "stale"
+    elif not contract_valid or any(not value for value in valid.values()):
+        status = "invalid"
+    elif mismatches:
+        status = "contradiction_confirmed"
+    elif missing or not identity_complete or identity_missing:
+        status = "context_missing"
+    else:
+        status = "consistent"
+
+    mask, logits = strategy.get("strategy_mask"), strategy.get("strategy_logits")
+    probabilities = strategy.get("strategy_probabilities")
+    selected_id = strategy.get("sampled_strategy_id")
+    if selected_id is None and strategy.get("boundary") is not True:
+        selected_id = strategy.get("active_strategy_id")
+    selected_id = selected_id if isinstance(selected_id, int) and not isinstance(selected_id, bool) else None
+    head_status, legal_ids = "not_a_new_boundary", []
+    selected_logit = competitor_logit = margin = None
+    if strategy.get("boundary") is True:
+        vectors_valid = (
+            isinstance(mask, list) and len(mask) == len(STRATEGY_CHOICES)
+            and all(type(value) is bool for value in mask)
+            and isinstance(logits, list) and len(logits) == len(STRATEGY_CHOICES)
+            and all(_number(value) is not None for value in logits)
+        )
+        if not vectors_valid:
+            head_status = "missing_or_invalid_mask_logits"
+        elif selected_id is None or not 0 <= selected_id < len(STRATEGY_CHOICES):
+            head_status = "invalid_selected_strategy"
+        else:
+            legal_ids = [i for i, allowed in enumerate(mask) if allowed]
+            if selected_id not in legal_ids:
+                head_status = "selected_strategy_not_legal"
+            else:
+                selected_logit = _number(logits[selected_id])
+                competitors = [_number(logits[i]) for i in legal_ids if i != selected_id]
+                competitors = [value for value in competitors if value is not None]
+                if competitors:
+                    competitor_logit = max(competitors)
+                    margin = selected_logit - competitor_logit
+                    head_status = "validated"
+                else:
+                    head_status = "single_legal_strategy"
+    context = strategy.get("strategy_context")
+    context_valid = isinstance(context, list) and len(context) == 2 and all(_number(x) is not None for x in context)
+    head_input = strategy.get("strategy_head_input")
+    recurrent = strategy.get("strategy_recurrent_features")
+    return {
+        "status": status, "semantic_contract_valid": contract_valid,
+        "identity_status": "mismatch" if identity_mismatches else "complete" if identity_complete and not identity_missing else "incomplete",
+        "identity_checks": identity_checks, "identity_mismatches": identity_mismatches,
+        "identity_missing_fields": identity_missing, "native_facts": native,
+        "facts": facts, "missing_facts": missing, "mismatched_facts": mismatches,
+        "strategy_head": {
+            "status": head_status, "sampling_status": strategy.get("sampling_status"),
+            "boundary": strategy.get("boundary"), "active_strategy": strategy.get("active_strategy"),
+            "sampled_strategy": strategy.get("sampled_strategy"),
+            "mask": mask if isinstance(mask, list) else None, "legal_strategy_ids": legal_ids,
+            "logits": logits if isinstance(logits, list) else None,
+            "probabilities": probabilities if isinstance(probabilities, list) else None,
+            "selected_logit": selected_logit, "strongest_legal_competitor_logit": competitor_logit,
+            "selected_minus_best_legal_logit": margin,
+            "margin_semantics": "logit_score_difference_not_probability_or_causal_attribution",
+            "head_input_contract": strategy.get("strategy_head_input_contract"),
+            "head_input_length": len(head_input) if isinstance(head_input, list) else None,
+            "recurrent_features_length": len(recurrent) if isinstance(recurrent, list) else None,
+            "strategy_context": context if context_valid else None,
+            "strategy_context_feature_names": ["normalized_strategy_age", "recent_reward_ema"],
+        },
+        "interpretation": (
+            "Native/semantic agreement validates fact delivery only. The strategy head "
+            "consumes recurrent features and prior-strategy/context inputs; raw streak/HP "
+            "values are not direct causal attributions or mandatory strategy rules."
+        ),
+    }
+
+
 def _mask_values(masks: dict, name: str) -> list | None:
     values = masks.get(name)
     if not isinstance(values, list):
@@ -265,7 +429,7 @@ def _policy_delivery(ppo: dict) -> dict:
     hierarchical = _mapping(policy_input.get("hierarchical"))
     policy_active_strategy_id = _number(hierarchical.get("active_strategy_id"))
     strategy = _mapping(ppo.get("strategy_decision"))
-    plan = _mapping(ppo.get("composition_plan"))
+    strategy_context_reconciliation = _strategy_context_reconciliation(\n        ppo, identity, before, economy, strategy\n    )\n    plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
     decision_active_strategy_id = _number(strategy.get("active_strategy_id"))
     strategy_delivered = (
@@ -567,6 +731,7 @@ def _decision_record(record: dict) -> dict | None:
         "win_streak": win_streak,
         "strategy": strategy.get("active_strategy"),
         "strategy_selection": strategy_selection,
+        "strategy_context_reconciliation": strategy_context_reconciliation,
         "strategy_economic_assessment": strategy_economic_assessment,
         "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
         "future_projection_policy_status": (
