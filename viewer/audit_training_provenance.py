@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from viewer.audit_path_redaction import redact_local_paths
+
 
 _METADATA_KEYS = {
     "created_at", "initial_policy_state_sha256", "identity_sha256",
