@@ -475,7 +475,10 @@ def _policy_delivery(ppo: dict) -> dict:
     hierarchical = _mapping(policy_input.get("hierarchical"))
     policy_active_strategy_id = _number(hierarchical.get("active_strategy_id"))
     strategy = _mapping(ppo.get("strategy_decision"))
-    strategy_context_reconciliation = _strategy_context_reconciliation(\n        ppo, identity, before, economy, strategy\n    )\n    plan = _mapping(ppo.get("composition_plan"))
+    strategy_context_reconciliation = _strategy_context_reconciliation(
+        ppo, identity, before, economy, strategy
+    )
+    plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
     decision_active_strategy_id = _number(strategy.get("active_strategy_id"))
     strategy_delivered = (
