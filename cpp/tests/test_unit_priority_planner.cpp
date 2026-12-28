@@ -52,6 +52,7 @@ void observed_board_slots_survive_unit_aggregation() {
     manager.publish(comp());
     const auto active = *manager.current();
     auto ctx = context(active);
+    ctx.include_audit_positions = true;
     ctx.owned_units = {
         {1, 1, 1, true, {}, {}, {0}},
         {1, 2, 1, true, {}, {}, {7, 13}},
