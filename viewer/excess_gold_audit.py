@@ -1591,7 +1591,7 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "## Seleção PPO e comportamento econômico por estratégia",
         "",
-        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak | Loss streak | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
+        "| Estratégia ativa | Decisões | Seleção/persistência válida | Novas escolhas em boundary | Ação condicionada | Ações | Gastou >50 | Reteve >50 | HP crítico | Win streak ativo (>=2) | Loss streak ativo (>=2) | Oportunidades | Coerência econômica observada | Reward econômico médio | Strategic coherence médio |",
         "|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---:|",
     ])
     for name, metrics in sorted((audit.get("strategy_metrics") or {}).items()):
