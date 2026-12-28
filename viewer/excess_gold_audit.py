@@ -447,7 +447,8 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
     if selected_id is None and strategy.get("boundary") is not True:
         selected_id = strategy.get("active_strategy_id")
     selected_id = selected_id if isinstance(selected_id, int) and not isinstance(selected_id, bool) else None
-    head_status, legal_ids = "not_a_new_boundary", []
+    head_status = "not_a_new_boundary" if strategy.get("boundary") is False else "boundary_status_unavailable"
+    legal_ids = []
     selected_logit = competitor_logit = margin = None
     if strategy.get("boundary") is True:
         mask_valid = (
@@ -509,7 +510,11 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             "selected_minus_best_legal_logit": margin,
             "margin_semantics": "logit_score_difference_not_probability_or_causal_attribution",
             "head_input_contract": strategy.get("strategy_head_input_contract"),
-            "head_input_status": "complete" if head_input_valid else "missing_or_invalid",
+            "head_input_status": (
+                "not_a_new_boundary" if strategy.get("boundary") is False
+                else "boundary_status_unavailable" if strategy.get("boundary") is not True
+                else "complete" if head_input_valid else "missing_or_invalid"
+            ),
             "head_input": head_input if head_input_valid else None,
             "head_input_length": len(head_input) if isinstance(head_input, list) else None,
             "recurrent_features": recurrent if isinstance(recurrent, list) else None,
