@@ -8,7 +8,7 @@ A auditoria é exclusivamente Viewer/offline e consome o trace de decisão já p
 
 Cada decisão confronta a identidade de `strategy_decision.head_identity` com a identidade do trace: jogador, sequência de decisão do jogador, Engine instance e episódio. O round do trace é player-relative, enquanto o round gravado no cabeçalho estratégico é o round global do Engine; esses campos não são comparados como se compartilhassem a mesma semântica.
 
-O estado nativo anterior à ação é comparado com o vetor semântico v9 da mesma decisão:
+O estado nativo persistido no próprio registro de contexto usado para montar a observação é comparado com o vetor semântico v9 da mesma decisão. A identidade do snapshot nativo é cruzada com trace e strategy head (match/episode, jogador, sequência por jogador, sequência global e Engine instance); round global e player-relative são validados separadamente:
 - índice 0: HP / 100;
 - índice 8: win streak / 10;
 - índice 9: loss streak / 10.
