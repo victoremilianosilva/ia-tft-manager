@@ -1460,9 +1460,13 @@ def audit_team_progression(entries: list[dict], player: str, report: dict) -> No
     previous_direction = None
     final_state = {}
     final_placement = None
+    final_observed_state = {}
+    final_observed_entry = {}
     for entry in actions:
         payload = entry.get("payload") or {}
         before, after = payload.get("state_before") or {}, payload.get("state_after") or {}
+        final_observed_state = dict(after)
+        final_observed_entry = entry
         snap_before = payload.get("strategic_snapshot_before") or (payload.get("economic_diagnostics") or {}).get("strategic_snapshot_before") or {}
         snap_after = payload.get("strategic_snapshot_after") or (payload.get("economic_diagnostics") or {}).get("strategic_snapshot_after") or {}
         if not snap_after:
@@ -1599,6 +1603,20 @@ def audit_team_progression(entries: list[dict], player: str, report: dict) -> No
         "final_level": final_state.get("level"),
         "final_hp": final_state.get("hp"),
         "final_placement": final_placement if final_placement is not None else final_state.get("placement"),
+        "terminal_hp": final_observed_state.get("hp"),
+        "terminal_alive": final_observed_state.get("alive") if isinstance(final_observed_state.get("alive"), bool) else None,
+        "terminal_eliminated": final_observed_state.get("eliminated") if isinstance(final_observed_state.get("eliminated"), bool) else None,
+        "terminal_placement": final_observed_state.get("placement") if final_observed_state.get("placement") is not None else final_placement,
+        "terminal_identity": {
+            key: (final_observed_entry.get("payload") or {}).get(key, final_observed_entry.get(key))
+            for key in ("player_id", "engine_instance_id", "engine_match_id", "episode_id", "decision_sequence", "player_decision_sequence")
+            if (final_observed_entry.get("payload") or {}).get(key, final_observed_entry.get(key)) is not None
+        },
+        "terminal_capture": {
+            key: final_observed_entry.get(key)
+            for key in ("event_type", "sequence_id", "step", "stage", "round_in_stage")
+            if final_observed_entry.get(key) is not None
+        },
         "interpretation": "Bench strength and pairs are future potential, not current combat strength. Heuristic changes require validation against combat results.",
     }
 
@@ -4031,6 +4049,7 @@ CANONICAL_QUALITY_REPORT_NAMES = (
     "audit_action_evaluator_por_decisao.md",
     "audit_comparacao_contextual_ppo_evaluator.md",
     "audit_reconciliacao_metricas.md",
+    "audit_resultado_sessao.md",
     "audit_proveniencia_treinamento.md",
     "audit_performance.md",
     "audit_strategic_planner.md",
@@ -4086,7 +4105,8 @@ def build_consolidated_quality_audit(
         "- [Action Evaluator por decisão PPO](audit_action_evaluator_por_decisao.md): baseline/contextual separados da comparação PPO/contextual e cobertura de candidatos.",
         "- [Comparação contextual PPO × Evaluator](audit_comparacao_contextual_ppo_evaluator.md): alinhamento de estado, conjuntos de ações legais, divergências e resultados ex-post sem causalidade.",
         "- [Reconciliação de métricas](audit_reconciliacao_metricas.md): escopo de sequências, pareamento, identidades e disponibilidade do Evaluator.",
-        "- [Proveniência do treinamento](audit_proveniencia_treinamento.md): vínculo entre checkpoint, artifact manifest e run manifest da sessão.",
+        "- [Resultado final da sessão](audit_resultado_sessao.md): último snapshot por jogador, eliminação, HP, colocação e alive_player_ids.",
+        "- [Proveniência do treinamento](audit_proveniencia_treinamento.md): checkpoint, manifests e identidade Git da origem.",
         "- [Performance da auditoria](audit_performance.md): duração, throughput, entradas e pico de memória por etapa.",
         "- [Strategic Planner por decisão](audit_strategic_planner.md): payload nativo e correlação por identidade do jogador.",
         "- [Economic Controller por decisão](audit_economia.md): postura, evidência e execução nativa.",
@@ -4433,6 +4453,7 @@ def _run_main() -> int:
         repository_root / "viewer" / "integrated_audit.py",
         repository_root / "viewer" / "contextual_ppo_evaluator_audit.py",
         repository_root / "viewer" / "audit_metric_reconciliation.py",
+        repository_root / "viewer" / "session_result_reconciliation.py",
         repository_root / "viewer" / "audit_training_provenance.py",
         repository_root / "viewer" / "composition_diagnostics.py",
         repository_root / "viewer" / "planner_controller_audit.py",
@@ -4994,6 +5015,25 @@ def _run_main() -> int:
     markdown_documents["audit_reconciliacao_metricas.md"] = (
         format_metric_reconciliation(metric_reconciliation)
     )
+
+    try:
+        from viewer.session_result_reconciliation import (
+            build_session_result_reconciliation, format_session_result_reconciliation,
+        )
+    except ImportError:
+        from session_result_reconciliation import (
+            build_session_result_reconciliation, format_session_result_reconciliation,
+        )
+    session_result_reconciliation = build_session_result_reconciliation(
+        report.get("team_progression_metrics"), session_metadata=report.get("session_metadata")
+    )
+    report["session_result_reconciliation"] = session_result_reconciliation
+    markdown_documents["audit_resultado_sessao.md"] = (
+        format_session_result_reconciliation(session_result_reconciliation)
+    )
+    for finding in session_result_reconciliation.get("issues", []):
+        add_issue(report, "HIGH", finding["code"], "Sessão", "?", None,
+                  finding["message"], finding.get("evidence"))
 
     # Canonical end-to-end decision trace. Context records are replayed from
     # their verified partition manifest; the trace does not infer matches from

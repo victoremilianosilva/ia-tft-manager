@@ -80,6 +80,7 @@ def audit_training_provenance(
         "session_checkpoint_sha256": expected_checkpoint_sha,
         "artifact_manifest": None,
         "run_manifest": None,
+        "source_identity": None,
         "checkpoint_hash_verified": False,
         "errors": [],
         "warnings": [],
@@ -197,6 +198,42 @@ def audit_training_provenance(
         if not run_manifest_file.is_file():
             raise FileNotFoundError("artifact_manifest run_manifest_file não existe")
         result["run_manifest"] = str(run_manifest_file)
+        run_manifest_document = _load_json(run_manifest_file)
+        source = run_manifest_document.get("source")
+        if isinstance(source, dict):
+            source_fields = {key: source.get(key) for key in (
+                "revision", "tree_oid", "working_tree_dirty", "tracked_diff_sha256"
+            )}
+            source_errors = []
+            for field in ("revision", "tree_oid"):
+                value = source_fields[field]
+                if value is not None and (
+                    not isinstance(value, str) or len(value) != 40
+                    or any(char not in "0123456789abcdef" for char in value.casefold())
+                ):
+                    source_errors.append(f"source.{field} inválido")
+            diff_hash = source_fields["tracked_diff_sha256"]
+            if diff_hash is not None and (
+                not isinstance(diff_hash, str) or len(diff_hash) != 64
+                or any(char not in "0123456789abcdef" for char in diff_hash.casefold())
+            ):
+                source_errors.append("source.tracked_diff_sha256 inválido")
+            if source_fields["working_tree_dirty"] is not None and not isinstance(source_fields["working_tree_dirty"], bool):
+                source_errors.append("source.working_tree_dirty inválido")
+            source_fields["status"] = (
+                "invalid" if source_errors else
+                "complete" if all(source_fields[key] is not None for key in (
+                    "revision", "tree_oid", "working_tree_dirty", "tracked_diff_sha256"
+                )) else "partial"
+            )
+            source_fields["errors"] = source_errors
+            result["source_identity"] = source_fields
+            result["errors"].extend(source_errors)
+        else:
+            result["source_identity"] = {"status": "not_recorded"}
+            result["warnings"].append(
+                "O run manifest não contém source identity; commit, dirty tree e diff hash de origem não podem ser verificados."
+            )
         expected_run_sha = artifact.get("run_manifest_sha256")
         actual_run_sha = _sha256_file(run_manifest_file)
         if expected_run_sha != actual_run_sha:
@@ -285,6 +322,20 @@ def format_training_provenance(audit: dict[str, Any]) -> str:
         "",
     ]
     lines.extend(f"- {item}" for item in audit.get("errors", []) or ["Nenhum erro detectado na cadeia disponível."])
+    source = audit.get("source_identity") or {}
+    lines.extend([
+        "",
+        "## Identidade Git da origem do treinamento",
+        "",
+        f"- Estado: {source.get('status', 'not_recorded')}.",
+        f"- Commit/revision: {source.get('revision') or 'indisponível'}.",
+        f"- Tree OID: {source.get('tree_oid') or 'indisponível'}.",
+        f"- Working tree dirty: {source.get('working_tree_dirty') if source.get('working_tree_dirty') is not None else 'indisponível'}.",
+        f"- SHA-256 do diff rastreado: {source.get('tracked_diff_sha256') or 'indisponível'}.",
+        "",
+        "Dirty flag e diff hash descrevem o checkout no momento do treinamento, conforme o run manifest; não são inferidos do checkout usado para gerar esta auditoria.",
+    ])
+    lines.extend(f"- {item}" for item in source.get("errors", []))
     lines.extend(["", "## Limitações e avisos", ""])
     lines.extend(f"- {item}" for item in audit.get("warnings", []) or ["Nenhuma limitação adicional registrada."])
     lines.extend([
