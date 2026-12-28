@@ -175,3 +175,88 @@ def test_composition_pairs_lives_and_interest_are_captured_as_decision_time_evid
     assert result["pair_evidence"]["unit_b"] == 2
     assert result["remaining_lives"] == 34
     assert result["interest_evidence"] == 5
+
+
+def test_economic_audit_correlates_policy_source_only_by_unique_native_trace_identity():
+    from viewer.audit_context_export import build_economic_decision_audit
+
+    decision = {
+        "player": "Jogador 1", "round": 12, "step": 8,
+        "player_decision_sequence": 14, "decision_sequence": 90,
+        "engine_match_id": "engine-match-a", "engine_instance_id": "engine-1",
+        "action_name": "PASS", "strategy": "PRESERVE_WIN_STREAK",
+        "source_payload": {"action_source": "policy", "execution_status": "executed"},
+        "decision_context": {"gold": 80, "hp": 70, "action_masks": _masks(),
+                             "shop_candidates": []},
+    }
+    trace = {
+        "identity": {"match_id": "session-a", "player_id": 0, "round": 12,
+                     "player_decision_sequence": 14, "engine_match_id": "engine-match-a",
+                     "decision_sequence": 90, "engine_instance_id": "engine-1"},
+        "status": {"action_context": "matched"},
+        "ppo": {"action_source": "policy", "proposed_action": "PASS",
+                "executed_action": "PASS", "execution_status": "executed"},
+    }
+    audit = build_economic_decision_audit({
+        "session_metadata": {"match_id": "session-a"},
+        "decision_timeline": [decision],
+        "end_to_end_decision_trace": {"records": [trace]},
+    })
+    record = audit["records"][0]
+    assert audit["policy_action_count"] == 1
+    assert record["trace_correlation_status"] == "matched_exact_native_identity"
+    assert record["action_source"] == "policy"
+    assert record["execution_status"] == "executed"
+    assert record["policy_action_confirmed"] is True
+    assert record["trace_action_match"] is True
+
+
+def test_economic_audit_does_not_promote_source_hints_without_exact_trace_identity():
+    from viewer.audit_context_export import build_economic_decision_audit
+
+    audit = build_economic_decision_audit({
+        "session_metadata": {"match_id": "session-a"},
+        "decision_timeline": [{
+            "player": "Jogador 1", "round": 12, "step": 8,
+            "action_name": "PASS", "action_source": "policy",
+            "execution_status": "executed", "source_payload": {
+                "action_source": "policy", "execution_status": "executed",
+            },
+            "decision_context": {"gold": 80, "action_masks": _masks()},
+        }],
+        "end_to_end_decision_trace": {"records": []},
+    })
+    record = audit["records"][0]
+    assert audit["policy_action_count"] == 0
+    assert record["trace_correlation_status"] == "identity_unavailable"
+    assert record["policy_action_confirmed"] is False
+    assert record["action_source"] is None
+    assert record["source_hint_unverified"] == "policy"
+
+
+def test_economic_audit_marks_duplicate_native_trace_identity_ambiguous():
+    from viewer.audit_context_export import build_economic_decision_audit
+
+    decision = {
+        "player": "Jogador 1", "round": 12, "player_decision_sequence": 14,
+        "decision_sequence": 90, "engine_match_id": "engine-match-a",
+        "action_name": "PASS", "source_payload": {"action_source": "policy"},
+        "decision_context": {"gold": 80, "action_masks": _masks()},
+    }
+    trace = {
+        "identity": {"match_id": "session-a", "player_id": 0, "round": 12,
+                     "player_decision_sequence": 14, "engine_match_id": "engine-match-a",
+                     "decision_sequence": 90},
+        "status": {"action_context": "matched"},
+        "ppo": {"action_source": "policy", "proposed_action": "PASS",
+                "executed_action": "PASS"},
+    }
+    audit = build_economic_decision_audit({
+        "session_metadata": {"match_id": "session-a"},
+        "decision_timeline": [decision],
+        "end_to_end_decision_trace": {"records": [trace, dict(trace)]},
+    })
+    record = audit["records"][0]
+    assert audit["trace_correlation"]["duplicate_trace_identity_count"] == 1
+    assert record["trace_correlation_status"] == "ambiguous_trace_identity"
+    assert record["policy_action_confirmed"] is False

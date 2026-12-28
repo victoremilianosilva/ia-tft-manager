@@ -461,6 +461,77 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
     return docs
 
 
+def _economic_trace_identity(decision: dict, report: dict) -> tuple | None:
+    """Return a complete native identity; never join by time, row order, or proximity."""
+    payload = _dict(decision.get("source_payload"))
+    identity = _dict(decision.get("identity"))
+    player_raw = decision.get("player_id", payload.get("player_id", identity.get("player_id")))
+    if player_raw is None:
+        label = str(decision.get("player") or "")
+        match = re.fullmatch(r"\s*Jogador\s*(\d+)\s*", label, re.I)
+        if match:
+            # Viewer player labels are 1-based; trace player_id is native 0-based.
+            player_raw = int(match.group(1)) - 1
+    if isinstance(player_raw, bool) or not isinstance(player_raw, int):
+        return None
+    match_id = decision.get("match_id", payload.get("match_id"))
+    if match_id is None:
+        match_id = _dict(report.get("session_metadata")).get("match_id")
+    round_value = decision.get("round", identity.get("round"))
+    try:
+        round_value = int(round_value)
+    except (TypeError, ValueError):
+        return None
+    player_sequence = decision.get(
+        "player_decision_sequence",
+        payload.get("player_decision_sequence", identity.get("player_decision_sequence")),
+    )
+    engine_match = decision.get("engine_match_id", payload.get("engine_match_id", identity.get("engine_match_id")))
+    if engine_match is None:
+        engine_match = decision.get("episode_id", payload.get("episode_id", identity.get("episode_id")))
+    decision_sequence = decision.get("decision_sequence", payload.get("decision_sequence", identity.get("decision_sequence")))
+    if (match_id is None or type(player_sequence) is not int or player_sequence < 0
+            or engine_match is None or type(decision_sequence) is not int or decision_sequence < 0):
+        return None
+    engine_instance = decision.get(
+        "engine_instance_id",
+        payload.get("engine_instance_id", identity.get("engine_instance_id")),
+    )
+    return (
+        str(match_id), player_raw, round_value, player_sequence, str(engine_match),
+        decision_sequence, str(engine_instance) if engine_instance is not None else None,
+    )
+
+
+def _economic_trace_index(report: dict) -> tuple[dict[tuple, dict | None], int]:
+    """Index only unique, complete native-v2 trace identities; duplicates stay ambiguous."""
+    index: dict[tuple, dict | None] = {}
+    duplicates = 0
+    trace = _dict(report.get("end_to_end_decision_trace"))
+    for record in _iter(trace.get("records")):
+        if not isinstance(record, dict):
+            continue
+        identity = _dict(record.get("identity"))
+        key = (
+            identity.get("match_id"), identity.get("player_id"), identity.get("round"),
+            identity.get("player_decision_sequence"), identity.get("engine_match_id"),
+            identity.get("decision_sequence"), identity.get("engine_instance_id"),
+        )
+        if (any(value is None for value in key) or type(key[1]) is not int
+                or type(key[2]) is not int or type(key[3]) is not int or type(key[5]) is not int):
+            continue
+        normalized = (
+            str(key[0]), key[1], key[2], key[3], str(key[4]), key[5],
+            str(key[6]) if key[6] is not None else None,
+        )
+        if normalized in index:
+            index[normalized] = None
+            duplicates += 1
+        else:
+            index[normalized] = record
+    return index, duplicates
+
+
 def build_economic_decision_audit(report: dict) -> dict[str, Any]:
     """Audit economic alternatives for every persisted decision, preserving gaps."""
     try:
@@ -470,6 +541,8 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
     records = []
     status_counts: Counter[str] = Counter()
     policy_count = forced_count = 0
+    trace_index, duplicate_trace_identity_count = _economic_trace_index(report)
+    correlation_counts: Counter[str] = Counter()
     for decision in _iter(report.get("decision_timeline")):
         if not isinstance(decision, dict):
             continue
@@ -479,8 +552,42 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
         econ = _dict(decision.get("economic_diagnostics"))
         masks = context.get("action_masks", decision.get("action_masks", payload.get("action_masks")))
         candidates = context.get("shop_candidates", decision.get("shop_candidates", payload.get("shop_candidates")))
-        source = decision.get("action_source", payload.get("action_source"))
-        execution = decision.get("execution_status", payload.get("execution_status"))
+        # Source/execution provenance is authoritative only when this event
+        # matches one unique native-v2 trace identity. Local payload hints remain
+        # visible but cannot promote an unmatched event to PPO-confirmed.
+        identity_key = _economic_trace_identity(decision, report)
+        trace_record = trace_index.get(identity_key) if identity_key is not None else None
+        if identity_key is None:
+            correlation_status = "identity_unavailable"
+        elif identity_key not in trace_index:
+            correlation_status = "no_exact_trace_match"
+        elif trace_record is None:
+            correlation_status = "ambiguous_trace_identity"
+        else:
+            correlation_status = "matched_exact_native_identity"
+        correlation_counts[correlation_status] += 1
+        trace_ppo = _dict(_dict(trace_record).get("ppo")) if isinstance(trace_record, dict) else {}
+        trace_status = _dict(_dict(trace_record).get("status")) if isinstance(trace_record, dict) else {}
+        source_hint = decision.get("action_source", payload.get("action_source"))
+        execution_hint = decision.get("execution_status", payload.get("execution_status"))
+        source = trace_ppo.get("action_source") if correlation_status == "matched_exact_native_identity" else None
+        if source is None and correlation_status == "matched_exact_native_identity":
+            source = source_hint
+        proposed_action = trace_ppo.get("proposed_action") or trace_ppo.get("action")
+        executed_action = trace_ppo.get("executed_action")
+        selected_name = decision.get("action_name", decision.get("action"))
+        action_matches_trace = (
+            proposed_action is not None and executed_action is not None
+            and str(proposed_action).casefold() == str(executed_action).casefold()
+            and selected_name is not None
+            and str(selected_name).casefold() == str(executed_action).casefold()
+        )
+        execution = (
+            "executed" if correlation_status == "matched_exact_native_identity"
+            and source is not None and str(source).casefold() in {"policy", "ppo"}
+            and action_matches_trace and trace_status.get("action_context") == "matched"
+            else "unconfirmed"
+        )
         result = audit_economic_alternatives(
             gold=context.get("gold", before.get("gold", econ.get("gold_before"))),
             hp=context.get("hp", context.get("health", before.get("hp"))),
@@ -503,6 +610,18 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
             "step": decision.get("step"),
             "player_decision_sequence": decision.get("player_decision_sequence"),
             "decision_sequence": decision.get("decision_sequence"),
+            "engine_match_id": decision.get("engine_match_id", payload.get("engine_match_id")),
+            "episode_id": decision.get("episode_id", payload.get("episode_id")),
+            "engine_instance_id": decision.get("engine_instance_id", payload.get("engine_instance_id")),
+            "match_id": decision.get("match_id", payload.get("match_id", _dict(report.get("session_metadata")).get("match_id"))),
+            "decision_id": decision.get("decision_id", payload.get("decision_id")),
+            "trace_correlation_status": correlation_status,
+            "trace_action_source": source,
+            "trace_proposed_action": proposed_action,
+            "trace_executed_action": executed_action,
+            "trace_action_match": action_matches_trace,
+            "source_hint_unverified": source_hint,
+            "execution_hint_unverified": execution_hint,
             "action_source": source, "execution_status": execution,
         })
         records.append(result)
@@ -516,7 +635,15 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
         "decision_count": len(records), "policy_action_count": policy_count,
         "forced_or_fallback_count": forced_count, "status_counts": dict(status_counts),
         "records": records,
+        "trace_correlation": {
+            "status_counts": dict(correlation_counts),
+            "unique_native_trace_identity_count": sum(value is not None for value in trace_index.values()),
+            "duplicate_trace_identity_count": duplicate_trace_identity_count,
+            "source_classification_rule": "action_source/execution are trusted only after a unique complete native-v2 identity match; unmatched payload hints are preserved as unverified",
+        },
         "limitations": [
+            "Decision events are not correlated to trace rows by timestamp, player order, or neighboring sequence; incomplete or ambiguous native identities remain unconfirmed.",
+            "The decision timeline and end-to-end trace may have different coverage; unmatched counts are reported rather than filled by inference.",
             "Gain/strength/risk are reported only when captured in decision context; no synthetic estimates are inferred.",
             "Evaluator/controller recommendations are not inputs or labels.",
         ],
@@ -531,6 +658,9 @@ def format_economic_decision_audit_markdown(audit: dict[str, Any]) -> str:
         f"- Ações PPO confirmadas: **{audit.get('policy_action_count', 0)}**.",
         f"- Ações forced/fallback identificadas: **{audit.get('forced_or_fallback_count', 0)}**.",
         f"- Cobertura/status: {_cell(audit.get('status_counts'), 600)}.",
+        f"- Correlação exata com trilha nativa: {_cell(_dict(audit.get('trace_correlation')).get('status_counts'), 600)}.",
+        f"- Identidades duplicadas na trilha: {_cell(_dict(audit.get('trace_correlation')).get('duplicate_trace_identity_count'))}; registros de trilha únicos: {_cell(_dict(audit.get('trace_correlation')).get('unique_native_trace_identity_count'))}.",
+        "- Source/execution só são confirmados após correspondência única de identidade nativa; hints sem match são exibidos como não verificados.",
         "- Diagnóstico observacional; não altera RewardManager, policy, masks ou treino.",
         "- Evaluator/Controller permanecem fora das entradas e dos alvos.", "",
     ]
@@ -539,7 +669,9 @@ def format_economic_decision_audit_markdown(audit: dict[str, Any]) -> str:
             continue
         lines += [
             f"## Player {_cell(record.get('player'))} · round {_cell(record.get('round'))} · step {_cell(record.get('step'))} · seq {_cell(record.get('player_decision_sequence'))}",
-            f"- Ação/source/status: {_cell(record.get('selected_action'))} / {_cell(record.get('action_source'))} / {_cell(record.get('execution_status'))}; PPO confirmada={_cell(record.get('policy_action_confirmed'))}.",
+            f"- Identidade nativa: match={_cell(record.get('match_id'))}; engine_match/episode={_cell(record.get('engine_match_id'))}/{_cell(record.get('episode_id'))}; engine_instance={_cell(record.get('engine_instance_id'))}; decision_sequence={_cell(record.get('decision_sequence'))}; decision_id={_cell(record.get('decision_id'))}.",
+            f"- Correlação de trilha={_cell(record.get('trace_correlation_status'))}; source/execution={_cell(record.get('action_source'))}/{_cell(record.get('execution_status'))}; proposta/execução={_cell(record.get('trace_proposed_action'))}/{_cell(record.get('trace_executed_action'))}; match={_cell(record.get('trace_action_match'))}; PPO confirmada={_cell(record.get('policy_action_confirmed'))}.",
+            f"- Hints não verificados da origem/evento={_cell(record.get('source_hint_unverified'))}/{_cell(record.get('execution_hint_unverified'))}.",
             f"- Estratégia={_cell(record.get('strategy'))}; ouro={_cell(record.get('gold'))}; acima do cap={_cell(record.get('gold_above_interest_cap'))}; HP={_cell(record.get('hp'))}; urgência={_cell(record.get('hp_urgency'))}; nível/XP/alvo={_cell(record.get('level'))}/{_cell(record.get('xp'))}/{_cell(record.get('target_level'))}.",
             f"- Ações legais={_cell(record.get('legal_action_types'))}; custo referência={_cell(record.get('selected_action_cost_reference'))}; força medida={_cell(record.get('measured_strength_delta'))}; custo oportunidade={_cell(record.get('opportunity_cost_evidence'))}.",
             f"- Ganho esperado={_cell(record.get('expected_gain'))}; risco={_cell(record.get('risk'))}; motivo={_cell(record.get('decision_reason'))}; streak={_cell(record.get('streak_posture'))}; transição rodada={_cell(record.get('round_transition'))}.",
