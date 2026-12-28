@@ -45,6 +45,9 @@ def _record(
 ):
     strategy_id = STRATEGY_CHOICES.index(strategy)
     numeric = [0.0] * SEMANTIC_NUMERIC_DIM
+    numeric[0] = hp / 100.0
+    numeric[8] = win_streak / 10.0
+    numeric[9] = loss_streak / 10.0
     numeric[5] = gold / 200.0
     numeric[10] = gold / 200.0
     numeric[11] = min(gold // 10, 5) / 5.0
@@ -173,6 +176,18 @@ def _record(
                 "transition": True,
                 "strategy_log_probability": -1.0,
                 "strategy_context": [0.25, 0.1],
+                "head_identity": {
+                    "player_id": player, "round": round_number,
+                    "player_decision_sequence": sequence,
+                    "engine_instance_id": "engine-a", "episode_id": 77,
+                },
+                "strategy_mask": [True, True, True, True, True],
+                "strategy_pre_mask_logits": [0.1, 0.7, 0.3, 0.2, 0.0],
+                "strategy_logits": [0.1, 0.7, 0.3, 0.2, 0.0],
+                "strategy_probabilities": [0.1, 0.4, 0.2, 0.2, 0.1],
+                "strategy_head_input_contract": "tft.ppo.strategy-head-input.v1",
+                "strategy_head_input": [0.1, 0.2, 1.0, 0.0, 0.0, 0.0, 0.0],
+                "strategy_recurrent_features": [0.1, 0.2],
                 "action_policy_conditioning": True,
             },
             "composition_plan": {
@@ -942,3 +957,80 @@ def test_accumulation_investment_is_inconclusive_when_target_level_evidence_is_m
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
 
     assert row["strategy_economic_assessment"]["status"] == "investment_opportunity_evidence_incomplete"
+
+
+def test_strategy_context_reconciliation_matches_same_decision_native_facts_and_scores():
+    record = _record(
+        strategy="PRESERVE_WIN_STREAK", hp=35, win_streak=0, loss_streak=4,
+    )
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    reconciliation = row["strategy_context_reconciliation"]
+
+    assert reconciliation["status"] == "consistent"
+    assert reconciliation["identity_status"] == "complete"
+    assert reconciliation["facts"]["hp"]["semantic_value"] == pytest.approx(0.35)
+    assert reconciliation["facts"]["win_streak"]["native_value"] == 0
+    assert reconciliation["facts"]["loss_streak"]["native_value"] == 4
+    head = reconciliation["strategy_head"]
+    assert head["status"] == "validated"
+    assert head["selected_minus_best_legal_logit"] == pytest.approx(0.4)
+    assert head["mask"] == [True] * len(STRATEGY_CHOICES)
+    assert "not_probability" in head["margin_semantics"]
+
+
+def test_strategy_context_reconciliation_distinguishes_projection_contradiction():
+    record = _record(hp=70, win_streak=0, loss_streak=0)
+    record["ppo"]["policy_input"]["semantic_state"]["numeric"][0] = 0.12
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    reconciliation = row["strategy_context_reconciliation"]
+
+    assert reconciliation["status"] == "contradiction_confirmed"
+    assert reconciliation["mismatched_facts"] == ["hp"]
+
+
+def test_strategy_context_reconciliation_marks_identity_mismatch_as_stale():
+    record = _record()
+    record["ppo"]["strategy_decision"]["head_identity"]["player_decision_sequence"] = 99
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_context_reconciliation"]["status"] == "stale"
+    assert row["strategy_context_reconciliation"]["identity_mismatches"] == [
+        "player_decision_sequence"
+    ]
+
+
+def test_strategy_context_reconciliation_separates_missing_and_invalid_semantic_context():
+    missing = _record()
+    missing["ppo"]["semantic_input"]["valid"] = False
+    invalid = _record()
+    invalid["ppo"]["policy_input"]["semantic_state"]["numeric"][8] = float("nan")
+    audit = build_excess_gold_audit({"records": [missing, invalid]})
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_context_reconciliation"]["status"] == "invalid"
+    assert rows[1]["strategy_context_reconciliation"]["status"] == "invalid"
+
+
+def test_strategy_context_reconciliation_reports_missing_context_when_head_identity_absent():
+    record = _record()
+    record["ppo"]["strategy_decision"].pop("head_identity")
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_context_reconciliation"]["status"] == "context_missing"
+
+
+def test_excess_gold_report_includes_strategy_fact_and_logit_reconciliation():
+    record = _record(strategy="PRESERVE_WIN_STREAK", hp=35, win_streak=0, loss_streak=4)
+    audit = build_excess_gold_audit({"records": [record]})
+    report = format_excess_gold_audit(audit)
+
+    assert "Reconciliação da estratégia ativa com fatos entregues à policy" in report
+    assert "selected−melhor legal" in report
+    assert "loss_streak_ge_2" in report
+    assert "logit_score_difference_not_probability_or_causal_attribution" in report or (
+        "não é atribuição causal" in report
+    )
