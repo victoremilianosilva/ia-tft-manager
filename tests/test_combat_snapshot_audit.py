@@ -157,6 +157,27 @@ def test_unit_intents_are_bound_to_snapshot_identity_and_expose_position_coverag
     assert "row': 2" in rendered
 
 
+def test_unit_intents_ingest_native_board_positions():
+    record = {
+        "match_id": "session-a", "player_id": 1, "round": 6, "sequence": 120,
+        "composition_id": "comp-b", "composition_version": 3,
+        "diagnostics": {"unit_intentions": [{
+            "champion_id": 8, "intent": "KEEP", "on_board": True,
+            "board_positions": [
+                {"slot": 0, "row": 0, "column": 0, "layout": "row_major_4x7"},
+                {"slot": 8, "row": 1, "column": 1, "layout": "row_major_4x7"},
+            ],
+        }]},
+    }
+    report = audit_diagnostic_records([record])
+    item = report["unique_intents"][0]
+    assert item["position_status"] == "available"
+    assert item["position"] == [
+        {"slot": 0, "row": 0, "column": 0, "layout": "row_major_4x7"},
+        {"slot": 8, "row": 1, "column": 1, "layout": "row_major_4x7"},
+    ]
+
+
 def test_unit_intents_keep_missing_position_and_stale_snapshot_explicit():
     record = {
         "schema_version": 3,
