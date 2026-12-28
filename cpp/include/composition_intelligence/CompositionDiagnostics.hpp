@@ -50,7 +50,7 @@ struct CompositionDiagnosticSnapshot {
             {"availability_reason", availability_reason},
             {"classification", {
                 {"observed", {"source_metadata", "economic_evidence", "board_evidence", "item_evidence",
-                              "owned_units", "round", "outcome_observation"}},
+                              "owned_units", "unit_board_positions", "round", "outcome_observation"}},
                 {"inferred", {"composition_decision", "transition_plan", "unit_intentions",
                               "lineup_plan", "action_recommendation"}},
                 {"correlated", {"recommendation_to_later_outcome"}}
