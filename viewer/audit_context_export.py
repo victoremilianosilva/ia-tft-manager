@@ -506,7 +506,7 @@ def build_economic_decision_audit(report: dict) -> dict[str, Any]:
         })
         records.append(result)
         status_counts[result["status"]] += 1
-        if result["policy_action_confirmed"]:
+        if result.get("policy_action_confirmed") is True:
             policy_count += 1
         elif str(source or "").casefold() in {"forced", "fallback", "forced_or_fallback", "heuristic", "environment"}:
             forced_count += 1
