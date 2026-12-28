@@ -260,6 +260,9 @@ def audit_diagnostic_records(
                 else "available"
             )
             position = unit.get("position", unit.get("board_position"))
+            if position is None:
+                positions = unit.get("board_positions")
+                position = positions if isinstance(positions, list) and positions else None
             position_status = (
                 "available" if position is not None
                 else "unavailable" if unit.get("on_board") is True
