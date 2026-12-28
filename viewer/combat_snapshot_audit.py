@@ -27,6 +27,10 @@ def _identity(snapshot: dict) -> dict:
         "lobby_id": snapshot.get("lobby_id"),
         "engine_instance_id": snapshot.get("engine_instance_id"),
         "episode_id": snapshot.get("episode_id"),
+        "schema_version": _first(snapshot, "schema_version", "contract_version"),
+        "source": _first(snapshot, "source", "source_namespace", "producer"),
+        "snapshot_sequence": snapshot.get("snapshot_sequence"),
+        "timestamp_unix_ms": snapshot.get("timestamp_unix_ms"),
     }
 
 
@@ -131,6 +135,16 @@ def audit_combat_snapshot_records(records: Iterable[dict]) -> dict:
                 "reason": reason,
                 "expected_identity": expected,
                 "snapshot_identity": identity,
+                "snapshot_metadata": ({
+                    "source": identity.get("source"),
+                    "schema_version": identity.get("schema_version"),
+                    "snapshot_sequence": identity.get("snapshot_sequence"),
+                    "timestamp_unix_ms": identity.get("timestamp_unix_ms"),
+                    "metadata_status": (
+                        "complete" if identity.get("source") is not None and identity.get("schema_version") is not None
+                        else "partial_or_unavailable"
+                    ),
+                } if identity is not None else None),
             })
     total = sum(counts.values())
     return {
@@ -144,6 +158,7 @@ def audit_combat_snapshot_records(records: Iterable[dict]) -> dict:
         "correlation_policy": "exact_native_identity_only_no_temporal_proximity_fallback",
         "limitations": [
             "A matched snapshot proves identity correlation, not tactical-model accuracy.",
+            "Snapshot source, schema version and logical timestamp are reported as metadata; absent metadata is not synthesized.",
             "Missing lobby/engine/decision identity remains missing; no identity is synthesized.",
             "Combat evidence and Evaluator recommendations remain diagnostic-only and are not PPO inputs or training labels.",
         ],
