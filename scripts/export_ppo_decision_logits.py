@@ -372,7 +372,6 @@ def _validate_action_distribution(
         if selected_p is None:
             selected_p = expected
         if deterministic is True and legal_mask:
-            best = max(index for index, allowed in enumerate(mask) if allowed)
             best = max((index for index, allowed in enumerate(mask) if allowed),
                        key=lambda index: float(logits[index]))
             if selected != best:
@@ -382,9 +381,12 @@ def _validate_action_distribution(
     if effective is not None:
         entropy = -sum(float(p) * math.log(float(p)) for p in effective if float(p) > 0.0)
     return {
-        "status": "invalid" if errors else (
-            "valid" if persisted_valid else "probabilities_reconstructed"
-        ) if effective is not None and derived is not None else "incomplete",
+        "status": (
+            "incomplete" if not legal_mask or derived is None or effective is None
+            else "invalid" if errors
+            else "valid" if persisted_valid
+            else "probabilities_reconstructed"
+        ),
         "errors": errors,
         "probability_source": source,
         "softmax_max_abs_error": (
