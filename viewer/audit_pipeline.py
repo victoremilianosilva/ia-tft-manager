@@ -603,37 +603,82 @@ def export_existing_context_markdown(session_root: str | Path) -> dict:
 
 
 def _write_ppo_export_manifest(export_dir: Path) -> dict:
-    """Hash the compact PPO export without loading the full JSONL into memory."""
-    files = []
+    """Hash publishable Markdown and describe raw local-only evidence without embedding it."""
+    published_files = []
+    local_artifacts = []
     for path in sorted(export_dir.rglob("*")):
         if path.is_symlink():
             raise ValueError(f"Link simbólico não permitido na exportação PPO: {path}")
         if not path.is_file() or path.name == "ppo_export_manifest.md":
             continue
-        if path.suffix.casefold() not in {".md", ".jsonl"}:
+        suffix = path.suffix.casefold()
+        if suffix not in {".md", ".jsonl"}:
             raise ValueError(f"Formato não permitido na exportação PPO: {path.name}")
         digest = hashlib.sha256()
         size_bytes = 0
+        record_count = 0
         with path.open("rb") as stream:
             while chunk := stream.read(1024 * 1024):
                 digest.update(chunk)
                 size_bytes += len(chunk)
-        files.append({"path": path.relative_to(export_dir).as_posix(),
-                      "size_bytes": size_bytes, "sha256": digest.hexdigest()})
-    if not files:
+                if suffix == ".jsonl":
+                    record_count += chunk.count(b"\\n")
+                    if not chunk.endswith(b"\\n"):
+                        record_count = record_count
+        item = {
+            "path": path.relative_to(export_dir).as_posix(),
+            "size_bytes": size_bytes,
+            "sha256": digest.hexdigest(),
+        }
+        if suffix == ".jsonl":
+            # The exporter writes one newline-terminated JSON object per record.
+            local_artifacts.append({**item, "record_count": record_count, "storage": "local_only"})
+        else:
+            published_files.append(item)
+    if not published_files and not local_artifacts:
         raise ValueError("A exportação PPO não produziu artefatos.")
-    lines = ["# Manifesto da exportação PPO", "",
-             f"- Arquivos: {len(files)}",
-             f"- Tamanho total: {sum(item['size_bytes'] for item in files)} bytes",
-             "- Integridade: SHA-256 por arquivo; JSONL/Markdown somente.", "",
-             "| Arquivo | Bytes | SHA-256 |", "|---|---:|---|"]
-    lines.extend(f"| {item['path']} | {item['size_bytes']} | {item['sha256']} |" for item in files)
+    published_bytes = sum(item["size_bytes"] for item in published_files)
+    local_bytes = sum(item["size_bytes"] for item in local_artifacts)
+    lines = [
+        "# Manifesto da exportação PPO",
+        "",
+        f"- Arquivos Markdown versionáveis: {len(published_files)}",
+        f"- Tamanho Markdown versionável: {published_bytes} bytes",
+        "- Formato de publicação: somente Markdown; evidências brutas permanecem locais.",
+        "- Schema e cobertura dos registros: [ppo_decision_logits.md](ppo_decision_logits.md).",
+        "",
+        "| Relatório | Bytes | SHA-256 |",
+        "|---|---:|---|",
+    ]
+    lines.extend(
+        f"| {item['path']} | {item['size_bytes']} | {item['sha256']} |"
+        for item in published_files
+    )
+    lines.extend([
+        "",
+        "## Evidências locais não versionadas",
+        "",
+        f"- Arquivos brutos: {len(local_artifacts)}",
+        f"- Tamanho bruto total: {local_bytes} bytes",
+        "",
+        "| Artefato local | Registros | Bytes | SHA-256 |",
+        "|---|---:|---:|---|",
+    ])
+    lines.extend(
+        f"| {item['path']} | {item['record_count']} | {item['size_bytes']} | {item['sha256']} |"
+        for item in local_artifacts
+    )
     target = export_dir / "ppo_export_manifest.md"
     temporary = target.with_name(target.name + ".tmp")
-    temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    temporary.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
     temporary.replace(target)
-    return {"file_count": len(files), "total_bytes": sum(item["size_bytes"] for item in files), "files": files}
-
+    return {
+        "file_count": len(published_files),
+        "total_bytes": published_bytes,
+        "files": published_files,
+        "local_artifacts": local_artifacts,
+        "local_artifact_bytes": local_bytes,
+    }
 
 def _generate_ppo_export(session_root: Path, export_dir: Path) -> dict:
     """Export persisted decision-time PPO evidence; never recompute policy data."""
