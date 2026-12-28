@@ -35,3 +35,38 @@ def test_recursively_redacts_report_strings_without_mutating_source():
     assert "<LOCAL_PATH>" in result["diagnostic"]
     assert result["duration"] == 12.5
     assert "alice" in source["command"][0]
+
+
+
+def test_training_provenance_markdown_redacts_checkpoint_path():
+    from viewer.audit_training_provenance import format_training_provenance
+
+    report = format_training_provenance({
+        "status": "not_linked",
+        "checkpoint_path": r"C:\\Users\\alice\\Desktop\\repo\\checkpoint.pt",
+        "errors": [],
+        "warnings": [],
+        "source_identity": {"status": "not_recorded"},
+    })
+
+    assert "alice" not in report
+    assert "checkpoint.pt" in report
+    assert "<LOCAL_PATH>" in report
+
+
+def test_performance_markdown_redacts_path_in_telemetry_error():
+    from viewer.audit_runtime import format_audit_resource_metrics_markdown
+
+    report = format_audit_resource_metrics_markdown({
+        "stages": [],
+        "complete": True,
+        "telemetry_persistence": {
+            "write_failures": 1,
+            "recovered": False,
+            "last_error": r"PermissionError: C:\\Users\\alice\\AppData\\Local\\Temp\\metrics.json",
+        },
+    })
+
+    assert "alice" not in report
+    assert "metrics.json" in report
+    assert "<LOCAL_PATH>" in report
