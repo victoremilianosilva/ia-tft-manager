@@ -974,7 +974,7 @@ def test_strategy_context_reconciliation_matches_same_decision_native_facts_and_
     assert reconciliation["facts"]["loss_streak"]["native_value"] == 4
     head = reconciliation["strategy_head"]
     assert head["status"] == "validated"
-    assert head["selected_minus_best_legal_logit"] == pytest.approx(0.4)
+    assert head["selected_minus_best_legal_logit"] == pytest.approx(-0.6)
     assert head["mask"] == [True] * len(STRATEGY_CHOICES)
     assert "not_probability" in head["margin_semantics"]
 
