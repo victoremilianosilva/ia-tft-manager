@@ -225,6 +225,7 @@ public:
             if (unit.champion_id < 0 || unit.copies <= 0) continue;
             auto [entry, inserted] = owned.try_emplace(unit.champion_id, unit);
             if (inserted) {
+                entry->second.board_slots.clear();
                 merge_board_slots(entry->second, unit);
                 continue;
             }
