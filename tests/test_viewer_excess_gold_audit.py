@@ -1047,3 +1047,39 @@ def test_strategy_context_reconciliation_keeps_missing_native_fact_inconclusive(
 
     assert row["strategy_context_reconciliation"]["status"] == "context_missing"
     assert "win_streak" in row["strategy_context_reconciliation"]["missing_facts"]
+
+
+def test_strategy_audit_distinguishes_inactive_win_streak_from_missing_fact():
+    inactive = _record(strategy="PRESERVE_WIN_STREAK", win_streak=0)
+    missing = _record(strategy="PRESERVE_WIN_STREAK", win_streak=0, sequence=8)
+    missing["ppo"]["economy_context"].pop("win_streak")
+    missing["ppo"]["state_before"].pop("win_streak")
+    audit = build_excess_gold_audit([inactive, missing])
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_economic_assessment"]["status"] == "win_streak_not_active"
+    assert rows[1]["strategy_economic_assessment"]["status"] == "win_streak_context_unavailable"
+
+
+def test_emergency_assessment_separates_noncritical_hp_from_missing_hp():
+    noncritical = _record(strategy="EMERGENCY_INVESTMENT", hp=70, action="BUY")
+    missing = _record(strategy="EMERGENCY_INVESTMENT", hp=70, action="BUY", sequence=8)
+    missing["ppo"]["state_before"].pop("hp")
+    audit = build_excess_gold_audit([noncritical, missing])
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_economic_assessment"]["status"] == "emergency_context_not_established"
+    assert rows[0]["strategy_economic_assessment"]["evidence"] == ["hp_above_critical_threshold"]
+    assert rows[1]["strategy_economic_assessment"]["status"] == "emergency_context_unavailable"
+
+
+def test_loss_streak_assessment_distinguishes_inactive_streak_from_missing_fact():
+    inactive = _record(strategy="PRESERVE_LOSS_STREAK", loss_streak=0)
+    missing = _record(strategy="PRESERVE_LOSS_STREAK", loss_streak=0, sequence=8)
+    missing["ppo"]["economy_context"].pop("loss_streak")
+    missing["ppo"]["state_before"].pop("loss_streak")
+    audit = build_excess_gold_audit([inactive, missing])
+    rows = audit["by_match_player"]["match-a:player-0"]["decisions"]
+
+    assert rows[0]["strategy_economic_assessment"]["status"] == "loss_streak_not_active"
+    assert rows[1]["strategy_economic_assessment"]["status"] == "loss_streak_context_unavailable"
