@@ -277,10 +277,26 @@ def reconcile_unit_intent_execution(
     before = _unit_snapshot_index(ppo_payload.get("state_before"))
     after = _unit_snapshot_index(ppo_payload.get("state_after"))
     if before is None or after is None:
+        # Explicit unit_changes can ground an add/remove even when the full
+        # snapshots are incomplete. Otherwise keep the legacy observation label
+        # but expose snapshot_incomplete separately so it is never read as proof
+        # that the action left state unchanged.
+        changes = ppo_payload.get("unit_changes")
+        changes = changes if isinstance(changes, dict) else {}
+        key = str(champion_id)
+        added = any(
+            isinstance(item, dict) and str(item.get("champion_id")) == key
+            for item in changes.get("added", [])
+        )
+        removed = any(
+            isinstance(item, dict) and str(item.get("champion_id")) == key
+            for item in changes.get("removed", [])
+        )
+        delta = "unit_added" if added else "unit_removed" if removed else "no_matching_add_or_remove_delta_observed"
         return {
             "status": "snapshot_incomplete",
-            "delta": "not_observable",
-            "delta_source": "none",
+            "delta": delta,
+            "delta_source": "unit_changes" if added or removed else "none",
             "execution": execution,
         }
 

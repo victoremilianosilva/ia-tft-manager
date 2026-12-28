@@ -80,7 +80,7 @@ def test_incomplete_snapshot_is_distinguished_from_no_delta():
         {"champion_id": 42}, _payload({"board": []}, _state())
     )
     assert result["status"] == "snapshot_incomplete"
-    assert result["delta"] == "not_observable"
+    assert result["delta"] == "no_matching_add_or_remove_delta_observed"
 
 
 def test_missing_unit_identity_is_not_compared():
@@ -107,3 +107,14 @@ def test_selected_and_executed_action_mismatch_is_visible():
         _payload(_state(), _state(), proposed_action="BUY", executed_action="PASS"),
     )
     assert result["execution"] == "selected_executed_mismatch"
+
+
+def test_explicit_unit_changes_can_ground_delta_when_snapshots_are_incomplete():
+    payload = _payload({"gold": 10}, {"gold": 7}, unit_changes={
+        "added": [{"champion_id": 42, "uuid": "unit-a"}],
+        "removed": [],
+    })
+    result = reconcile_unit_intent_execution({"champion_id": 42}, payload)
+    assert result["status"] == "snapshot_incomplete"
+    assert result["delta"] == "unit_added"
+    assert result["delta_source"] == "unit_changes"
