@@ -350,6 +350,8 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
     elif (
         missing or not identity_complete or identity_missing
         or not semantic_vector_present or not semantic_contract_declared
+        or contract_id is None or contract_version is None
+        or semantic_input.get("valid") is not True
         or any(raw_native[name] is None for name in raw_native)
     ):
         status = "context_missing"
