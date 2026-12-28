@@ -367,24 +367,24 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
     head_status, legal_ids = "not_a_new_boundary", []
     selected_logit = competitor_logit = margin = None
     if strategy.get("boundary") is True:
-        vectors_valid = (
+        mask_valid = (
             isinstance(mask, list) and len(mask) == len(STRATEGY_CHOICES)
             and all(type(value) is bool for value in mask)
-            and isinstance(logits, list) and len(logits) == len(STRATEGY_CHOICES)
-            and all(_number(value) is not None for value in logits)
         )
-        if not vectors_valid:
+        logits_shape_valid = isinstance(logits, list) and len(logits) == len(STRATEGY_CHOICES)
+        if not mask_valid or not logits_shape_valid:
             head_status = "missing_or_invalid_mask_logits"
         elif selected_id is None or not 0 <= selected_id < len(STRATEGY_CHOICES):
             head_status = "invalid_selected_strategy"
         else:
             legal_ids = [i for i, allowed in enumerate(mask) if allowed]
-            if selected_id not in legal_ids:
+            if not legal_ids or selected_id not in legal_ids:
                 head_status = "selected_strategy_not_legal"
+            elif any(_number(logits[i]) is None for i in legal_ids):
+                head_status = "invalid_legal_strategy_logits"
             else:
                 selected_logit = _number(logits[selected_id])
                 competitors = [_number(logits[i]) for i in legal_ids if i != selected_id]
-                competitors = [value for value in competitors if value is not None]
                 if competitors:
                     competitor_logit = max(competitors)
                     margin = selected_logit - competitor_logit
@@ -418,6 +418,7 @@ def _strategy_context_reconciliation(ppo: dict, identity: dict, before: dict,
             "sampled_strategy": strategy.get("sampled_strategy"),
             "mask": mask if isinstance(mask, list) else None, "legal_strategy_ids": legal_ids,
             "logits": logits if isinstance(logits, list) else None,
+            "pre_mask_logits": strategy.get("strategy_pre_mask_logits"),
             "probabilities": probabilities if isinstance(probabilities, list) else None,
             "selected_logit": selected_logit, "strongest_legal_competitor_logit": competitor_logit,
             "selected_minus_best_legal_logit": margin,
