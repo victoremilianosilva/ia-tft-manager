@@ -43,7 +43,7 @@ def test_training_provenance_markdown_redacts_checkpoint_path():
 
     report = format_training_provenance({
         "status": "not_linked",
-        "checkpoint_path": r"C:\\Users\\alice\\Desktop\\repo\\checkpoint.pt",
+        "checkpoint_path": r"C:\Users\alice\Desktop\repo\checkpoint.pt",
         "errors": [],
         "warnings": [],
         "source_identity": {"status": "not_recorded"},
@@ -63,7 +63,7 @@ def test_performance_markdown_redacts_path_in_telemetry_error():
         "telemetry_persistence": {
             "write_failures": 1,
             "recovered": False,
-            "last_error": r"PermissionError: C:\\Users\\alice\\AppData\\Local\\Temp\\metrics.json",
+            "last_error": r"PermissionError: C:\Users\alice\AppData\Local\Temp\metrics.json",
         },
     })
 
