@@ -447,4 +447,106 @@ def build_context_markdown_documents(report: dict) -> dict[str, str]:
         "- Consulte também audit_contexto_ia.md, audit_action_evaluator_por_decisao.md, audit_economia.md, audit_sessao_integrado.md e audit_trilha_decisao_ppo.md.", "",
     ]
     docs["audit_contexto_compacto_index.md"] = "\n".join(index)
+    economic_audit = build_economic_decision_audit(report)
+    docs["audit_economia_investimento_por_decisao.md"] = format_economic_decision_audit_markdown(economic_audit)
+    report["economic_investment_audit"] = economic_audit
+    report["economic_investment_audit_metrics"] = {
+        "schema_version": economic_audit["schema_version"],
+        "status": economic_audit["status"],
+        "decision_count": economic_audit["decision_count"],
+        "policy_action_count": economic_audit["policy_action_count"],
+        "forced_or_fallback_count": economic_audit["forced_or_fallback_count"],
+        "status_counts": economic_audit["status_counts"],
+    }
     return docs
+
+
+def build_economic_decision_audit(report: dict) -> dict[str, Any]:
+    """Audit economic alternatives for every persisted decision, preserving gaps."""
+    try:
+        from viewer.economic_alternatives_audit import audit_economic_alternatives
+    except ImportError:
+        from economic_alternatives_audit import audit_economic_alternatives
+    records = []
+    status_counts: Counter[str] = Counter()
+    policy_count = forced_count = 0
+    for decision in _iter(report.get("decision_timeline")):
+        if not isinstance(decision, dict):
+            continue
+        context = _dict(decision.get("decision_context"))
+        before = _dict(decision.get("state_before"))
+        payload = _dict(decision.get("source_payload"))
+        econ = _dict(decision.get("economic_diagnostics"))
+        masks = context.get("action_masks", decision.get("action_masks", payload.get("action_masks")))
+        candidates = context.get("shop_candidates", decision.get("shop_candidates", payload.get("shop_candidates")))
+        source = decision.get("action_source", payload.get("action_source"))
+        execution = decision.get("execution_status", payload.get("execution_status"))
+        result = audit_economic_alternatives(
+            gold=context.get("gold", before.get("gold", econ.get("gold_before"))),
+            hp=context.get("hp", context.get("health", before.get("hp"))),
+            level=context.get("level", before.get("level")),
+            target_level=context.get("target_level", context.get("future_target_level")),
+            xp=context.get("xp", before.get("xp")),
+            stage=context.get("stage", decision.get("stage", decision.get("round"))),
+            action_masks=masks if isinstance(masks, dict) else None,
+            shop_candidates=candidates if isinstance(candidates, list) else None,
+            selected_action=decision.get("action_name", decision.get("action")),
+            action_source=source if isinstance(source, str) else None,
+            execution_status=execution if isinstance(execution, str) else None,
+            strategy=decision.get("strategy", context.get("strategy")),
+            measured_strength_delta=context.get("measured_strength_delta", econ.get("strength_delta")),
+            opportunity_cost_evidence=econ.get("opportunity_cost", context.get("opportunity_cost")),
+        )
+        result.update({
+            "player": decision.get("player"), "round": decision.get("round"),
+            "step": decision.get("step"),
+            "player_decision_sequence": decision.get("player_decision_sequence"),
+            "decision_sequence": decision.get("decision_sequence"),
+            "action_source": source, "execution_status": execution,
+        })
+        records.append(result)
+        status_counts[result["status"]] += 1
+        if result["policy_action_confirmed"]:
+            policy_count += 1
+        elif str(source or "").casefold() in {"forced", "fallback", "forced_or_fallback", "heuristic", "environment"}:
+            forced_count += 1
+    return {
+        "schema_version": 1, "status": "complete" if records else "no_decisions",
+        "decision_count": len(records), "policy_action_count": policy_count,
+        "forced_or_fallback_count": forced_count, "status_counts": dict(status_counts),
+        "records": records,
+        "limitations": [
+            "Gain/strength/risk are reported only when captured in decision context; no synthetic estimates are inferred.",
+            "Evaluator/controller recommendations are not inputs or labels.",
+        ],
+    }
+
+
+def format_economic_decision_audit_markdown(audit: dict[str, Any]) -> str:
+    """Render a compact per-decision economic alternatives report."""
+    lines = [
+        "# Auditoria de alternativas de investimento econômico por decisão", "",
+        f"- Decisões: **{audit.get('decision_count', 0)}**.",
+        f"- Ações PPO confirmadas: **{audit.get('policy_action_count', 0)}**.",
+        f"- Ações forced/fallback identificadas: **{audit.get('forced_or_fallback_count', 0)}**.",
+        f"- Cobertura/status: {_cell(audit.get('status_counts'), 600)}.",
+        "- Diagnóstico observacional; não altera RewardManager, policy, masks ou treino.",
+        "- Evaluator/Controller permanecem fora das entradas e dos alvos.", "",
+    ]
+    for record in audit.get("records", []):
+        if not isinstance(record, dict):
+            continue
+        lines += [
+            f"## Player {_cell(record.get('player'))} · round {_cell(record.get('round'))} · step {_cell(record.get('step'))} · seq {_cell(record.get('player_decision_sequence'))}",
+            f"- Ação/source/status: {_cell(record.get('selected_action'))} / {_cell(record.get('action_source'))} / {_cell(record.get('execution_status'))}; PPO confirmada={_cell(record.get('policy_action_confirmed'))}.",
+            f"- Estratégia={_cell(record.get('strategy'))}; ouro={_cell(record.get('gold'))}; acima do cap={_cell(record.get('gold_above_interest_cap'))}; HP={_cell(record.get('hp'))}; urgência={_cell(record.get('hp_urgency'))}; nível/XP/alvo={_cell(record.get('level'))}/{_cell(record.get('xp'))}/{_cell(record.get('target_level'))}.",
+            f"- Ações legais={_cell(record.get('legal_action_types'))}; custo referência={_cell(record.get('selected_action_cost_reference'))}; força medida={_cell(record.get('measured_strength_delta'))}; custo oportunidade={_cell(record.get('opportunity_cost_evidence'))}.",
+            f"- Alternativas={_cell(record.get('alternatives'), 1400)}.",
+            f"- Ouro retido com alternativa contextual={_cell(record.get('retained_gold_with_alternatives'))}; status={_cell(record.get('status'))}; gaps={_cell(record.get('evidence_gaps'), 500)}.", "",
+        ]
+    lines += [
+        "## Limitações", "",
+        *[f"- {item}" for item in audit.get("limitations", [])], "",
+        "Ausência de evidência não significa alternativa inútil nem ganho zero. Custo, ganho esperado, risco e motivo só são afirmados quando registrados no contexto da decisão.", "",
+    ]
+    return "\n".join(lines)

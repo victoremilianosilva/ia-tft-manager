@@ -46,3 +46,48 @@ def test_forced_action_is_not_counted_as_policy_decision():
     )
     assert result["policy_action_confirmed"] is False
     assert result["interpretation"] == "diagnostic_only_no_reward_or_policy_change"
+
+
+def test_viewer_export_integrates_audit_for_every_decision_and_keeps_forced_separate():
+    from viewer.audit_context_export import build_economic_decision_audit, format_economic_decision_audit_markdown
+
+    report = {"decision_timeline": [
+        {
+            "player": "player_1", "round": "4-2", "step": 3, "player_decision_sequence": 9,
+            "action_name": "PASS", "action_source": "policy", "execution_status": "executed",
+            "strategy": "EMERGENCY_INVESTMENT",
+            "decision_context": {
+                "gold": 85, "hp": 12, "level": 6, "target_level": 7, "xp": 16,
+                "action_masks": {"type_mask": [1, 1, 1], "shop_mask": [1]},
+                "shop_candidates": [{"unit_id": "upgrade", "cost": 3, "priority": "frontline_fit"}],
+            },
+        },
+        {
+            "player": "player_1", "round": "4-2", "step": 4,
+            "action_name": "BUY_XP", "action_source": "forced", "execution_status": "executed",
+            "decision_context": {"gold": 30, "hp": 10, "level": 6, "target_level": 7, "xp": 16},
+        },
+    ]}
+    audit = build_economic_decision_audit(report)
+    markdown = format_economic_decision_audit_markdown(audit)
+    assert audit["decision_count"] == 2
+    assert audit["policy_action_count"] == 1
+    assert audit["forced_or_fallback_count"] == 1
+    assert audit["records"][0]["retained_gold_with_alternatives"]
+    assert audit["records"][1]["policy_action_confirmed"] is False
+    assert "Player player_1" in markdown
+    assert "Evaluator/Controller permanecem fora" in markdown
+
+
+def test_economic_audit_does_not_infer_missing_context_or_evaluator_recommendations():
+    from viewer.audit_context_export import build_economic_decision_audit
+
+    audit = build_economic_decision_audit({"decision_timeline": [{
+        "action_name": "PASS", "evaluator": {"recommended_action": "BUY_XP"},
+        "decision_context": {},
+    }]})
+    record = audit["records"][0]
+    assert record["gold"] is None
+    assert record["evidence_gaps"]
+    assert record["alternatives"] == []
+    assert audit["policy_action_count"] == 0
