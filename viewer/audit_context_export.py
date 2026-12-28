@@ -493,7 +493,14 @@ def _economic_trace_identity(decision: dict, report: dict) -> tuple | None:
     if (match_id is None or type(player_sequence) is not int or player_sequence < 0
             or engine_match is None or type(decision_sequence) is not int or decision_sequence < 0):
         return None
-    return (str(match_id), player_raw, round_value, player_sequence, str(engine_match), decision_sequence)
+    engine_instance = decision.get(
+        "engine_instance_id",
+        payload.get("engine_instance_id", identity.get("engine_instance_id")),
+    )
+    return (
+        str(match_id), player_raw, round_value, player_sequence, str(engine_match),
+        decision_sequence, str(engine_instance) if engine_instance is not None else None,
+    )
 
 
 def _economic_trace_index(report: dict) -> tuple[dict[tuple, dict | None], int]:
@@ -508,12 +515,15 @@ def _economic_trace_index(report: dict) -> tuple[dict[tuple, dict | None], int]:
         key = (
             identity.get("match_id"), identity.get("player_id"), identity.get("round"),
             identity.get("player_decision_sequence"), identity.get("engine_match_id"),
-            identity.get("decision_sequence"),
+            identity.get("decision_sequence"), identity.get("engine_instance_id"),
         )
         if (any(value is None for value in key) or type(key[1]) is not int
                 or type(key[2]) is not int or type(key[3]) is not int or type(key[5]) is not int):
             continue
-        normalized = (str(key[0]), key[1], key[2], key[3], str(key[4]), key[5])
+        normalized = (
+            str(key[0]), key[1], key[2], key[3], str(key[4]), key[5],
+            str(key[6]) if key[6] is not None else None,
+        )
         if normalized in index:
             index[normalized] = None
             duplicates += 1
