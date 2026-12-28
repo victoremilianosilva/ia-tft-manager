@@ -11,6 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
+from viewer.audit_path_redaction import redact_local_paths
+
 
 def _file_sha256(path: Path, chunk_size: int = 1024 * 1024) -> str:
     digest = hashlib.sha256()
@@ -864,4 +866,4 @@ def format_audit_resource_metrics_markdown(metrics: dict[str, Any]) -> str:
         "- Este snapshot é feito após a persistência dos relatórios principais. A publicação do status, a limpeza final e a escrita deste próprio relatório são posteriores e aparecem no benchmark externo/telemetria final.",
         "- Nenhuma etapa deste relatório executa inferência adicional do PPO ou chama o Evaluator.",
     ])
-    return "\n".join(lines) + "\n"
+    return redact_local_paths("\n".join(lines) + "\n")

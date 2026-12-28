@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from viewer.audit_path_redaction import redact_local_paths
+
 
 _METADATA_KEYS = {
     "created_at", "initial_policy_state_sha256", "identity_sha256",
@@ -342,4 +344,4 @@ def format_training_provenance(audit: dict[str, Any]) -> str:
         "",
         "A ausência de referência explícita não é convertida em sucesso: o estado permanece not_linked ou checkpoint_present_manifest_not_found. O checkpoint não é carregado nem desserializado por esta auditoria.",
     ])
-    return "\n".join(lines) + "\n"
+    return redact_local_paths("\n".join(lines) + "\n")
