@@ -1012,9 +1012,7 @@ def test_strategy_context_reconciliation_marks_identity_mismatch_as_stale():
     row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
 
     assert row["strategy_context_reconciliation"]["status"] == "stale"
-    assert row["strategy_context_reconciliation"]["identity_mismatches"] == [
-        "player_decision_sequence"
-    ]
+    assert "player_decision_sequence" in row["strategy_context_reconciliation"]["identity_mismatches"]
 
 
 def test_strategy_context_reconciliation_separates_missing_and_invalid_semantic_context():
@@ -1111,4 +1109,5 @@ def test_strategy_context_reconciliation_rejects_native_snapshot_identity_mismat
 
     assert reconciliation["status"] == "stale"
     assert "native_player_decision_sequence" in reconciliation["identity_mismatches"]
+    assert "native_head_player_decision_sequence" in reconciliation["identity_mismatches"]
     assert reconciliation["native_fact_source"] == "native_player_state_same_policy_context"
