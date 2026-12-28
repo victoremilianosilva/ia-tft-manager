@@ -476,9 +476,6 @@ def _policy_delivery(ppo: dict) -> dict:
     hierarchical = _mapping(policy_input.get("hierarchical"))
     policy_active_strategy_id = _number(hierarchical.get("active_strategy_id"))
     strategy = _mapping(ppo.get("strategy_decision"))
-    strategy_context_reconciliation = _strategy_context_reconciliation(
-        ppo, identity, before, economy, strategy
-    )
     plan = _mapping(ppo.get("composition_plan"))
     plan_delivery = _mapping(plan.get("policy_delivery"))
     decision_active_strategy_id = _number(strategy.get("active_strategy_id"))
@@ -668,6 +665,9 @@ def _decision_record(record: dict) -> dict | None:
     delivery = _policy_delivery(ppo)
     opportunities, opportunity_status = _shop_opportunities(ppo, gold)
     strategy = _mapping(ppo.get("strategy_decision"))
+    strategy_context_reconciliation = _strategy_context_reconciliation(
+        ppo, identity, before, economy, strategy
+    )
     strategy_selection = _strategy_selection_audit(
         strategy, delivery.get("active_strategy_id")
     )
@@ -781,6 +781,7 @@ def _decision_record(record: dict) -> dict | None:
         "win_streak": win_streak,
         "strategy": strategy.get("active_strategy"),
         "strategy_selection": strategy_selection,
+        "strategy_context_reconciliation": strategy_context_reconciliation,
         "strategy_context_reconciliation": strategy_context_reconciliation,
         "strategy_economic_assessment": strategy_economic_assessment,
         "future_projection_metadata": _mapping(ppo.get("future_projection_delivery")),
