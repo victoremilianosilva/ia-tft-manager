@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 
 _REDACTED = "<LOCAL_PATH>"
@@ -11,13 +10,19 @@ _POSIX_PATH = re.compile(r"(?<![\w.])/(?:home|Users|tmp|var/tmp|private/tmp|mnt|
 _USER_HOME = re.compile(r"(?i)(?:%USERPROFILE%|\$HOME|~)(?:[/\\][^\s\"'<>|]*)?")
 
 
+def _path_placeholder(match: re.Match[str]) -> str:
+    normalized = match.group(0).replace("\\", "/")
+    basename = normalized.rstrip("/").rsplit("/", 1)[-1]
+    return f"{_REDACTED}/{basename}" if basename else _REDACTED
+
+
 def redact_local_paths(value: str) -> str:
-    """Replace absolute Windows/POSIX and home/temp paths, preserving surrounding diagnostics."""
+    """Replace absolute Windows/POSIX and home/temp paths, retaining useful basenames."""
     if not isinstance(value, str):
         return value
-    result = _WINDOWS_PATH.sub(_REDACTED, value)
-    result = _POSIX_PATH.sub(_REDACTED, result)
-    result = _USER_HOME.sub(_REDACTED, result)
+    result = _WINDOWS_PATH.sub(_path_placeholder, value)
+    result = _POSIX_PATH.sub(_path_placeholder, result)
+    result = _USER_HOME.sub(_path_placeholder, result)
     return result
 
 
