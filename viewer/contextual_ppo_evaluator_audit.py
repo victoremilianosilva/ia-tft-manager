@@ -4,6 +4,8 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Any
 
+from viewer.combat_snapshot_audit import audit_combat_snapshot_records
+
 _ACTION_NAMES = {
     1: "BUY_UNIT", 2: "BUY_XP", 3: "REROLL",
     4: "SELL_UNIT", 5: "DEPLOY_OR_MOVE", 6: "HOLD",
@@ -355,6 +357,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
                     "evidence": positioning if isinstance(positioning, dict) else None,
                 },
             })
+    combat_snapshot_audit = audit_combat_snapshot_records(evaluator_audit.get("records", ()) or ())
     return {
         "schema_version": 1,
         "decision_context_count": totals["decision_contexts"],
@@ -377,6 +380,7 @@ def build_contextual_ppo_evaluator_audit(evaluator_audit: dict) -> dict:
             for action, counts in sorted(candidate_coverage_reason_counts.items())
         },
         "examples": examples,
+        "combat_snapshot_audit": combat_snapshot_audit,
         "limitations": [
             "Vantagem PPO/Evaluator neste relatório significa somente evidência de legalidade da ação no mesmo estado, não superioridade estratégica.",
             "A reconciliação dos conjuntos compara tipos de ação; a validade de parâmetros e campeões depende das evidências específicas preservadas por decisão.",
@@ -493,6 +497,27 @@ def format_contextual_ppo_evaluator_audit(audit: dict) -> str:
     lines.extend([
         "",
         "A comparação usa a identidade exata do snapshot nativo e só classifica correspondência/divergência de origem e destino. Evidência ausente ou desalinhada permanece inconclusiva; a proposta não é enviada à política.",
+        "",
+        "## Identidade dos snapshots de combate",
+        "",
+        f"- Decisões avaliadas: {(audit.get('combat_snapshot_audit') or {}).get('decision_count', 0)}",
+        f"- Correlacionados por identidade nativa exata: {(audit.get('combat_snapshot_audit') or {}).get('matched_count', 0)}",
+        f"- Inconclusivos: {(audit.get('combat_snapshot_audit') or {}).get('inconclusive_count', 0)}",
+        "",
+        "| Estado | Decisões |",
+        "|---|---:|",
+        *[
+            f"| {status} | {count} |"
+            for status, count in sorted(((audit.get("combat_snapshot_audit") or {}).get("status_counts") or {}).items())
+        ],
+        "",
+        "### Motivos",
+        "",
+        *[
+            f"- {reason}: {count}"
+            for reason, count in sorted(((audit.get("combat_snapshot_audit") or {}).get("reason_counts") or {}).items())
+        ],
+        "Snapshots só são associados por identidade nativa explícita; proximidade temporal nunca substitui identidade.",
         "",
         "## Evidência contextual das decisões",
         "",
