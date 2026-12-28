@@ -975,6 +975,7 @@ def test_strategy_context_reconciliation_matches_same_decision_native_facts_and_
     assert reconciliation["facts"]["loss_streak"]["native_value"] == 4
     head = reconciliation["strategy_head"]
     assert head["status"] == "validated"
+    assert head["head_input_status"] == "complete"
     assert head["selected_minus_best_legal_logit"] == pytest.approx(-0.6)
     assert head["mask"] == [True] * len(STRATEGY_CHOICES)
     assert "not_probability" in head["margin_semantics"]
@@ -1035,3 +1036,14 @@ def test_excess_gold_report_includes_strategy_fact_and_logit_reconciliation():
     assert "logit_score_difference_not_probability_or_causal_attribution" in report or (
         "não é atribuição causal" in report
     )
+
+
+def test_strategy_context_reconciliation_keeps_missing_native_fact_inconclusive():
+    record = _record()
+    record["ppo"]["economy_context"].pop("win_streak")
+    record["ppo"]["state_before"].pop("win_streak")
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+
+    assert row["strategy_context_reconciliation"]["status"] == "context_missing"
+    assert "win_streak" in row["strategy_context_reconciliation"]["missing_facts"]
