@@ -1111,3 +1111,25 @@ def test_strategy_context_reconciliation_rejects_native_snapshot_identity_mismat
     assert "native_player_decision_sequence" in reconciliation["identity_mismatches"]
     assert "native_head_player_decision_sequence" in reconciliation["identity_mismatches"]
     assert reconciliation["native_fact_source"] == "native_player_state_same_policy_context"
+
+
+def test_retained_strategy_does_not_require_new_boundary_logits_or_head_input():
+    record = _record()
+    strategy = record["ppo"]["strategy_decision"]
+    strategy.update({
+        "boundary": False,
+        "sampled_strategy_id": None,
+        "sampled_strategy": None,
+        "strategy_logits": None,
+        "strategy_pre_mask_logits": None,
+        "strategy_probabilities": None,
+        "strategy_mask": None,
+        "strategy_head_input": None,
+        "strategy_recurrent_features": None,
+    })
+    audit = build_excess_gold_audit({"records": [record]})
+    row = audit["by_match_player"]["match-a:player-0"]["decisions"][0]
+    head = row["strategy_context_reconciliation"]["strategy_head"]
+
+    assert head["status"] == "not_a_new_boundary"
+    assert head["head_input_status"] == "not_a_new_boundary"
