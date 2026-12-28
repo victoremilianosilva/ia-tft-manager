@@ -399,3 +399,23 @@ def test_round_finished_action_is_reconciled_once_and_round_outcome_is_preserved
     metrics = report["decision_audit_metrics"]["Jogador 1"]
     assert metrics["actions"] == 1
     assert metrics["by_action"] == {"PASS": 1}
+
+
+
+def test_team_progression_preserves_terminal_snapshot_after_elimination():
+    report = {}
+    entries = [
+        {"event_type": "action", "sequence_id": 1, "step": 10, "stage": 4, "round_in_stage": 2,
+         "payload": {"state_after": {"alive": True, "eliminated": False, "hp": 12, "gold": 48, "level": 7}}},
+        {"event_type": "action", "sequence_id": 2, "step": 11, "stage": 4, "round_in_stage": 3,
+         "payload": {"player_id": 3, "engine_match_id": "episode-a", "decision_sequence": 21,
+             "player_decision_sequence": 9,
+             "state_after": {"alive": False, "eliminated": True, "hp": 0, "gold": 0, "level": 7, "placement": 4}}},
+    ]
+    audit_team_progression(entries, "Jogador 3", report)
+    metrics = report["team_progression_metrics"]["Jogador 3"]
+    assert metrics["final_gold"] == 48 and metrics["final_hp"] == 12
+    assert metrics["terminal_hp"] == 0 and metrics["terminal_alive"] is False
+    assert metrics["terminal_eliminated"] is True and metrics["terminal_placement"] == 4
+    assert metrics["terminal_identity"]["player_id"] == 3
+    assert metrics["terminal_identity"]["decision_sequence"] == 21
