@@ -155,3 +155,23 @@ def test_evaluator_recommendations_are_not_used_as_economic_evidence():
     assert record["alternatives"] == []
     assert record["policy_action_confirmed"] is False
     assert "gold" in record["evidence_gaps"]
+
+
+
+def test_composition_pairs_lives_and_interest_are_captured_as_decision_time_evidence():
+    result = _audit(economic_context={
+        "streak": {"type": "win", "count": 3},
+        "round_transition": False,
+        "future_estimate": {"target_level": 8},
+        "expected_gain": 1.0,
+        "investment_risk": "low",
+        "decision_reason": "preserve_streak",
+        "composition": {"traits": ["frontline", "backline"]},
+        "pairs": {"unit_a": 1, "unit_b": 2},
+        "remaining_lives": 34,
+        "interest": 5,
+    })
+    assert result["composition_evidence"]["traits"] == ["frontline", "backline"]
+    assert result["pair_evidence"]["unit_b"] == 2
+    assert result["remaining_lives"] == 34
+    assert result["interest_evidence"] == 5
