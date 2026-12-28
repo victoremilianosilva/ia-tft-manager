@@ -126,12 +126,13 @@ def test_audit_deduplicates_repeated_snapshots_into_strategic_reviews_and_unit_i
     assert report["record_count"] == 2
     assert report["unique_review_count"] == 1
     assert report["reviews"][0]["observations"] == 2
-    assert report["intent_counts"]["KEEP"] == 1
+    assert report["intent_counts"]["KEEP"] == 2
     assert report["observed_intent_counts"]["KEEP"] == 2
-    assert report["unique_intent_count"] == 1
-    assert report["unique_intents"][0]["observations"] == 2
-    assert report["unique_intents"][0]["priority"] == 9
-    assert report["unique_intents"][0]["confidence_not_probability"] == 0.8
+    assert report["unique_intent_count"] == 2
+    assert {item["sequence"] for item in report["unique_intents"]} == {1, 2}
+    assert all(item["observations"] == 1 for item in report["unique_intents"])
+    assert {item["priority"] for item in report["unique_intents"]} == {8, 9}
+    assert {item["confidence_not_probability"] for item in report["unique_intents"]} == {0.75, 0.8}
 
 
 def test_composition_audit_reports_unique_unit_intentions_and_real_line_breaks():
