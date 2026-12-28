@@ -8,6 +8,8 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from typing import Any, Iterable
 
+from viewer.strategy_provenance_audit import classify_strategy_provenance
+
 from semantic_observation import (
     SEMANTIC_DOMAIN_FEATURES,
     SEMANTIC_NUMERIC_DIM,
@@ -23,7 +25,7 @@ import json
 import sqlite3
 from datetime import datetime
 
-TRACE_SCHEMA_VERSION = 6
+TRACE_SCHEMA_VERSION = 7
 EVIDENCE_DOMAINS = (
     "economy_and_progression",
     "board_bench_shop_and_unit_identity",
@@ -895,6 +897,21 @@ def build_end_to_end_decision_trace(
                 "semantic_input": semantic_input,
                 "hierarchical_policy_input": hierarchical_policy_input,
                 "strategy_decision": strategy_decision,
+                "strategy_provenance": classify_strategy_provenance(
+                    strategy_decision,
+                    strategy_decision.get("head_identity") if isinstance(strategy_decision.get("head_identity"), dict) else {
+                        "match_id": identity[0] if valid_identity else None,
+                        "player_id": identity[1] if valid_identity else None,
+                        "round": identity[2] if valid_identity else None,
+                        "player_decision_sequence": identity[3] if valid_identity else None,
+                        "engine_instance_id": (
+                            context_payload.get("engine_instance_id")
+                            or action_event.get("engine_instance_id")
+                            or source.get("engine_instance_id")
+                        ),
+                    },
+                    _recurrent_memory_record(context_payload, policy_output, action_event, identity),
+                ),
                 "composition_plan": composition_plan_context,
                 "policy_output": policy_output,
                 "policy_diagnostics": action_event.get("policy_diagnostics") or {},
