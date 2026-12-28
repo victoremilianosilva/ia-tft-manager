@@ -188,6 +188,7 @@ def _record(
                 "strategy_head_input_contract": "tft.ppo.strategy-head-input.v1",
                 "strategy_head_input": [0.1, 0.2, 1.0, 0.0, 0.0, 0.0, 0.0],
                 "strategy_recurrent_features": [0.1, 0.2],
+                "strategy_previous_id_input": -1,
                 "action_policy_conditioning": True,
             },
             "composition_plan": {
