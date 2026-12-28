@@ -104,3 +104,31 @@ def test_composition_report_includes_pivot_trace_and_supports_one_pass_iterables
     assert "Trilha de pivots de composição" in rendered
     assert "comp-a (v2)" in rendered
     assert "comp-b (v3)" in rendered
+
+
+def test_pivot_carries_unit_availability_and_explicit_opportunity_cost_without_inference():
+    record = _record()
+    record["diagnostics"]["transition_plan"]["opportunity_cost"] = 1.25
+    record["diagnostics"]["lineup_plan"] = {"target_states": [{
+        "champion_id": 20, "availability": "IN_SHOP", "copies_owned": 1,
+        "copies_in_shop": 1, "affordable_shop_copies": 1,
+        "pool_known": True, "pool_remaining": 7, "owned": True,
+        "selected": True, "deferred": False,
+    }]}
+    record["diagnostics"]["evidence"] = {
+        "economy": {"metadata": {"quality": "valid"}},
+        "board": {"metadata": {"quality": "stale"}},
+        "items": {"metadata": {"quality": "missing"}},
+    }
+    pivot = audit_composition_pivots([record])["pivots"][0]
+    assert pivot["opportunity_cost"] == 1.25
+    assert pivot["opportunity_cost_status"] == "available"
+    assert pivot["unit_availability"][0]["availability"] == "IN_SHOP"
+    assert pivot["unit_availability"][0]["pool_remaining"] == 7
+    assert pivot["snapshot_evidence_quality"]["board"]["quality"] == "stale"
+
+
+def test_missing_opportunity_cost_stays_unavailable_instead_of_being_estimated():
+    pivot = audit_composition_pivots([_record()])["pivots"][0]
+    assert pivot["opportunity_cost"] is None
+    assert pivot["opportunity_cost_status"] == "unavailable"
