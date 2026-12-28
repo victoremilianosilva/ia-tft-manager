@@ -27,6 +27,11 @@ def _snapshot(**overrides):
         "engine_decision_sequence": 91,
         "sequence": 90,
         "engine_instance_id": "engine-a",
+        "opponent_id": 5,
+        "player_hp": 80.0,
+        "opponent_hp": 75.0,
+        "player_unit_ids": ["p-unit-1"],
+        "opponent_unit_ids": ["o-unit-1"],
         "player_roster_complete": True,
         "opponent_roster_complete": True,
     }
