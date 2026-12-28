@@ -86,13 +86,17 @@ def _intent_identity_status(record: dict[str, Any]) -> str:
     missing = [name for name, value in required.items() if value is None]
     if missing:
         return "identity_incomplete:" + ",".join(missing)
-    if (type(required["player_id"]) is not int or type(required["round"]) is not int
-            or type(required["sequence"]) is not int or required["round"] < 0 or required["sequence"] < 0):
+    if (
+        type(required["player_id"]) is not int or required["player_id"] < 0
+        or type(required["round"]) is not int or required["round"] <= 0
+        or type(required["sequence"]) is not int or required["sequence"] <= 0
+        or type(required["composition_version"]) is not int or required["composition_version"] < 0
+    ):
         return "identity_invalid"
     return "identity_complete"
 
 
-def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
+def _intent_key(record: dict[str, Any], unit: dict[str, Any], fallback_index: int | None = None) -> tuple:
     reasons = unit.get("reasons") or []
     reason_codes = tuple(sorted(
         str(reason.get("code", "")) for reason in reasons if isinstance(reason, dict)
@@ -103,6 +107,7 @@ def _intent_key(record: dict[str, Any], unit: dict[str, Any]) -> tuple:
         record.get("composition_id"), record.get("composition_version"),
         unit.get("champion_id"), unit.get("intent"), unit.get("relation"),
         unit.get("target_star"), reason_codes,
+        fallback_index if _intent_identity_status(record) != "identity_complete" else None,
     )
 
 
@@ -271,7 +276,7 @@ def audit_diagnostic_records(
             intent_field_coverage["identity"][identity_status] += 1
             intent_field_coverage["snapshot"][snapshot_status] += 1
             intent_field_coverage["position"][position_status] += 1
-            key = _intent_key(record, unit)
+            key = _intent_key(record, unit, record_count)
             item = unique_intents.setdefault(key, {
                 "match_id": record.get("match_id"), "player_id": player_id,
                 "round": record.get("round"), "sequence": sequence,
