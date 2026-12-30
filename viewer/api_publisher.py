@@ -120,7 +120,21 @@ def _records(db, match_id):
         (match_id,),
     ):
         rid, player, decision, pseq, ematch, einst, stamp, raw = row
-        yield ("decision_context", str(rid), "ppo.decision", json.loads(raw), player, None, None, decision, einst, ematch, stamp)
+        payload = json.loads(raw)
+        policy_output = payload.get("policy_output")
+        if isinstance(policy_output, dict):
+            strategy_decision = policy_output.get("strategy_decision")
+            if isinstance(strategy_decision, dict):
+                active_strategy = strategy_decision.get("active_strategy")
+                sampled_strategy = strategy_decision.get("sampled_strategy")
+                if isinstance(active_strategy, str) and active_strategy:
+                    payload.setdefault("active_strategy", active_strategy)
+                elif (
+                    strategy_decision.get("decision_valid") is True
+                    and isinstance(sampled_strategy, str) and sampled_strategy
+                ):
+                    payload.setdefault("strategy", sampled_strategy)
+        yield ("decision_context", str(rid), "ppo.decision", payload, player, None, None, decision, einst, ematch, stamp)
 
     for row in db.execute(
         "SELECT id,player_id,sequence,engine_match_id,timestamp,payload_json FROM composition_diagnostics WHERE match_id=? ORDER BY id",
