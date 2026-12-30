@@ -1,0 +1,2114 @@
+==========================================================
+TFT AI LOG · PLAYER 2
+Partida: ff1b8d0f-ccd6-4004-99fd-ca8ef5538d4b
+Seed: 20261016 | Política: determinística
+Checkpoint SHA-256: 577976d22ec12633b564279b9cf74e3b9198663adef65f85d41509ad8979a005
+Impacto (i): custo × estrelas × 2 (contribuição nativa da engine)
+==========================================================
+--- INÍCIO DA PARTIDA · JOGADOR 2 ---
+[07:46:00] MOVE Bench -> Board: Veigar (i:2.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Veigar | core=não | fit=0.00 | nenhum trait de foco
+[07:46:04] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 0 | renda base +0 | juros +0 | sequência +0 | vitória +0
+
+[07:46:06] --- FIM DO ROUND 1-1 | GOLD: 2 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:46:06] 🛒 LOJA: Leona(i:2.0), Rakan(i:2.0), Yorick(i:2.0), Ornn(i:2.0), Veigar(i:2.0)
+[07:46:09] COMPROU: Leona (Custo 1 | i:2.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[07:46:13] MOVE Bench -> Board: Leona (i:2.0) <-> Veigar (i:2.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+
+[07:46:18] --- FIM DO ROUND 1-2 | GOLD: 3 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +2 base, +0 juros, +0 sequência, +0 vitória (total: +2)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:46:18] 🛒 LOJA: Sejuani(i:4.0), Rubrivirim(i:2.0), Veigar(i:2.0), Elise(i:4.0), Kobuko(i:2.0)
+[07:46:22] COMPROU: Sejuani (Custo 2 | i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+[07:46:25] MOVE Bench -> Board: Sejuani (i:4.0) <-> Leona (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 1 | renda base +2 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+
+[07:46:30] --- FIM DO ROUND 1-3 | GOLD: 4 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +3 base, +0 juros, +0 sequência, +0 vitória (total: +3)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:46:30] 🛒 LOJA: Rubrivirim(i:2.0), Yorick(i:2.0), Veigar(i:2.0), Yunara(i:4.0), Veigar(i:2.0)
+[07:46:34] COMPROU: Yunara (Custo 2 | i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+[07:46:38] MOVE Bench -> Board: Yunara (i:4.0) <-> Sejuani (i:4.0) | Rew: -0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 2 | renda base +3 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+
+[07:46:43] --- FIM DO ROUND 1-4 | GOLD: 6 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +4 base, +0 juros, +0 sequência, +0 vitória (total: +4)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Yun|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[Sej|1*|i:4.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:46:43] 🛒 LOJA: Varus(i:2.0), Rakan(i:2.0), LeBlanc(i:4.0), Akali(i:2.0), Vi(i:6.0)
+[07:46:47] COMPROU: Vi (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+[07:46:50] MOVE Bench -> Board: Vi (i:6.0) <-> Yunara (i:4.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 3 | renda base +4 | juros +0 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+
+[07:46:55] --- FIM DO ROUND 2-1 | GOLD: 9 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +0 sequência, +1 vitória (total: +6)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vi|F|1*|i:6.0]        [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]  [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]    [Yun|1*|i:4.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:46:55] 🛒 LOJA: Xayah(i:2.0), Veigar(i:2.0), Camille(i:2.0), Leona(i:2.0), Shen(i:4.0)
+[07:46:59] COMPROU: Shen (Custo 2 | i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    FIT UNIDADE: Shen | core=não | fit=0.00 | nenhum trait de foco
+[07:47:03] MOVE Bench -> Board: Yunara (i:4.0) <-> Vi (i:6.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 7 | renda base +5 | juros +0 | sequência +0 | vitória +1
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+
+[07:47:08] --- FIM DO ROUND 2-2 | GOLD: 14 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +0 juros, +1 sequência, +1 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Yun|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]  [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[She|1*|i:4.0][Vi|1*|i:6.0]    [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:47:08] 🛒 LOJA: Camille(i:2.0), Master Yi(i:6.0), Lobo Trevoguari(i:4.0), Rek'Sai(i:2.0), Caitlyn(i:4.0)
+[07:47:11] COMPROU: Master Yi (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 11 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Master Yi | core=não | fit=0.00 | nenhum trait de foco
+[07:47:15] MOVE Bench -> Board: Vi (i:6.0) <-> Sejuani (i:4.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 11 | renda base +5 | juros +0 | sequência +1 | vitória +1
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+
+[07:47:20] --- FIM DO ROUND 2-3 | GOLD: 19 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +1 vitória (total: +8)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Yun|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]  [Vi|F|1*|i:6.0]        [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[She|1*|i:4.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:47:20] 🛒 LOJA: Kayle(i:4.0), Varus(i:2.0), Xayah(i:2.0), Caitlyn(i:4.0), Cascalho(i:2.0)
+[07:47:23] COMPROU: Kayle (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 17 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Kayle | core=não | fit=0.00 | nenhum trait de foco
+[07:47:23]  ⬆️ SINERGIA: SOLAR nível 1
+[07:47:27] MOVE Bench -> Board: Kayle (i:4.0) <-> Yunara (i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 17 | renda base +5 | juros +1 | sequência +1 | vitória +1
+    FIT UNIDADE: Kayle | core=não | fit=0.00 | nenhum trait de foco
+
+[07:47:32] --- FIM DO ROUND 2-4 | GOLD: 24 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +1 juros, +1 sequência, +0 vitória (total: +7)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kay|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]  [Vi|F|1*|i:6.0]        [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+
+--- ESTADO DO BANCO ---
+[She|1*|i:4.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Yun|1*|i:4.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:47:32] 🛒 LOJA: Camille(i:2.0), Ornn(i:2.0), Rengar(i:6.0), Rengar(i:6.0), Azir(i:6.0)
+[07:47:35] MOVE Bench -> Board: Yunara (i:4.0) <-> Leona (i:2.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 24 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+[07:47:39] MOVE Bench -> Board: Leona (i:2.0) <-> Kayle (i:4.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 24 | renda base +5 | juros +1 | sequência +1 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+
+[07:47:43] --- FIM DO ROUND 2-5 | GOLD: 33 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +2 juros, +1 sequência, +1 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Yun|C|1*|i:4.0]  [Vi|F|1*|i:6.0]        [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+✅ posicionamento parece consistente
+
+--- ESTADO DO BANCO ---
+[She|1*|i:4.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Kay|1*|i:4.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:47:43] 🛒 LOJA: Karma(i:2.0), Sejuani(i:4.0), Cascalho(i:2.0), Leona(i:2.0), Kog'Maw(i:6.0)
+[07:47:47] COMPROU: Kog'Maw (Custo 3 | i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +1 | vitória +1
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+[07:47:52] MOVE Bench -> Board: Shen (i:4.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 30 | renda base +5 | juros +2 | sequência +1 | vitória +1
+    FIT UNIDADE: Shen | core=não | fit=0.00 | nenhum trait de foco
+
+[07:47:58] --- FIM DO ROUND 2-6 | GOLD: 41 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +2 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Yun|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]    [Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Kay|1*|i:4.0][Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:47:58] 🛒 LOJA: Warwick(i:4.0), Kha'Zix(i:6.0), Ornn(i:2.0), Rek'Sai(i:2.0), Grompe(i:4.0)
+[07:48:02] COMPROU: Kha'Zix (Custo 3 | i:6.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 38 | renda base +5 | juros +3 | sequência +2 | vitória +1
+    FIT UNIDADE: Kha'Zix | core=não | fit=0.00 | nenhum trait de foco
+[07:48:06] MOVE Bench -> Board: Kayle (i:4.0) <-> Leona (i:2.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 38 | renda base +5 | juros +3 | sequência +2 | vitória +1
+    FIT UNIDADE: Kayle | core=não | fit=0.00 | nenhum trait de foco
+
+[07:48:10] --- FIM DO ROUND 2-7 | GOLD: 48 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +3 juros, +2 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kay|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Yun|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Kha|1*|i:6.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Leo|1*|i:2.0][Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:48:10] 🛒 LOJA: Yorick(i:2.0), Karma(i:2.0), Teemo(i:4.0), Cascalho(i:2.0), Master Yi(i:6.0)
+[07:48:14] MOVE Bench -> Board: Leona (i:2.0) <-> Yunara (i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 48 | renda base +5 | juros +3 | sequência +2 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[07:48:19] MOVE Bench -> Board: Yunara (i:4.0) <-> Kayle (i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 48 | renda base +5 | juros +3 | sequência +2 | vitória +0
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+
+[07:48:23] --- FIM DO ROUND 3-1 | GOLD: 57 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +4 juros, +0 sequência, +0 vitória (total: +9)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Yun|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Leo|F|1*|i:2.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Kha|1*|i:6.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Kay|1*|i:4.0][Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:48:23] 🛒 LOJA: Yorick(i:2.0), Xayah(i:2.0), Akali(i:2.0), Cascalho(i:2.0), Rek'Sai(i:2.0)
+[07:48:27] MOVE Bench -> Board: Kayle (i:4.0) <-> Leona (i:2.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 57 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Kayle | core=não | fit=0.00 | nenhum trait de foco
+[07:48:31] MOVE Bench -> Board: Leona (i:2.0) <-> Yunara (i:4.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 57 | renda base +5 | juros +4 | sequência +0 | vitória +0
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+
+[07:48:36] --- FIM DO ROUND 3-2 | GOLD: 68 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Leo|F|1*|i:2.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Kha|1*|i:6.0][Sej|1*|i:4.0][Mas|1*|i:6.0]
+[Yun|1*|i:4.0][Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:48:36] 🛒 LOJA: Yunara(i:4.0), Mamãe Bicuda(i:6.0), Kayle(i:4.0), Warwick(i:4.0), Cassiopeia(i:6.0)
+[07:48:40] VENDEU: Yunara (i:4.0)       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 70 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Yunara | core=não | fit=0.00 | nenhum trait de foco
+[07:48:44] MOVE Bench -> Board: Sejuani (i:4.0) <-> Leona (i:2.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 70 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+
+[07:48:49] --- FIM DO ROUND 3-3 | GOLD: 82 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Kha|1*|i:6.0][Leo|1*|i:2.0][Mas|1*|i:6.0]
+   [VAZIO]    [Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:48:49] 🛒 LOJA: Elise(i:4.0), Xayah(i:2.0), Warwick(i:4.0), Elise(i:4.0), Shen(i:4.0)
+[07:48:53] VENDEU: Leona (i:2.0)        | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 83 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Leona | core=não | fit=0.00 | nenhum trait de foco
+[07:48:53]  ⬇️ SINERGIA: SOLAR nível 0
+[07:48:57] MOVE Bench -> Board: Kha'Zix (i:6.0) <-> Sejuani (i:4.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 83 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Kha'Zix | core=não | fit=0.00 | nenhum trait de foco
+
+[07:49:02] --- FIM DO ROUND 3-4 | GOLD: 94 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kha|T|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Sej|1*|i:4.0]   [VAZIO]    [Mas|1*|i:6.0]
+   [VAZIO]    [Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:49:02] 🛒 LOJA: Varus(i:2.0), Cascalho(i:2.0), Cascalho(i:2.0), Shen(i:4.0), Veigar(i:2.0)
+[07:49:05] VENDEU: Sejuani (i:4.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 96 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+[07:49:10] MOVE Bench -> Board: Kog'Maw (i:6.0) <-> Kha'Zix (i:6.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 96 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+
+[07:49:14] --- FIM DO ROUND 3-5 | GOLD: 108 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Vi|F|1*|i:6.0]   [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 1 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]    [Mas|1*|i:6.0]
+   [VAZIO]    [Kha|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:49:14] 🛒 LOJA: Xayah(i:2.0), Aronguejo(i:4.0), Sejuani(i:4.0), Vi(i:6.0), Mamãe Bicuda(i:6.0)
+[07:49:18] VENDEU: Master Yi (i:6.0)    | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 111 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Master Yi | core=não | fit=0.00 | nenhum trait de foco
+[07:49:22] MOVE Bench -> Board: Kha'Zix (i:6.0) <-> Vi (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 111 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Kha'Zix | core=não | fit=0.00 | nenhum trait de foco
+
+[07:49:27] --- FIM DO ROUND 3-6 | GOLD: 123 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]    [Vi|1*|i:6.0]    [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_BFSword, TFT_Item_NegatronCloak, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:49:27] 🛒 LOJA: Kha'Zix(i:6.0), Veigar(i:2.0), Mamãe Bicuda(i:6.0), Tristana(i:6.0), Alistar(i:4.0)
+[07:49:31] VENDEU: Vi (i:6.0)           | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 126 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+[07:49:35] CRAFT_AND_EQUIP: TFT_Item_BFSword + TFT_Item_NegatronCloak -> Shen (i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 126 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_Bloodthirster | receita=TFT_Item_BFSword + TFT_Item_NegatronCloak | alvo={'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'champion_id': 'DA_18_Shen', 'name': 'Shen', 'star': 1, 'location': 'board', 'slot': 24, 'items_after': ['TFT_Item_Bloodthirster']} | fit=13.440 | força_estimada=0.620 | reward_atribuição=0.001
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_BFSword', 'TFT_Item_NegatronCloak', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves'] | BAG [] -> [] | EQUIPADOS [] -> [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}]
+
+[07:49:40] --- FIM DO ROUND 3-7 | GOLD: 137 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:49:40] 🛒 LOJA: Kobuko(i:2.0), Hecarim(i:6.0), Teemo(i:4.0), Leona(i:2.0), Lobo Trevoguari(i:4.0)
+[07:49:43] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 137 | renda base +5 | juros +5 | sequência +1 | vitória +0
+
+
+[07:49:52] --- FIM DO ROUND 4-1 | GOLD: 150 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +2 sequência, +1 vitória (total: +13)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:49:52] 🛒 LOJA: Rakan(i:2.0), Karma(i:2.0), Kobuko(i:2.0), Rakan(i:2.0), Mamãe Bicuda(i:6.0)
+[07:49:56] COMPROU: Mamãe Bicuda (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 147 | renda base +5 | juros +5 | sequência +2 | vitória +1
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+[07:50:00] MOVE Bench -> Board: Mamãe Bicuda (i:6.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 147 | renda base +5 | juros +5 | sequência +2 | vitória +1
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+
+[07:50:05] --- FIM DO ROUND 4-2 | GOLD: 161 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +3 sequência, +1 vitória (total: +14)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Mam|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:50:05] 🛒 LOJA: Lobo Trevoguari(i:4.0), Camille(i:2.0), Tristana(i:6.0), Grompe(i:4.0), Rubrivirim(i:2.0)
+[07:50:10] COMPROU: Tristana (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 158 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+[07:50:14] MOVE Bench -> Board: Tristana (i:6.0) <-> Mamãe Bicuda (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 158 | renda base +5 | juros +5 | sequência +3 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+
+[07:50:19] --- FIM DO ROUND 4-3 | GOLD: 168 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kog|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Tri|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Mam|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:50:19] 🛒 LOJA: Akali(i:2.0), Karma(i:2.0), Sejuani(i:4.0), Teemo(i:4.0), Aronguejo(i:4.0)
+[07:50:23] COMPROU: Sejuani (Custo 2 | i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 166 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+[07:50:26] MOVE Bench -> Board: Sejuani (i:4.0) <-> Kog'Maw (i:6.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 166 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+
+[07:50:31] --- FIM DO ROUND 4-4 | GOLD: 176 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Tri|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Mam|1*|i:6.0][Kog|1*|i:6.0]   [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:50:31] 🛒 LOJA: Tristana(i:6.0), Ornn(i:2.0), Rek'Sai(i:2.0), Camille(i:2.0), Azir(i:6.0)
+[07:50:35] COMPROU: Azir (Custo 3 | i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 173 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+[07:50:39] MOVE Bench -> Board: Kog'Maw (i:6.0) <-> Tristana (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 173 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+
+[07:50:43] --- FIM DO ROUND 4-5 | GOLD: 184 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Sej|T|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Mam|1*|i:6.0][Tri|1*|i:6.0][Azi|1*|i:6.0]
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:50:43] 🛒 LOJA: Veigar(i:2.0), Karma(i:2.0), Rakan(i:2.0), LeBlanc(i:4.0), Cascalho(i:2.0)
+[07:50:47] COMPROU: LeBlanc (Custo 2 | i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 182 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: LeBlanc | core=não | fit=0.00 | nenhum trait de foco
+[07:50:51] MOVE Bench -> Board: LeBlanc (i:4.0) <-> Sejuani (i:4.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 182 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: LeBlanc | core=não | fit=0.00 | nenhum trait de foco
+
+[07:50:56] --- FIM DO ROUND 4-6 | GOLD: 194 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [LeB|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Mam|1*|i:6.0][Tri|1*|i:6.0][Azi|1*|i:6.0]
+[Sej|1*|i:4.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:50:56] 🛒 LOJA: Teemo(i:4.0), Leona(i:2.0), Rek'Sai(i:2.0), Varus(i:2.0), Ornn(i:2.0)
+[07:51:02] VENDEU: Sejuani (i:4.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 196 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Sejuani | core=não | fit=0.00 | nenhum trait de foco
+
+[07:51:08] --- FIM DO ROUND 4-7 | GOLD: 207 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [LeB|C|1*|i:4.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Mam|1*|i:6.0][Tri|1*|i:6.0][Azi|1*|i:6.0]
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:51:08] 🛒 LOJA: Sivir(i:8.0), Grompe(i:4.0), Rakan(i:2.0), Sejuani(i:4.0), Caitlyn(i:4.0)
+[07:51:11] VENDEU: Mamãe Bicuda (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 210 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+[07:51:16] MOVE Bench -> Board: Tristana (i:6.0) <-> LeBlanc (i:4.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 210 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+
+[07:51:19] --- FIM DO ROUND 5-1 | GOLD: 222 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Tri|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]    [LeB|1*|i:4.0][Azi|1*|i:6.0]
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:51:19] 🛒 LOJA: Grompe(i:4.0), Cassiopeia(i:6.0), Tristana(i:6.0), Kobuko(i:2.0), Kayle(i:4.0)
+[07:51:23] VENDEU: LeBlanc (i:4.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 224 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: LeBlanc | core=não | fit=0.00 | nenhum trait de foco
+[07:51:27] MOVE Bench -> Board: Azir (i:6.0) <-> Tristana (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 224 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+
+[07:51:31] --- FIM DO ROUND 5-2 | GOLD: 236 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]    [Tri|1*|i:6.0]
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_ChainVest, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:51:31] 🛒 LOJA: Diana(i:6.0), Sejuani(i:4.0), Azir(i:6.0), Sejuani(i:4.0), Lobo Trevoguari(i:4.0)
+[07:51:34] VENDEU: Tristana (i:6.0)     | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 239 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Tristana | core=não | fit=0.00 | nenhum trait de foco
+[07:51:37] CRAFT_AND_EQUIP: TFT_Item_ChainVest + TFT_Item_ChainVest -> Azir (i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 239 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_BrambleVest | receita=TFT_Item_ChainVest + TFT_Item_ChainVest | alvo={'uuid': '42cf45df-f7dd-418d-a241-d89e69523352', 'champion_id': 'DA_18_Azir', 'name': 'Azir', 'star': 1, 'location': 'board', 'slot': 7, 'items_after': ['TFT_Item_BrambleVest']} | fit=20.516 | força_estimada=0.495 | reward_atribuição=-0.005
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_ChainVest', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '42cf45df-f7dd-418d-a241-d89e69523352', 'items': ['TFT_Item_BrambleVest']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}]
+
+[07:51:41] --- FIM DO ROUND 5-3 | GOLD: 249 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_BrambleVest
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:51:41] 🛒 LOJA: Veigar(i:2.0), Shen(i:4.0), Yorick(i:2.0), Caitlyn(i:4.0), Ahri(i:8.0)
+[07:51:44] COMPROU: Ahri (Custo 4 | i:8.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 245 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ahri | core=não | fit=0.00 | nenhum trait de foco
+[07:51:47] MOVE Bench -> Board: Ahri (i:8.0) <-> Azir (i:6.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 245 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Ahri | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '42cf45df-f7dd-418d-a241-d89e69523352', 'items': ['TFT_Item_BrambleVest']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Azir', 'uuid': '42cf45df-f7dd-418d-a241-d89e69523352', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:51:50] --- FIM DO ROUND 5-4 | GOLD: 255 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Ahr|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Azi|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+  BENCH slot 0 · Azir: TFT_Item_BrambleVest
+[07:51:50] 🛒 LOJA: Leona(i:2.0), Lobo Trevoguari(i:4.0), Sejuani(i:4.0), Zyra(i:8.0), Kayle(i:4.0)
+[07:51:53] VENDEU: Azir (i:6.0)         | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 258 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG [] -> ['TFT_Item_BrambleVest'] | EQUIPADOS [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Azir', 'uuid': '42cf45df-f7dd-418d-a241-d89e69523352', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}]
+[07:51:57] EQUIP_FROM_INVENTORY: TFT_Item_BrambleVest -> Ahri (i:8.0) (tabuleiro slot 7) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 258 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_BrambleVest | receita=— + — | alvo={'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'champion_id': 'DA_18_Ahri', 'name': 'Ahri', 'star': 1, 'location': 'board', 'slot': 7, 'items_after': ['TFT_Item_BrambleVest']} | fit=23.266 | força_estimada=0.495 | reward_atribuição=0.007
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG ['TFT_Item_BrambleVest'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}]
+
+[07:52:00] --- FIM DO ROUND 5-5 | GOLD: 269 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Ahr|C|1*|i:8.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Kog|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 7 · Ahri: TFT_Item_BrambleVest
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+[07:52:00] 🛒 LOJA: Teemo(i:4.0), Akali(i:2.0), Cascalho(i:2.0), Azir(i:6.0), Kog'Maw(i:6.0)
+[07:52:02] COMPROU: Azir (Custo 3 | i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 266 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+[07:52:05] MOVE Bench -> Board: Azir (i:6.0) <-> Ahri (i:8.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 266 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}] -> [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+[07:52:07] MOVE Bench -> Board: Ahri (i:8.0) <-> Kog'Maw (i:6.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 266 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Ahri | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:52:10] --- FIM DO ROUND 5-6 | GOLD: 277 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Kog|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_NegatronCloak, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod, TFT_Item_ChainVest
+  Itens na bag: nenhum
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:10] 🛒 LOJA: Sett(i:8.0), Master Yi(i:6.0), Kayle(i:4.0), Alistar(i:4.0), Shen(i:4.0)
+[07:52:13] VENDEU: Kog'Maw (i:6.0)      | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 280 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Kog'Maw | core=não | fit=0.00 | nenhum trait de foco
+[07:52:15] CRAFT_AND_EQUIP: TFT_Item_ChainVest + TFT_Item_NegatronCloak -> Azir (i:6.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 280 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_GargoyleStoneplate | receita=TFT_Item_ChainVest + TFT_Item_NegatronCloak | alvo={'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'champion_id': 'DA_18_Azir', 'name': 'Azir', 'star': 1, 'location': 'board', 'slot': 7, 'items_after': ['TFT_Item_GargoyleStoneplate']} | fit=25.200 | força_estimada=0.451 | reward_atribuição=-0.006
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_NegatronCloak', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_ChainVest'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:52:19] --- FIM DO ROUND 5-7 | GOLD: 290 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_GiantsBelt, TFT_Item_RecurveBow, TFT_Item_RecurveBow, TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod
+  Itens na bag: TFT_Item_GargoyleStoneplate
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:19] 🛒 LOJA: Rammus(i:6.0), Grompe(i:4.0), Ornn(i:2.0), Cascalho(i:2.0), Krugue(i:6.0)
+[07:52:21] EQUIP_FROM_INVENTORY: TFT_Item_GargoyleStoneplate -> Azir (i:6.0) (tabuleiro slot 7) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 290 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=equip_inventory_item | selecionado=TFT_Item_GargoyleStoneplate | receita=— + — | alvo={'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'champion_id': 'DA_18_Azir', 'name': 'Azir', 'star': 1, 'location': 'board', 'slot': 7, 'items_after': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']} | fit=25.200 | força_estimada=0.451 | reward_atribuição=-0.001
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] | BAG ['TFT_Item_GargoyleStoneplate'] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+[07:52:24] CRAFT_AND_EQUIP: TFT_Item_GiantsBelt + TFT_Item_RecurveBow -> Shen (i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 290 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_Leviathan | receita=TFT_Item_GiantsBelt + TFT_Item_RecurveBow | alvo={'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'champion_id': 'DA_18_Shen', 'name': 'Shen', 'star': 1, 'location': 'board', 'slot': 24, 'items_after': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan']} | fit=19.765 | força_estimada=0.593 | reward_atribuição=-0.004
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_GiantsBelt', 'TFT_Item_RecurveBow', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_SparringGloves', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+[07:52:26] CRAFT_AND_EQUIP: TFT_Item_SparringGloves + TFT_Item_RecurveBow -> Shen (i:4.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 290 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_LastWhisper | receita=TFT_Item_SparringGloves + TFT_Item_RecurveBow | alvo={'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'champion_id': 'DA_18_Shen', 'name': 'Shen', 'star': 1, 'location': 'board', 'slot': 24, 'items_after': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']} | fit=8.470 | força_estimada=0.638 | reward_atribuição=-0.004
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_RecurveBow', 'TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:52:29] --- FIM DO ROUND 6-1 | GOLD: 302 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +1 vitória (total: +12)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: TFT_Item_SparringGloves, TFT_Item_NeedlesslyLargeRod, TFT_Item_TearOfTheGoddess, TFT_Item_NeedlesslyLargeRod
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:29] 🛒 LOJA: Xayah(i:2.0), Ornn(i:2.0), Varus(i:2.0), LeBlanc(i:4.0), Rammus(i:6.0)
+[07:52:31] CRAFT_AND_EQUIP: TFT_Item_SparringGloves + TFT_Item_NeedlesslyLargeRod -> Azir (i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 302 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_JeweledGauntlet | receita=TFT_Item_SparringGloves + TFT_Item_NeedlesslyLargeRod | alvo={'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'champion_id': 'DA_18_Azir', 'name': 'Azir', 'star': 1, 'location': 'board', 'slot': 7, 'items_after': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']} | fit=5.250 | força_estimada=0.650 | reward_atribuição=-0.004
+    COMPONENTES ['TFT_Item_SparringGloves', 'TFT_Item_NeedlesslyLargeRod', 'TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] -> ['TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+[07:52:34] CRAFT_AND_EQUIP: TFT_Item_TearOfTheGoddess + TFT_Item_NeedlesslyLargeRod -> Veigar (i:2.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 302 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    ITEM AUDIT: op=craft_and_equip | selecionado=TFT_Item_ArchangelsStaff | receita=TFT_Item_TearOfTheGoddess + TFT_Item_NeedlesslyLargeRod | alvo={'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'champion_id': 'DA_18_Veigar', 'name': 'Veigar', 'star': 1, 'location': 'board', 'slot': 21, 'items_after': ['TFT_Item_ArchangelsStaff']} | fit=5.930 | força_estimada=0.548 | reward_atribuição=0.008
+    COMPONENTES ['TFT_Item_TearOfTheGoddess', 'TFT_Item_NeedlesslyLargeRod'] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+[07:52:36] COMPROU: Rammus (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 299 | renda base +5 | juros +5 | sequência +1 | vitória +1
+    FIT UNIDADE: Rammus | core=não | fit=0.00 | nenhum trait de foco
+
+[07:52:40] --- FIM DO ROUND 6-2 | GOLD: 309 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Ram|1*|i:6.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:40] 🛒 LOJA: Vi(i:6.0), Alistar(i:4.0), Azir(i:6.0), Camille(i:2.0), Camille(i:2.0)
+[07:52:43] VENDEU: Rammus (i:6.0)       | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 312 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Rammus | core=não | fit=0.00 | nenhum trait de foco
+[07:52:45] COMPROU: Vi (Custo 3 | i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 309 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+[07:52:47] VENDEU: Vi (i:6.0)           | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 312 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Vi | core=não | fit=0.00 | nenhum trait de foco
+
+[07:52:50] --- FIM DO ROUND 6-3 | GOLD: 322 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:50] 🛒 LOJA: Lillia(i:8.0), Tristana(i:6.0), Alistar(i:4.0), Tristana(i:6.0), Diana(i:6.0)
+[07:52:52] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 322 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+
+
+[07:52:59] --- FIM DO ROUND 6-4 | GOLD: 332 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:52:59] 🛒 LOJA: Elise(i:4.0), Yunara(i:4.0), Kayle(i:4.0), Aronguejo(i:4.0), Camille(i:2.0)
+[07:53:02] PASSOU TURNO                 | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 332 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+
+[07:53:08] --- FIM DO ROUND 6-5 | GOLD: 343 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +1 sequência, +0 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Azi|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]       [ . ]        [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 7 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:53:08] 🛒 LOJA: Mamãe Bicuda(i:6.0), Tristana(i:6.0), Camille(i:2.0), Master Yi(i:6.0), Rek'Sai(i:2.0)
+[07:53:10] COMPROU: Mamãe Bicuda (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 340 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+[07:53:13] MOVE Bench -> Board: Mamãe Bicuda (i:6.0) <-> Azir (i:6.0) | Rew: -0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 340 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 7, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}]
+[07:53:15] MOVE Bench -> Board: Azir (i:6.0) <-> Vazio | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 340 | renda base +5 | juros +5 | sequência +1 | vitória +0
+    FIT UNIDADE: Azir | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}] -> [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 25, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:53:18] --- FIM DO ROUND 6-6 | GOLD: 351 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +1 vitória (total: +11)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Mam|C|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]  [Azi|C|1*|i:6.0]  [Ahr|C|1*|i:8.0]       [ . ]       
+----------------------------------
+⚠️ 1 carry(s) expostos na frontline
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 25 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BOARD slot 26 · Ahri: TFT_Item_BrambleVest
+[07:53:18] 🛒 LOJA: Xayah(i:2.0), Krugue(i:6.0), Tristana(i:6.0), Akali(i:2.0), Xayah(i:2.0)
+[07:53:20] COMPROU: Krugue (Custo 3 | i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 348 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Krugue | core=não | fit=0.00 | nenhum trait de foco
+[07:53:23] MOVE Bench -> Board: Krugue (i:6.0) <-> Mamãe Bicuda (i:6.0) | Rew: +0.02
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 348 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Krugue | core=não | fit=0.00 | nenhum trait de foco
+[07:53:26] MOVE Bench -> Board: Mamãe Bicuda (i:6.0) <-> Ahri (i:8.0) | Rew: +0.01
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 348 | renda base +5 | juros +5 | sequência +0 | vitória +1
+    FIT UNIDADE: Mamãe Bicuda | core=não | fit=0.00 | nenhum trait de foco
+    ITEM AUDIT: op=unknown | selecionado=— | receita=— + — | alvo=— | fit=0.000 | força_estimada=0.000 | reward_atribuição=0.000
+    COMPONENTES [] -> [] | BAG [] -> [] | EQUIPADOS [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 25, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'board', 'slot': 26, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}] -> [{'location': 'board', 'slot': 21, 'champion_id': 'DA_18_Veigar', 'uuid': 'fb5a6c27-acbe-4d6d-ba91-7a6209d10cf2', 'items': ['TFT_Item_ArchangelsStaff']}, {'location': 'board', 'slot': 24, 'champion_id': 'DA_18_Shen', 'uuid': '561fb9a8-e987-4935-b11c-6c6104ced65d', 'items': ['TFT_Item_Bloodthirster', 'TFT_Item_Leviathan', 'TFT_Item_LastWhisper']}, {'location': 'board', 'slot': 25, 'champion_id': 'DA_18_Azir', 'uuid': '7f9f3188-2482-4518-9fd2-34f0ea1527a9', 'items': ['TFT_Item_GargoyleStoneplate', 'TFT_Item_GargoyleStoneplate', 'TFT_Item_JeweledGauntlet']}, {'location': 'bench', 'slot': 0, 'champion_id': 'DA_18_Ahri', 'uuid': 'c7762d7d-bcfa-4694-a3fc-038d7242207f', 'items': ['TFT_Item_BrambleVest']}]
+
+[07:53:28] --- FIM DO ROUND 6-7 | GOLD: 358 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Kru|F|1*|i:6.0]       [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+ [Vei|C|1*|i:2.0]  [Kay|C|1*|i:4.0]  [Kha|T|1*|i:6.0]  [She|T|1*|i:4.0]  [Azi|C|1*|i:6.0]  [Mam|C|1*|i:6.0]       [ . ]       
+----------------------------------
+⚠️ 2 tank(s) posicionados atrás
+
+--- ESTADO DO BANCO ---
+[Ahr|1*|i:8.0]   [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: TFT_Item_Quicksilver
+  BOARD slot 21 · Veigar: TFT_Item_ArchangelsStaff
+  BOARD slot 24 · Shen: TFT_Item_Bloodthirster, TFT_Item_Leviathan, TFT_Item_LastWhisper
+  BOARD slot 25 · Azir: TFT_Item_GargoyleStoneplate, TFT_Item_GargoyleStoneplate, TFT_Item_JeweledGauntlet
+  BENCH slot 0 · Ahri: TFT_Item_BrambleVest
+[07:53:28] 🛒 LOJA: Hecarim(i:6.0), Rengar(i:6.0), Caitlyn(i:4.0), Kha'Zix(i:6.0), Master Yi(i:6.0)
+[07:53:32] COMPROU: Hecarim (Custo 3 | i:6.0) | Rew: -0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 355 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Hecarim | core=não | fit=0.00 | nenhum trait de foco
+[07:53:34] MOVE Bench -> Board: Hecarim (i:6.0) <-> Krugue (i:6.0) | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 355 | renda base +5 | juros +5 | sequência +0 | vitória +0
+    FIT UNIDADE: Hecarim | core=não | fit=0.00 | nenhum trait de foco
+[07:53:37] ELIMINADO · colocação final #3 · HP 0.0
+
+[07:53:37] --- FIM DO ROUND 7-1 | GOLD: 355 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:53:37] 🛒 LOJA: None, None, None, None, None
+[07:53:39] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 355 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+
+
+[07:53:45] --- FIM DO ROUND 7-2 | GOLD: 355 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:53:45] 🛒 LOJA: None, None, None, None, None
+[07:53:47] PASSOU TURNO                 | Rew: +0.00
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00
+FOCUS WEIGHTS: —
+    STRATEGY REASON: — | CONF: 0.00
+    CORE UNITS: — | CORE TRAITS: —
+    COMPOSITION PLAN [WAITING_FOR_DIRECTION]: target=8 | units=— | traits=— | carry_id=-1 | score=0.00
+    PLAN NOTE: waiting for a valid composition direction
+    ACQUISITION CHECK: no missing-unit estimate available
+    OP.GG META AUDIT: no catalog decision diagnostic exposed by engine
+    COMP BEFORE -> AFTER: dir=— -> — | foco=— -> — | lock=None -> None | strength=0.00 -> 0.00
+    GOLD: 355 | renda base +5 | juros +5 | sequência +0 | vitória +0
+
+
+
+[07:53:54] --- FIM DO ROUND 7-3 | GOLD: 355 ---
+    STRATEGY: None | COMP DIRECTION: — | FOCUS: — | LOCK: OPEN | STRENGTH: 0.00 | FONTE COMP: NATIVE
+FOCUS WEIGHTS: —
+    RENDA PRÓXIMO ROUND: +5 base, +5 juros, +0 sequência, +0 vitória (total: +10)
+
+--- CONFIGURAÇÃO DO TABULEIRO ---
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+      [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]             [ . ]       
+----------------------------------
+⚠️ sem frontline
+⚠️ sem backline
+
+--- ESTADO DO BANCO ---
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+   [VAZIO]       [VAZIO]       [VAZIO]    
+----------------------------------
+--- ITENS ---
+  Componentes: nenhum
+  Itens na bag: nenhum
+  Itens equipados: nenhum
+[07:53:54] 🛒 LOJA: None, None, None, None, None
+
+========================================
+ GAME OVER - RELATÓRIO FINAL
+========================================
+  VENCEDOR DA PARTIDA: JOGADOR 7
+  COLOCAÇÃO FINAL: #3
+  HP final: 0.0 | Ouro final: 355 | Nível: 7
+  Vitórias: 18 | Derrotas: 7
