@@ -473,7 +473,14 @@ def _action_evidence(
         "pre_mask_logits": distribution.get("pre_mask_logits"),
         "probabilities": probabilities,
         "persisted_probabilities": (
-            persisted_probabilities if _valid_numeric_vector(persisted_probabilities, len(ACTION_NAMES)) else None
+            persisted_probabilities
+            if (
+                _action_vector_length(mask) is not None
+                and _valid_numeric_vector(
+                    persisted_probabilities, _action_vector_length(mask)
+                )
+            )
+            else None
         ),
         "mask": mask if isinstance(mask, list) else None,
         "selected_probability": validation["selected_probability"],
@@ -644,10 +651,10 @@ def _strategy_action_probability_summary(
         action = _mapping(row.get("action"))
         probabilities = action.get("probabilities")
         mask = action.get("mask")
+        vector_length = _action_vector_length(mask)
         if (
-            not _valid_numeric_vector(probabilities, len(ACTION_NAMES))
-            or not isinstance(mask, list)
-            or len(mask) != len(ACTION_NAMES)
+            vector_length is None
+            or not _valid_numeric_vector(probabilities, vector_length)
             or any(type(value) is not bool for value in mask)
         ):
             missing_distribution += 1
