@@ -159,3 +159,13 @@ def test_action_evidence_marks_matching_nine_action_logits_and_mask_complete():
     assert result["probability_validation"]["status"] == "probabilities_reconstructed"
     assert result["selected_name"] == "CRAFT_AND_EQUIP"
     assert result["selected_id"] == 8
+
+
+
+def test_export_filter_accepts_nine_action_masks_without_misclassifying_them():
+    from scripts.export_ppo_decision_logits import _filter_reason
+
+    mask = [True, False, False, True, False, True, True, False, True]
+    assert _filter_reason(
+        {"gold": 49, "hp": 50, "action": {"mask": mask}}, 50, 20
+    ) == "excluded_below_gold_threshold_without_legal_economic_action"
