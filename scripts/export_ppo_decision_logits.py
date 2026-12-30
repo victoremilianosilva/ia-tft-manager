@@ -928,7 +928,8 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
     )
     matched = summary["reconciliation"].get("event_matched", 0)
     report = [
-        "# Offline PPO logits and masks export", "",
+        "# Offline PPO logits and masks — export and structural validation",
+        "> Relatório mecânico de cobertura, schema e integridade matemática. Não avalia qualidade das decisões, oportunidade econômica, adequação estratégica nem resultado de gameplay; essas conclusões exigem auditoria manual dos logits brutos e dos logs dos jogadores.", "",
         f"- Match: `{summary['match_id']}`",
         f"- SQLite schema: {summary['schema_version']} · integrity: {summary['sqlite_integrity']}",
         f"- Canonical SQLite decision contexts: {summary['sqlite_counts'].get('decision_context', len(rows))} · contexts with valid identity: {len(rows)} · exported: {len(selected)} · excluded by explicit filter: {len(rows) - len(selected)}.",
