@@ -45,7 +45,7 @@ def _timestamp(value):
 
 def _event_type(table, original):
     if table == "session_metadata":
-        return "match.started"
+        return "match.metadata"
     if table == "decision_context":
         return "ppo.decision"
     if table == "composition_diagnostics" or table == "persistence_errors":
