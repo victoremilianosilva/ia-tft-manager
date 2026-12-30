@@ -1,6 +1,7 @@
 """Manual publication helpers for completed Viewer SQLite sessions."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sqlite3
@@ -110,18 +111,53 @@ def _envelope(match_id, table, key, payload, original=None, player=None,
     return event
 
 
+def _metadata_records(match_id, metadata_key, value_json):
+    """Yield one metadata event, or lossless bounded chunks for a large value."""
+    metadata_key = str(metadata_key)
+    value = json.loads(value_json)
+    payload = {"metadata_key": metadata_key, "value": value}
+    candidate = _envelope(match_id, "session_metadata", metadata_key, payload)
+    if len(_compact(candidate)) <= MAX_LINE_BYTES:
+        yield (
+            "session_metadata", f"metadata:{metadata_key}", None, payload,
+            None, None, None, None, None, None, None,
+        )
+        return
+
+    # The API limits each NDJSON envelope to 256 KiB. Base64 chunks preserve
+    # the exact UTF-8 bytes stored in value_json, including formatting and
+    # Unicode, and can be reassembled without parsing/re-serializing the value.
+    raw_value = value_json.encode("utf-8")
+    digest = hashlib.sha256(raw_value).hexdigest()
+    chunk_size = 150 * 1024
+    chunks = [
+        raw_value[offset:offset + chunk_size]
+        for offset in range(0, len(raw_value), chunk_size)
+    ]
+    for index, chunk in enumerate(chunks):
+        chunk_payload = {
+            "metadata_key": metadata_key,
+            "metadata_encoding": "base64-json-utf8",
+            "chunk_index": index,
+            "chunk_count": len(chunks),
+            "value_bytes": len(raw_value),
+            "value_sha256": digest,
+            "value_base64": base64.b64encode(chunk).decode("ascii"),
+        }
+        yield (
+            "session_metadata",
+            f"metadata:{metadata_key}:chunk:{index:06d}",
+            None, chunk_payload, None, None, None, None, None, None, None,
+        )
+
+
 def _records(db, match_id):
-    # Keep metadata values in separate envelopes. Aggregating the entire
-    # session_metadata table into one payload can exceed the API's per-event
-    # limit even when every individual metadata value is valid.
+    # Keep metadata values in separate envelopes. Values too large for one
+    # API event are emitted as lossless, independently retryable chunks.
     for metadata_key, value_json in db.execute(
         "SELECT key,value_json FROM session_metadata ORDER BY key"
     ):
-        yield (
-            "session_metadata", f"metadata:{metadata_key}", None,
-            {"metadata_key": str(metadata_key), "value": json.loads(value_json)},
-            None, None, None, None, None, None, None,
-        )
+        yield from _metadata_records(match_id, metadata_key, value_json)
 
     queries = [
         ("player_events",
