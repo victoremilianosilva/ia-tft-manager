@@ -623,11 +623,15 @@ def _nearest_timestamp_record(records: list[tuple[int, int, dict]], timestamp_ms
     if not records:
         return None
     position = bisect_left(records, (timestamp_ms, -1, {}))
-    candidates = []
+    candidate_times = set()
     if position < len(records):
-        candidates.append(records[position])
+        candidate_times.add(records[position][0])
     if position:
-        candidates.append(records[position - 1])
+        candidate_times.add(records[position - 1][0])
+    candidates = []
+    for candidate_time in candidate_times:
+        first_at_time = bisect_left(records, (candidate_time, -1, {}))
+        candidates.append(records[first_at_time])
     return min(candidates, key=lambda item: (abs(item[0] - timestamp_ms), item[1]))
 
 
@@ -1361,7 +1365,7 @@ def build_integrated_audit_index(
             if event_time is None or not eligible_snapshots:
                 for source in ("baseline", "contextual"):
                     comparison[source]["unavailable"] += 1
-                    comparison[source]["semantic_taxonomy"][source]["not_comparable"] += 1
+                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
                 continue
             nearest = _nearest_timestamp_record(eligible_snapshots, event_time)
             if nearest is None:
