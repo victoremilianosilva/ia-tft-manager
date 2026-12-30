@@ -6,7 +6,7 @@ from viewer.integrated_audit import (
     build_economic_controller_decision_audit, format_economic_controller_decision_audit,
     build_strategic_planner_decision_audit, format_strategic_planner_decision_audit,
     _event_native_identity_fields, _event_ppo_strategy_phase,
-    _action_decision_identity_key,
+    _action_decision_identity_key, _nearest_timestamp_record,
 )
 
 
@@ -1982,3 +1982,29 @@ def test_integrated_index_does_not_create_decision_id_for_partial_native_identit
     assert projected["decision_identity"]["key"] is None
     assert projected["decision_id"] is None
 
+
+
+
+def test_nearest_snapshot_index_matches_stable_linear_nearest_lookup():
+    records = [
+        (100, 0, {"id": "first"}),
+        (200, 1, {"id": "second"}),
+        (200, 2, {"id": "same-time-later"}),
+        (400, 3, {"id": "last"}),
+    ]
+    # Exact and between timestamps; equal-distance ties keep original order.
+    for target in (50, 100, 150, 199, 200, 300, 500):
+        indexed = _nearest_timestamp_record(records, target)
+        expected = min(records, key=lambda item: (abs(item[0] - target), item[1]))
+        assert indexed == expected
+
+
+def test_nearest_snapshot_index_handles_empty_and_duplicate_timestamp_buckets():
+    assert _nearest_timestamp_record([], 10) is None
+    records = [
+        (5, 3, {"id": "later-source"}),
+        (5, 1, {"id": "earlier-source"}),
+        (5, 2, {"id": "middle-source"}),
+    ]
+    records.sort(key=lambda item: (item[0], item[1]))
+    assert _nearest_timestamp_record(records, 5)[2]["id"] == "earlier-source"
