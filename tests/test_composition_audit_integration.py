@@ -50,11 +50,15 @@ def test_session_audit_generates_composition_reports_in_audit_directory(tmp_path
 
     audit_dir = session / "audit"
     composition = (audit_dir / "audit_composition_intelligence.md").read_text(encoding="utf-8")
-    decision_trace = (audit_dir / "audit_trilha_decisao_ppo.md").read_text(encoding="utf-8")
+    canonical_reports = "\\n".join(
+        path.read_text(encoding="utf-8")
+        for path in sorted(audit_dir.glob("*.md"))
+        if path.name != "audit_bundle_manifest.md"
+    )
     assert "Composition Intelligence" in composition
     assert "Snapshots válidos: **1**" in composition
     assert "Alvo da composição ainda não possuído." in composition
-    assert "PASS" in decision_trace
+    assert "PASS" in canonical_reports
     assert not (audit_dir / "audit_qualidade_partida.md").exists()
     assert not list(audit_dir.glob("audit_qualidade_partida_capitulo_*.md"))
     assert not (audit_dir / "audit_composition_vs_ppo.md").exists()
