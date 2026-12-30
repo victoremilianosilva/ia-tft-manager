@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
-from scripts.export_ppo_decision_logits import build_rows
+from scripts.export_ppo_decision_logits import build_rows, _identity
 
 MAX_EVENTS = 256
 MAX_LINE_BYTES = 256 * 1024
@@ -344,42 +344,102 @@ def publish_session(database, base_url, token=None, expected_match_id=None, prog
 
 
 def export_all_logits(database, output_dir):
+    """Export every canonical decision context, including identity-deficient rows."""
     import csv
+
     output = Path(output_dir).expanduser().resolve()
     output.mkdir(parents=True, exist_ok=True)
     with ViewerSQLiteAuditReader(database, require_completed=True) as reader:
-        rows, summary = build_rows(reader)
+        raw_records = [
+            record for record in reader.iter_decision_context()
+            if record.get("record_type") in (None, "policy_decision_context")
+        ]
+        projected_rows, summary = build_rows(reader)
+
+    projections = defaultdict(list)
+    for row in projected_rows:
+        key = (
+            row.get("player_id"), row.get("engine_match_id"),
+            row.get("decision_sequence"), row.get("player_decision_sequence"),
+        )
+        projections[key].append(row)
+
+    exported = []
+    identity_valid = 0
+    identity_missing = 0
+    for record in raw_records:
+        identity = _identity(record)
+        projection = None
+        if identity is None:
+            identity_missing += 1
+        else:
+            identity_valid += 1
+            candidates = projections.get(identity, [])
+            if candidates:
+                projection = candidates.pop(0)
+        exported.append({
+            "identity_status": "valid" if identity is not None else "missing_or_invalid",
+            "raw_decision_context": record,
+            "audit_projection": projection,
+        })
+
     jsonl = output / "ppo_decision_logits_all.jsonl"
     csv_path = output / "ppo_decision_logits_all.csv"
     report = output / "ppo_decision_logits_all.md"
-    with jsonl.open("w", encoding="utf-8", newline="\n") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
-    columns = ["player_id", "engine_instance_id", "engine_match_id",
-               "decision_sequence", "player_decision_sequence", "round", "stage",
-               "action", "strategy", "executed_action_name", "execution_source",
-               "execution_matches_policy", "event_match_count"]
+    with jsonl.open("w", encoding="utf-8", newline="\\n") as handle:
+        for row in exported:
+            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\\n")
+    columns = [
+        "identity_status", "player_id", "engine_match_id", "decision_sequence",
+        "player_decision_sequence", "round", "stage", "raw_policy_input",
+        "raw_policy_output", "action_projection", "strategy_projection",
+        "executed_action_name", "execution_source", "execution_matches_policy",
+        "event_match_count",
+    ]
     with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()
-        for row in rows:
-            writer.writerow({key: json.dumps(row.get(key), ensure_ascii=False)
-                             if isinstance(row.get(key), (dict, list)) else row.get(key)
-                             for key in columns})
+        for item in exported:
+            raw = item["raw_decision_context"]
+            projection = item["audit_projection"] or {}
+            writer.writerow({
+                "identity_status": item["identity_status"],
+                "player_id": raw.get("player_id"),
+                "engine_match_id": raw.get("engine_match_id"),
+                "decision_sequence": raw.get("decision_sequence"),
+                "player_decision_sequence": raw.get("player_decision_sequence"),
+                "round": raw.get("round"), "stage": raw.get("stage"),
+                "raw_policy_input": json.dumps(raw.get("policy_input"), ensure_ascii=False),
+                "raw_policy_output": json.dumps(raw.get("policy_output"), ensure_ascii=False),
+                "action_projection": json.dumps(projection.get("action"), ensure_ascii=False),
+                "strategy_projection": json.dumps(projection.get("strategy"), ensure_ascii=False),
+                "executed_action_name": projection.get("executed_action_name"),
+                "execution_source": projection.get("execution_source"),
+                "execution_matches_policy": projection.get("execution_matches_policy"),
+                "event_match_count": projection.get("event_match_count"),
+            })
     coverage = summary.get("reconciliation", {})
-    report.write_text("\n".join([
+    report.write_text("\\n".join([
         "# Exportação integral de decisões PPO", "",
         f"- Match: {summary.get('match_id')}",
-        f"- Decisões com identidade utilizável: {len(rows)}",
+        f"- Contextos canônicos exportados: {len(exported)}",
+        f"- Contextos com identidade utilizável: {identity_valid}",
+        f"- Contextos sem identidade utilizável: {identity_missing}",
         "- Filtro econômico: nenhum.",
-        f"- Execuções correspondentes: {coverage.get('event_matched', 0)}",
-        f"- Execuções sem correspondência: {coverage.get('event_unmatched', 0)}",
+        "- JSONL preserva o contexto original completo e acrescenta a projeção de auditoria quando a identidade permite reconciliação.",
+        f"- Eventos de execução correspondentes: {coverage.get('event_matched', 0)}",
+        f"- Eventos sem correspondência: {coverage.get('event_unmatched', 0)}",
         f"- Correspondências ambíguas: {coverage.get('event_ambiguous', 0)}",
         f"- Evidência logits/máscara completa: {coverage.get('action_evidence_complete', 0)}",
-        f"- Evidência parcial: {coverage.get('action_evidence_partial', 0)}",
-        f"- Evidência ausente: {coverage.get('action_evidence_not_persisted', 0)}",
-        "", "O JSONL contém todas as decisões retornadas pelo leitor com identidade utilizável; lacunas não são reconstruídas.", ""
+        f"- Evidência logits/máscara parcial: {coverage.get('action_evidence_partial', 0)}",
+        f"- Evidência logits/máscara ausente: {coverage.get('action_evidence_not_persisted', 0)}",
+        "",
+        "Identidades ausentes ou inválidas são preservadas no JSONL sem inventar correlações. O relatório de cobertura distingue essas linhas das decisões reconciliadas.",
+        "",
     ]), encoding="utf-8")
-    return {"decisions": len(rows), "jsonl": str(jsonl),
-            "csv": str(csv_path), "report": str(report),
-            "reconciliation": coverage}
+    return {
+        "decisions": len(exported), "identity_valid": identity_valid,
+        "identity_missing": identity_missing, "jsonl": str(jsonl),
+        "csv": str(csv_path), "report": str(report),
+        "reconciliation": coverage,
+    }
