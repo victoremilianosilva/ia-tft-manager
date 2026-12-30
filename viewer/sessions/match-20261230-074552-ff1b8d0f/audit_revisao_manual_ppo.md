@@ -6,7 +6,8 @@
 
 - `audit_exports/ppo_decision_logits.jsonl`: 453 registros de decisão, lidos e validados individualmente.
 - `player_1_log.tft` até `player_8_log.tft`: oito logs brutos, cruzados por jogador e sequência disponível.
-- `audit_exports/ppo_decision_logits.md`, `audit_exports/ppo_export_manifest.md`, `audit/audit_ouro_excedente_ppo.md`, `audit/audit_trilha_decisao_ppo.md`, `audit/audit_sessao_integrado.md` e `audit/audit_resultado_sessao.md`: lidos apenas para confrontar o que os relatórios afirmam com a evidência bruta.
+- O relatório automático original `audit_exports/ppo_decision_logits.md` e o manifesto original: lidos para identificar contradições; o primeiro foi removido desta revisão porque sua classificação de máscaras estava contaminada pelo catálogo obsoleto, e o manifesto foi substituído.
+- `audit/audit_ouro_excedente_ppo.md`, `audit/audit_trilha_decisao_ppo.md`, `audit/audit_sessao_integrado.md` e `audit/audit_resultado_sessao.md`: lidos apenas para confrontar o que os relatórios afirmam com a evidência bruta.
 
 A sessão não contém o SQLite original. Portanto, os 293 contextos que não entraram no JSONL filtrado não podem ser reclassificados individualmente nesta revisão. Não vou inventar seus motivos de exclusão.
 
