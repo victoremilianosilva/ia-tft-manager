@@ -4169,32 +4169,42 @@ def finalize_markdown_documents(
     *,
     prune_stale: bool = True,
 ) -> list[str]:
-    """Persist split reports and all other outputs before deleting old monoliths."""
+    """Persist canonical reports and split oversized monoliths only when safe."""
     originals = {}
+    split_sources = set()
     for source_name, prefix in (
         ("audit_report_geral.md", "audit_report_geral_parte_"),
         ("audit_acoes.md", "audit_acoes_parte_"),
     ):
         if source_name in documents:
+            try:
+                parts = split_markdown_into_three_parts(documents[source_name])
+            except ValueError:
+                # Small or synthetic reports remain intact; never drop a source
+                # merely because it has too few sections for a three-way split.
+                continue
             originals[source_name] = documents.pop(source_name)
-            for index, part in enumerate(split_markdown_into_three_parts(originals[source_name]), 1):
+            split_sources.add(source_name)
+            for index, part in enumerate(parts, 1):
                 documents[f"{prefix}{index}.md"] = part
 
     for index_name in ("audit_report.md", "audit_report_completo.md"):
         if index_name in documents:
             text = documents[index_name]
-            text = text.replace(
-                "- [Resumo geral](audit_report_geral.md)",
-                "- [Resumo geral — parte 1](audit_report_geral_parte_1.md)\n"
-                "- [Resumo geral — parte 2](audit_report_geral_parte_2.md)\n"
-                "- [Resumo geral — parte 3](audit_report_geral_parte_3.md)",
-            )
-            text = text.replace(
-                "- [Action Evaluator](audit_acoes.md)",
-                "- [Action Evaluator — parte 1](audit_acoes_parte_1.md)\n"
-                "- [Action Evaluator — parte 2](audit_acoes_parte_2.md)\n"
-                "- [Action Evaluator — parte 3](audit_acoes_parte_3.md)",
-            )
+            if "audit_report_geral.md" in split_sources:
+                text = text.replace(
+                    "- [Resumo geral](audit_report_geral.md)",
+                    "- [Resumo geral — parte 1](audit_report_geral_parte_1.md)\n"
+                    "- [Resumo geral — parte 2](audit_report_geral_parte_2.md)\n"
+                    "- [Resumo geral — parte 3](audit_report_geral_parte_3.md)",
+                )
+            if "audit_acoes.md" in split_sources:
+                text = text.replace(
+                    "- [Action Evaluator](audit_acoes.md)",
+                    "- [Action Evaluator — parte 1](audit_acoes_parte_1.md)\n"
+                    "- [Action Evaluator — parte 2](audit_acoes_parte_2.md)\n"
+                    "- [Action Evaluator — parte 3](audit_acoes_parte_3.md)",
+                )
             documents[index_name] = text
 
     markdown_dir.mkdir(parents=True, exist_ok=True)
@@ -4211,7 +4221,7 @@ def finalize_markdown_documents(
             temporary.unlink(missing_ok=True)
         raise
 
-    # Delete legacy files only after every report and all six parts were persisted.
+    # Delete legacy monoliths only after every replacement part was persisted.
     for source_name in originals:
         (markdown_dir / source_name).unlink(missing_ok=True)
 
@@ -4252,7 +4262,6 @@ def finalize_markdown_documents(
     temporary_manifest.write_text(manifest, encoding="utf-8", newline="\n")
     temporary_manifest.replace(manifest_path)
     return sorted([*documents, "audit_bundle_manifest.md"])
-
 
 
 def _write_json_report(path: Path, document: dict) -> None:
