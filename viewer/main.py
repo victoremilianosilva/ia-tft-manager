@@ -1139,7 +1139,7 @@ class ViewerWindow(QMainWindow):
         if not database.is_file():
             QMessageBox.warning(
                 self, "SQLite não encontrado",
-                f"A pasta selecionada não contém viewer_session.sqlite3:\\n{session_dir}",
+                f"A pasta selecionada não contém viewer_session.sqlite3:\n{session_dir}",
             )
             return
         default_url = os.getenv(
@@ -1162,7 +1162,7 @@ class ViewerWindow(QMainWindow):
         confirmation = QMessageBox.question(
             self, "Confirmar publicação",
             "A sessão será validada, todos os eventos serão preparados na outbox, "
-            "os logits serão exportados e os eventos confirmados serão finalizados na API.\\n\\n"
+            "os logits serão exportados e os eventos confirmados serão finalizados na API.\n\n"
             "Deseja continuar?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
@@ -1198,16 +1198,16 @@ class ViewerWindow(QMainWindow):
             or final.get("integrity_status") or "resposta recebida"
         )
         message = (
-            f"Partida: {result.get('match_id')}\\n"
-            f"Eventos na outbox: {result.get('total')}\\n"
-            f"Novos eventos confirmados nesta execução: {result.get('confirmed_now')}\\n"
-            f"Decisões exportadas sem filtro econômico: {export.get('decisions')}\\n"
-            f"Contextos sem identidade: {export.get('identity_missing')}\\n"
-            f"Estado da finalização: {final_state}\\n"
+            f"Partida: {result.get('match_id')}\n"
+            f"Eventos na outbox: {result.get('total')}\n"
+            f"Novos eventos confirmados nesta execução: {result.get('confirmed_now')}\n"
+            f"Decisões exportadas sem filtro econômico: {export.get('decisions')}\n"
+            f"Contextos sem identidade: {export.get('identity_missing')}\n"
+            f"Estado da finalização: {final_state}\n"
             f"Exportação: {export.get('jsonl')}"
         )
         self.status_label.setText(f"Publicação finalizada: {final_state}.")
-        self._log(message.replace("\\n", " | "))
+        self._log(message.replace("\n", " | "))
         if str(final_state).lower() in {"incomplete", "conflict", "finalization_pending"}:
             QMessageBox.warning(self, "Publicação recebida com pendências", message)
         else:
@@ -1219,7 +1219,7 @@ class ViewerWindow(QMainWindow):
         QMessageBox.critical(
             self, "Falha na publicação",
             "A publicação não foi concluída. Os eventos sem confirmação permanecem "
-            "na outbox para retry com os mesmos IDs e bytes.\\n\\n" + details[-5000:],
+            "na outbox para retry com os mesmos IDs e bytes.\n\n" + details[-5000:],
         )
 
     def _cleanup_api_publish_worker(self):
