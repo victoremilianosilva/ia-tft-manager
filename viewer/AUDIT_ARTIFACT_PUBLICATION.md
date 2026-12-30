@@ -1,6 +1,6 @@
 # Política de publicação dos artefatos de auditoria do Viewer
 
-A sessão local continua sendo a fonte completa de evidências. A publicação Git contém apenas os relatórios Markdown necessários à revisão; a geração e a validação locais não removem os arquivos brutos da sessão.
+A sessão local continua sendo a fonte completa de evidências. A publicação Git contém os relatórios Markdown necessários à revisão e os arquivos brutos explicitamente aprovados (`player_*_log.tft` e `audit_exports/ppo_decision_logits.jsonl`). A geração e a validação locais não removem os demais arquivos brutos da sessão.
 
 ## Arquivos canônicos e versionáveis
 
