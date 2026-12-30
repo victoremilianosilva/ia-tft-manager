@@ -169,3 +169,20 @@ def test_export_filter_accepts_nine_action_masks_without_misclassifying_them():
     assert _filter_reason(
         {"gold": 49, "hp": 50, "action": {"mask": mask}}, 50, 20
     ) == "excluded_below_gold_threshold_without_legal_economic_action"
+
+
+
+def test_action_evidence_does_not_call_an_all_false_mask_complete():
+    policy_output = {
+        "action": [0, 0, 0, 0, 0, 0],
+        "action_name": "BUY",
+        "distributions": [{
+            "head": "type",
+            "logits": [0.0] * 9,
+            "mask": [False] * 9,
+        }],
+    }
+    result = _action_evidence(policy_output, {}, True)
+
+    assert result["evidence_status"] == "partial"
+    assert result["probability_validation"]["status"] == "incomplete"
