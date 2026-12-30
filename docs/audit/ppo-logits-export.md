@@ -114,3 +114,14 @@ exata aplicada. Contextos sem identidade são contados separadamente, pois não 
 chave confiável para listá-los. O estado `stale` não é inferido: só pode ser afirmado
 quando a sessão contém marcador explícito de temporalidade/proveniência que o prove;
 caso contrário, a limitação fica declarada como não verificável.
+
+
+## Validação matemática e reconciliação do relatório
+
+O exportador valida as duas cabeças de forma independente. Para a cabeça de ações, compara as probabilidades persistidas com o Softmax dos logits pós-máscara, verifica soma unitária, probabilidade zero em ações ilegais, entropia, ação selecionada e probabilidade selecionada. Quando a probabilidade não foi persistida, ela pode ser reconstruída offline exclusivamente dos logits e da máscara capturados; isso não executa novamente a política.
+
+A semântica de seleção usa o campo deterministic persistido no contexto: decisões determinísticas são verificadas contra o argmax mascarado; decisões estocásticas são verificadas apenas quanto à legalidade da ação e consistência da probabilidade selecionada. Ausência desse campo não autoriza inferir o modo.
+
+A cabeça estratégica tem validação Softmax separada, incluindo máscara, soma, entropia e identidade da estratégia selecionada. Suas probabilidades nunca são usadas para preencher a distribuição da cabeça de ações.
+
+O relatório diferencia total canônico de contextos SQLite, contextos com identidade utilizável, decisões exportadas após o filtro, decisões excluídas com classificação individual e evidência incompleta, inválida ou reconstruída. Assim, a diferença entre contextos canônicos e linhas JSONL filtradas não é tratada como perda de dados. Registros sem identidade são contados separadamente. Nenhuma classificação stale é inferida sem marcador temporal explícito.
