@@ -191,7 +191,8 @@ def format_session_result_reconciliation(audit: dict[str, Any]) -> str:
     for player in audit.get("players", []):
         capture = player.get("capture") or {}
         label = "/".join(str(capture[k]) for k in ("event_type", "sequence_id", "step") if capture.get(k) is not None) or "indisponível"
-        values = (player.get("player_log"), player.get("player_id") or "indisponível", label,
+        player_id = player.get("player_id")
+        values = (player.get("player_log"), player_id if player_id is not None else "indisponível", label,
             player.get("terminal_status"), player.get("terminal_hp") if player.get("terminal_hp") is not None else "indisponível",
             player.get("placement") if player.get("placement") is not None else "indisponível")
         lines.append("| " + " | ".join(str(v).replace("|", "\\|") for v in values) + " |")
