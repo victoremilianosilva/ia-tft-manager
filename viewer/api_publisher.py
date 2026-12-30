@@ -149,6 +149,10 @@ def prepare_outbox(database, expected_match_id=None):
     with ViewerSQLiteAuditReader(path, require_completed=True,
                                  expected_match_id=expected_match_id) as reader:
         match_id = reader.match_id
+        try:
+            uuid.UUID(match_id)
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ValueError("match_id do SQLite não é UUID; a API v1 exige UUID e o publicador não irá inventar outra identidade.") from exc
         metadata = reader.session_metadata
         counts = reader.counts()
     if metadata.get("termination_status") not in {"completed", "finished", "terminated"} and not metadata.get("finished"):
