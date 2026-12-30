@@ -81,6 +81,16 @@ O Jogador 6 teve quatro decisões com HP <= 20 no estágio 7, com ouro entre 416
 
 **Leitura:** há um padrão consistente de não usar XP/reroll mesmo com HP baixo e muito ouro, mas o vencedor também manteve muito ouro e venceu. Portanto, a pergunta correta não é “por que não gastou tudo?”, e sim “em quais decisões existia uma compra de XP/reroll ou upgrade que melhoraria a força esperada do tabuleiro mais do que a ação escolhida?”. Isso exige cruzar a loja, unidades-alvo, nível, composição e resultado marginal por decisão; o saldo isolado não basta.
 
+### Três decisões de estágio 7 conferidas diretamente
+
+| Jogador / sequência | Estado | Estratégia | Ação escolhida | Alternativas relevantes | Execução |
+|---|---|---|---|---|---|
+| 2 / 125 | 355 ouro, 16 HP, nível 7 | PRESERVE_LOSS_STREAK | MOVE_BENCH (23,49%) | BUY 19,06%; EQUIP_FROM_INVENTORY 22,83%; REROLL 4,00%; BUY_XP 3,94% | MOVE_BENCH correlacionada e executada |
+| 6 / 134 | 416 ouro, 16 HP, nível 7 | PRESERVE_WIN_STREAK | MOVE_BENCH (29,75%) | BUY 23,11%; REROLL 5,59%; BUY_XP 5,52% | Sem evento correlacionado |
+| 7 / 134 | 359 ouro, 9 HP, nível 7 | PRESERVE_LOSS_STREAK | MOVE_BENCH (26,96%) | CRAFT_AND_EQUIP 18,73%; BUY 16,33%; BUY_XP 4,53%; REROLL 4,29% | Sem evento correlacionado |
+
+Esses exemplos mostram a causa imediata da não utilização de XP/reroll nesses estados: embora legais, seus logits geram probabilidades bem menores que MOVE_BENCH. Nos dois últimos registros não existe evento correlacionado, então só posso afirmar qual ação a policy selecionou, não que ela foi executada. O Jogador 2 fornece um caso confirmado de execução.
+
 ## Estratégia ativa registrada nos logits
 
 | Estratégia | Decisões |
