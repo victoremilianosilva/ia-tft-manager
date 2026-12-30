@@ -390,9 +390,9 @@ def export_all_logits(database, output_dir):
     jsonl = output / "ppo_decision_logits_all.jsonl"
     csv_path = output / "ppo_decision_logits_all.csv"
     report = output / "ppo_decision_logits_all.md"
-    with jsonl.open("w", encoding="utf-8", newline="\\n") as handle:
+    with jsonl.open("w", encoding="utf-8", newline="\n") as handle:
         for row in exported:
-            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\\n")
+            handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":"), allow_nan=False) + "\n")
     columns = [
         "identity_status", "player_id", "engine_match_id", "decision_sequence",
         "player_decision_sequence", "round", "stage", "raw_policy_input",
@@ -423,7 +423,7 @@ def export_all_logits(database, output_dir):
                 "event_match_count": projection.get("event_match_count"),
             })
     coverage = summary.get("reconciliation", {})
-    report.write_text("\\n".join([
+    report.write_text("\n".join([
         "# Exportação integral de decisões PPO", "",
         f"- Match: {summary.get('match_id')}",
         f"- Contextos canônicos exportados: {len(exported)}",
