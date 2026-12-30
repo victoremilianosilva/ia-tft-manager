@@ -22,10 +22,13 @@ do `ViewerSQLiteAuditReader`. Em seguida, cria somente as tabelas aditivas
 é modificada.
 
 Cada envelope recebe um UUID e os bytes NDJSON exatos são persistidos antes do
-envio. Os metadados da sessão são publicados em eventos separados por chave,
-evitando que a soma de todas as chaves ultrapasse o limite de 256 KiB por evento;
-valores individuais acima desse limite continuam sendo rejeitados explicitamente. Em reexecuções, o publicador reutiliza o mesmo `event_id` e os mesmos
-bytes. Uma mudança posterior no registro de origem é sinalizada como erro em vez
+envio. Os metadados da sessão são publicados em eventos separados por chave. Valores
+que ultrapassam 256 KiB são divididos em fragmentos Base64 de JSON UTF-8, cada
+um com índice, total, tamanho e SHA-256 do valor original. A reconstrução concatena
+os bytes decodificados em ordem, valida tamanho/hash e então interpreta o JSON;
+nenhum conteúdo é truncado ou reserializado. Cada fragmento tem sua própria
+identidade durável na outbox. Em reexecuções, o publicador reutiliza o mesmo
+`event_id` e os mesmos bytes. Uma mudança posterior no registro de origem é sinalizada como erro em vez
 de reescrever um evento já enfileirado.
 
 Os lotes respeitam 256 eventos e 4 MiB por requisição. Cada item só é marcado
