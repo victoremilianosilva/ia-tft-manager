@@ -128,12 +128,14 @@ def _records(db, match_id):
                 active_strategy = strategy_decision.get("active_strategy")
                 sampled_strategy = strategy_decision.get("sampled_strategy")
                 if isinstance(active_strategy, str) and active_strategy:
-                    payload.setdefault("active_strategy", active_strategy)
+                    if not isinstance(payload.get("active_strategy"), str) or not payload.get("active_strategy"):
+                        payload["active_strategy"] = active_strategy
                 elif (
                     strategy_decision.get("decision_valid") is True
                     and isinstance(sampled_strategy, str) and sampled_strategy
                 ):
-                    payload.setdefault("strategy", sampled_strategy)
+                    if not isinstance(payload.get("strategy"), str) or not payload.get("strategy"):
+                        payload["strategy"] = sampled_strategy
         yield ("decision_context", str(rid), "ppo.decision", payload, player, None, None, decision, einst, ematch, stamp)
 
     for row in db.execute(
