@@ -92,6 +92,8 @@ O Jogador 6 teve quatro decisões com HP <= 20 no estágio 7, com ouro entre 416
 
 A distribuição acima é a dos 453 registros exportados, não uma contagem inventada para os 746 contextos totais.
 
+A proveniência da estratégia está completa em 453/453 registros; todos indicam `selected_at_boundary` e `decision_valid=true`. Os motivos de fronteira são `entity_or_trait_change` (272), `gold_investment_review` (141) e `native_plan_revision` (40). O vetor `strategy_context` persistido tem duas dimensões em todos os registros. O JSONL não expõe diretamente os valores nativos de `win_streak` e `loss_streak`; portanto, não consigo validar independentemente, só com os arquivos brutos comitados, as contagens do relatório automático que dizem que uma estratégia de sequência foi escolhida sem a sequência correspondente.
+
 ## Sequência por jogador
 
 Os valores de ouro/HP abaixo são do **último contexto PPO exportado** de cada jogador, não do snapshot terminal.
