@@ -3522,7 +3522,8 @@ def format_integrated_audit_markdown(index: dict) -> str:
         f"- Motivo: {(index.get('termination') or {}).get('reason') or 'não informado'}",
         f"- Último round/etapa: {(index.get('termination') or {}).get('last_round') or '—'} / {(index.get('termination') or {}).get('last_stage') or '—'}",
         f"- Último step concluído: {(index.get('termination') or {}).get('last_step') if (index.get('termination') or {}).get('last_step') is not None else '—'}",
-        f"- Jogadores ainda vivos: {', '.join(str(p + 1) for p in ((index.get('termination') or {}).get('alive_player_ids') or [])) or 'não registrado'}",
+        f"- IDs declarados vivos no metadado da sessão: {', '.join(str(p + 1) for p in ((index.get('termination') or {}).get('alive_player_ids') or [])) or 'não registrado'}",
+        "- Esta lista é o snapshot de metadados do encerramento; não substitui a reconciliação dos estados terminais por jogador em audit_resultado_sessao.md.",
         "",
         ("A partida foi concluída após confirmação do Engine."
          if (index.get("termination") or {}).get("status") == "completed"

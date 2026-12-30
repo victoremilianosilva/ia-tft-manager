@@ -18,7 +18,6 @@ from typing import Callable
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_AUDIT_OUTPUTS = (
     "audit_contexto_compacto_index.md",
-    "audit_qualidade_partida.md",
 )
 DIAGNOSTICS_ROOT = "audit_generation_diagnostics"
 _CAPTURE_LIMIT = 128 * 1024
@@ -619,8 +618,9 @@ def _preserve_local_ppo_exports(existing_dir: Path, staging_dir: Path) -> None:
 
 
 def _write_ppo_export_manifest(export_dir: Path) -> dict:
-    """Hash publishable Markdown and describe raw local-only evidence without embedding it."""
+    """Hash Markdown reports and explicitly classify the approved raw PPO JSONL."""
     published_files = []
+    versioned_artifacts = []
     local_artifacts = []
     for path in sorted(export_dir.rglob("*")):
         if path.is_symlink():
@@ -632,37 +632,44 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
             raise ValueError(f"Formato não permitido na exportação PPO: {path.name}")
         digest = hashlib.sha256()
         size_bytes = 0
-        record_count = 0
         with path.open("rb") as stream:
             while chunk := stream.read(1024 * 1024):
                 digest.update(chunk)
                 size_bytes += len(chunk)
-        if suffix == ".jsonl":
-            with path.open("rb") as stream:
-                record_count = sum(1 for _ in stream)
         item = {
             "path": path.relative_to(export_dir).as_posix(),
             "size_bytes": size_bytes,
             "sha256": digest.hexdigest(),
         }
         if suffix == ".jsonl":
-            # The exporter writes one newline-terminated JSON object per record.
-            local_artifacts.append({**item, "record_count": record_count, "storage": "local_only"})
+            # This is the sole raw PPO artifact explicitly approved for Git versioning.
+            with path.open("rb") as stream:
+                record_count = sum(1 for _ in stream)
+            artifact = {**item, "record_count": record_count}
+            if path.name == "ppo_decision_logits.jsonl":
+                versioned_artifacts.append({**artifact, "storage": "versioned"})
+            else:
+                local_artifacts.append({**artifact, "storage": "local_only"})
         else:
             published_files.append(item)
-    if not published_files and not local_artifacts:
+
+    if not published_files and not versioned_artifacts and not local_artifacts:
         raise ValueError("A exportação PPO não produziu artefatos.")
     published_bytes = sum(item["size_bytes"] for item in published_files)
+    versioned_bytes = sum(item["size_bytes"] for item in versioned_artifacts)
     local_bytes = sum(item["size_bytes"] for item in local_artifacts)
     lines = [
         "# Manifesto da exportação PPO",
         "",
         f"- Arquivos Markdown versionáveis: {len(published_files)}",
         f"- Tamanho Markdown versionável: {published_bytes} bytes",
-        "- Formato de publicação: somente Markdown; evidências brutas permanecem locais.",
-        "- Schema e cobertura dos registros: [ppo_decision_logits.md](ppo_decision_logits.md).",
+        f"- Evidências brutas PPO versionáveis: {len(versioned_artifacts)}",
+        f"- Tamanho das evidências PPO versionáveis: {versioned_bytes} bytes",
+        "- Formato de publicação: Markdown + ppo_decision_logits.jsonl; CSV intermediário não é publicado.",
+        "- O JSONL PPO contém logits/máscaras brutos e deve ser versionado junto com os relatórios.",
+        "- Schema, cobertura e limitações: ppo_decision_logits.md.",
         "",
-        "| Relatório | Bytes | SHA-256 |",
+        "| Relatório Markdown | Bytes | SHA-256 |",
         "|---|---:|---|",
     ]
     lines.extend(
@@ -671,7 +678,18 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
     )
     lines.extend([
         "",
-        "## Evidências locais não versionadas",
+        "## Evidências PPO brutas versionáveis",
+        "",
+        "| Artefato | Registros | Bytes | SHA-256 |",
+        "|---|---:|---:|---|",
+    ])
+    lines.extend(
+        f"| {item['path']} | {item['record_count']} | {item['size_bytes']} | {item['sha256']} |"
+        for item in versioned_artifacts
+    )
+    lines.extend([
+        "",
+        "## Evidências locais não versionáveis",
         "",
         f"- Arquivos brutos: {len(local_artifacts)}",
         f"- Tamanho bruto total: {local_bytes} bytes",
@@ -688,12 +706,15 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
     temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(target)
     return {
-        "file_count": len(published_files),
-        "total_bytes": published_bytes,
-        "files": published_files,
+        "file_count": len(published_files) + len(versioned_artifacts),
+        "total_bytes": published_bytes + versioned_bytes,
+        "files": published_files + versioned_artifacts,
+        "versioned_artifacts": versioned_artifacts,
+        "versioned_artifact_bytes": versioned_bytes,
         "local_artifacts": local_artifacts,
         "local_artifact_bytes": local_bytes,
     }
+
 
 def _generate_ppo_export(session_root: Path, export_dir: Path) -> dict:
     """Export persisted decision-time PPO evidence; never recompute policy data."""

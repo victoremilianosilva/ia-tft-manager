@@ -136,8 +136,21 @@ def build_session_result_reconciliation(player_metrics: dict[str, Any] | None, *
                     "comparison": "explicit_player_id_set",
                 }})
     explicit_count = sum(p["terminal_status"] != "unknown" for p in players)
-    complete = len(players) == 8 and len(placements) == 8 and set(placements) == set(range(1, 9))
-    status = "inconsistent" if issues else ("consistent" if players and explicit_count == len(players) and complete else "partial")
+    placements_complete = (
+        len(players) == 8 and len(placements) == 8
+        and set(placements) == set(range(1, 9))
+    )
+    identity_complete = (
+        terminal_alive_ids_complete
+        and len(mapped_player_ids) == 8
+        and len(players) == 8
+    )
+    complete = placements_complete and identity_complete
+    status = (
+        "inconsistent" if issues
+        else "consistent" if players and explicit_count == len(players) and complete
+        else "partial"
+    )
     return {
         "schema_version": 2, "status": status, "player_count": len(players),
         "explicit_terminal_status_count": explicit_count, "placement_count": len(placements),
@@ -171,14 +184,15 @@ def format_session_result_reconciliation(audit: dict[str, Any]) -> str:
         f"- alive_player_ids da sessão disponível: {'sim' if audit.get('session_alive_player_ids_available') else 'não'}.",
         f"- Vivos declarados pela sessão: {audit.get('session_alive_count') if audit.get('session_alive_count') is not None else 'indisponível'}.",
         f"- Últimos estados terminais explicitamente vivos: {audit.get('terminal_alive_count') if audit.get('terminal_alive_count') is not None else 'incompleto'}.",
-        f"- IDs vivos reconciliados: {'sim' if audit.get('terminal_alive_player_ids_complete') and audit.get('session_alive_player_ids_available') and audit.get('session_alive_player_ids') == audit.get('terminal_alive_player_ids') else 'não / evidência insuficiente'}.",
+        f"- IDs vivos reconciliados: {'sim' if audit.get('terminal_alive_player_ids_complete') and audit.get('alive_player_id_mapping_count') == audit.get('player_count') == 8 and audit.get('session_alive_player_ids_available') and audit.get('session_alive_player_ids') == audit.get('terminal_alive_player_ids') else 'não / evidência insuficiente'}.",
         "", "## Evidência por jogador", "",
         "| Player log | player_id | Captura | Status terminal | HP terminal | Colocação |",
         "|---|---:|---|---|---:|---:|"]
     for player in audit.get("players", []):
         capture = player.get("capture") or {}
         label = "/".join(str(capture[k]) for k in ("event_type", "sequence_id", "step") if capture.get(k) is not None) or "indisponível"
-        values = (player.get("player_log"), player.get("player_id") or "indisponível", label,
+        player_id = player.get("player_id")
+        values = (player.get("player_log"), player_id if player_id is not None else "indisponível", label,
             player.get("terminal_status"), player.get("terminal_hp") if player.get("terminal_hp") is not None else "indisponível",
             player.get("placement") if player.get("placement") is not None else "indisponível")
         lines.append("| " + " | ".join(str(v).replace("|", "\\|") for v in values) + " |")
@@ -187,7 +201,10 @@ def format_session_result_reconciliation(audit: dict[str, Any]) -> str:
         for issue in audit["issues"]:
             lines.append(f"- **{issue['code']}** — {issue['message']}")
             lines.append(f"  - Evidência: {issue.get('evidence')}")
-    else: lines.append("- Nenhuma inconsistência explícita detectada.")
+    elif audit.get("status") == "partial":
+        lines.append("- Nenhuma divergência explícita foi comprovada, mas a cobertura de identidade/terminal é parcial; não declarar reconciliação completa.")
+    else:
+        lines.append("- Nenhuma inconsistência explícita detectada.")
     lines.extend(["", "## Fronteiras de captura", "", audit.get("interpretation", ""),
         "", "O estado econômico (final_gold, final_level, final_hp) permanece vinculado ao último "
         "snapshot em que o jogador ainda estava vivo. O estado terminal usa o último state_after "

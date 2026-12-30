@@ -1626,6 +1626,8 @@ def format_excess_gold_audit(audit: dict) -> str:
         "",
         "A reconciliação compara HP e streaks do estado nativo da mesma decisão com os índices 0, 8 e 9 do vetor semântico v9 (HP/100, win_streak/10 e loss_streak/10). A identidade da cabeça estratégica é confrontada com a identidade exata do trace. Contexto ausente, stale, inválido e divergência numérica confirmada são estados distintos.",
         "",
+        "O status 'consistent' nesta seção valida somente identidade e correspondência dos fatos nativos com a entrada semântica; não significa que a estratégia escolhida era economicamente adequada. A adequação é avaliada separadamente na classificação econômica acima.",
+        "",
         "A cabeça estratégica recebe a projeção recorrente, a estratégia anterior e o contexto compacto de idade/reward EMA. Logits são scores, não probabilidades; a margem abaixo é o logit selecionado menos o maior logit de outra estratégia legal. Isso não é atribuição causal nem regra obrigatória de escolha.",
         "",
         "| Estratégia | Status da reconciliação | Fatos observados | Margem de logits (média; n; min..max) |",

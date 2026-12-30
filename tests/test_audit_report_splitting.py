@@ -82,12 +82,19 @@ def test_finalizer_writes_six_parts_updates_indexes_and_removes_monoliths(tmp_pa
     assert "audit_acoes_parte_3.md" in index
 
 
-def test_failed_split_keeps_original_reports(tmp_path: Path):
+def test_short_report_is_kept_without_split_or_broken_index(tmp_path: Path):
     original = "# Relatório sem seções suficientes\n\nSó um bloco.\n"
     (tmp_path / "audit_acoes.md").write_text(original, encoding="utf-8")
-    docs = {"audit_acoes.md": original}
+    docs = {
+        "audit_acoes.md": original,
+        "audit_report.md": "- [Action Evaluator](audit_acoes.md)\n",
+    }
 
-    with pytest.raises(ValueError):
-        finalize_markdown_documents(tmp_path, docs)
+    written = finalize_markdown_documents(tmp_path, docs)
 
+    assert "audit_acoes.md" in written
     assert (tmp_path / "audit_acoes.md").read_text(encoding="utf-8") == original
+    assert not list(tmp_path.glob("audit_acoes_parte_*.md"))
+    assert "[Action Evaluator](audit_acoes.md)" in (
+        tmp_path / "audit_report.md"
+    ).read_text(encoding="utf-8")

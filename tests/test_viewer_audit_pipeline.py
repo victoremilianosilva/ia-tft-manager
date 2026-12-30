@@ -48,7 +48,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         for name in (
             "audit_contexto_compacto_index.md",
             "audit_contexto_player_1.md",
-            "audit_qualidade_partida.md",
             "audit_economia.md",
             "audit_action_evaluator_por_decisao.md",
         ):
@@ -73,7 +72,11 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertEqual(markdown_dir.parent.parent, self.session)
         audit_dir = self.session / "audit"
         self.assertFalse((audit_dir / "audit_report.json").exists())
-        self.assertTrue((audit_dir / "audit_qualidade_partida.md").is_file())
+        self.assertFalse((audit_dir / "audit_qualidade_partida.md").exists())
+        self.assertFalse(any(
+            path.name.startswith("audit_qualidade_partida_capitulo_")
+            for path in audit_dir.iterdir()
+        ))
         self.assertTrue((audit_dir / "audit_contexto_compacto_index.md").is_file())
         self.assertIsNone(result["report_path"])
         self.assertIsInstance(result["report"], dict)
@@ -183,6 +186,7 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         self.assertFalse((exports_dir / "ppo_decision_logits.csv").exists())
         manifest = (exports_dir / "ppo_export_manifest.md").read_text(encoding="utf-8")
         self.assertIn("ppo_decision_logits.jsonl", manifest)
+        self.assertIn("Evidências PPO brutas versionáveis", manifest)
         self.assertIn("SHA-256", manifest)
         self.assertTrue((self.session / "audit" / "audit_bundle_manifest.md").is_file())
 

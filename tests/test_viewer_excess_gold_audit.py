@@ -1044,6 +1044,7 @@ def test_excess_gold_report_includes_strategy_fact_and_logit_reconciliation():
     assert "Reconciliação da estratégia ativa com fatos entregues à policy" in report
     assert "Margem selecionado−melhor legal" in report
     assert "loss_streak_ge_2" in report
+    assert "não significa que a estratégia escolhida era economicamente adequada" in report
     assert "logit_score_difference_not_probability_or_causal_attribution" in report or (
         "não é atribuição causal" in report
     )
