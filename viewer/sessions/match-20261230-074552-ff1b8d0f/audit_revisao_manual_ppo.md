@@ -67,6 +67,19 @@ O vetor completo de probabilidades da cabeça de ação não está no JSONL; os 
 
 A probabilidade média da ação escolhida foi 23,84% (mínimo 16,36%; máximo 63,16%). Essas médias são condicionais à ação estar legal; não devem ser somadas entre si nem interpretadas como taxa de acerto.
 
+## Ouro × HP: o padrão que merece investigação
+
+- 358/453 decisões ocorreram com ouro >= 100.
+- 159/453 ocorreram com ouro >= 200.
+- 85/453 ocorreram com HP <= 20; todas essas 85 também tinham ouro >= 100.
+- Nessas 85 decisões críticas, a PPO escolheu MOVE_BENCH 41 vezes, BUY 14, SELL 14, CRAFT_AND_EQUIP 9, PASS 4 e EQUIP_FROM_INVENTORY 3. BUY_XP e REROLL continuaram sem nenhuma seleção.
+
+O caso mais expressivo é o Jogador 7, vencedor: teve 38 decisões com HP <= 20 entre os estágios 5–7, com ouro entre 217 e 359. Nessas decisões escolheu MOVE_BENCH 17 vezes, CRAFT_AND_EQUIP 7, SELL 4, BUY 4, EQUIP_FROM_INVENTORY 2 e PASS 4. Sua estratégia foi EMERGENCY_INVESTMENT em 23 decisões e PRESERVE_LOSS_STREAK em 15.
+
+O Jogador 6 teve quatro decisões com HP <= 20 no estágio 7, com ouro entre 416 e 420; escolheu MOVE_BENCH três vezes e BUY uma vez. O Jogador 2 teve dez decisões nessa faixa crítica, com ouro entre 340 e 358.
+
+**Leitura:** há um padrão consistente de não usar XP/reroll mesmo com HP baixo e muito ouro, mas o vencedor também manteve muito ouro e venceu. Portanto, a pergunta correta não é “por que não gastou tudo?”, e sim “em quais decisões existia uma compra de XP/reroll ou upgrade que melhoraria a força esperada do tabuleiro mais do que a ação escolhida?”. Isso exige cruzar a loja, unidades-alvo, nível, composição e resultado marginal por decisão; o saldo isolado não basta.
+
 ## Estratégia ativa registrada nos logits
 
 | Estratégia | Decisões |
