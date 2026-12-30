@@ -53,11 +53,27 @@ def _event_type(table, original):
     if table == "strategic_direction_pivots":
         return "strategy.observed"
     value = str(original or "").lower()
-    if table == "player_events" and value in {"action", "action_execution", "action.execution"}:
-        return "action.execution"
-    if table == "session_events" and value in {"match_started", "session_started"}:
-        return "match.started"
-    return "engine.event" if table == "session_events" else "player.event"
+    if table == "player_events":
+        if value in {"action", "action_execution", "action.execution", "action_rejected", "action_failed"}:
+            return "action.execution"
+        if value in {"strategy", "strategy_observed", "strategy.observed"}:
+            return "strategy.observed"
+        if value in {"economy", "economy_observed", "economy.observed"}:
+            return "economy.observed"
+        if value in {"reward", "reward_recorded", "reward.recorded"}:
+            return "reward.recorded"
+        if value in {"diagnostic_warning", "diagnostic_error", "diagnostic.recorded"}:
+            return "diagnostic.recorded"
+        if value in {"player_joined", "player.joined"}:
+            return "player.joined"
+        return "player.event"
+    if table == "session_events":
+        if value in {"match_started", "session_started", "match.started"}:
+            return "match.started"
+        if value in {"match_metadata", "match.metadata", "match_finished", "session_terminated"}:
+            return "match.metadata"
+        return "engine.event"
+    return "diagnostic.recorded"
 
 
 def _envelope(match_id, table, key, payload, original=None, player=None,
