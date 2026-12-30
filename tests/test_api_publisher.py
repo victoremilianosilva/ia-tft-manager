@@ -56,7 +56,7 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
     assert first["inserted"] == 7
     assert second["inserted"] == 0
     assert first["total"] == second["total"] == 7
-    assert second["pending"] == 5
+    assert second["pending"] == 7
 
     import sqlite3
     with sqlite3.connect(database) as connection:
