@@ -1511,7 +1511,12 @@ def format_end_to_end_decision_trace(audit: dict) -> str:
     lines.append("- Reconciliação da execução e dos deltas nativos:")
     for status_name, count in sorted((composition_intent_metrics.get("reconciliation_status_counts") or {}).items()):
         lines.append(f"  - {status_name}: {count}")
-    lines.append("- Classificação da execução:")
+    lines.append(
+        "- A classificação abaixo descreve a execução do evento de ação correlacionado, "
+        "não a realização da intenção de unidade. policy_executed significa apenas que "
+        "a ação PPO foi registrada como executada; a realização da intenção depende do delta nativo separado."
+    )
+    lines.append("- Classificação da execução da ação correlacionada:")
     for status_name, count in sorted((composition_intent_metrics.get("execution_classification_counts") or {}).items()):
         lines.append(f"  - {status_name}: {count}")
     lines.append("- Deltas observados:")
