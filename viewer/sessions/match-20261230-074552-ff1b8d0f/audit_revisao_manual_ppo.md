@@ -20,12 +20,16 @@ A sessão não contém o SQLite original. Portanto, os 293 contextos que não en
 | Máscaras válidas | 453/453 |
 | Ação selecionada legal | 453/453 |
 | Seleção determinística igual ao argmax mascarado | 453/453 |
-| Divergência máxima Softmax × probabilidade persistida | aproximadamente 5,3e-8 |
+| Vetor completo de probabilidades de ação persistido | 0/453 |
+| selected_probability da ação persistido | 453/453 |
+| Erro máximo Softmax mascarado × selected_probability persistido | aproximadamente 4,91e-8 |
+| Vetor completo de probabilidades da estratégia persistido | 453/453 |
+| Erro máximo Softmax × vetor de estratégia persistido | aproximadamente 5,27e-8 |
 | Decisões com evento de execução correlacionado | 311 |
 | Decisões sem evento de execução correlacionado | 142 |
 | Divergências entre ação selecionada e executada nos 311 pares exatos | 0 |
 
-**Conclusão:** os 453 registros brutos exportados têm distribuições matematicamente coerentes. As 142 decisões sem evento correlacionado são evidência indisponível, não prova de fallback, falha ou divergência de execução.
+**Conclusão:** os 453 registros brutos exportados têm logits e máscaras de ação matematicamente coerentes. O vetor completo de probabilidades da ação não foi persistido; reconstruí-o por Softmax mascarado e comparei a probabilidade da ação escolhida com o valor persistido em cada linha. O vetor completo de probabilidades da cabeça de estratégia, por outro lado, está persistido e também confere com seu Softmax. As 142 decisões sem evento correlacionado são evidência indisponível, não prova de fallback, falha ou divergência de execução.
 
 ## Ações escolhidas pela PPO
 
@@ -45,7 +49,9 @@ No subconjunto exportado, REROLL e BUY_XP estavam legais em todos os 453 context
 
 Isso é um achado comportamental importante: a PPO não escolheu XP nem reroll em nenhuma das decisões exportadas, apesar de ambos estarem disponíveis. Não significa automaticamente que deveria tê-los escolhido; para concluir isso é necessário avaliar loja, nível-alvo, composição, HP, estágio e valor marginal da oportunidade em cada decisão.
 
-### Probabilidades médias quando a ação estava legal
+### Probabilidades médias reconstruídas quando a ação estava legal
+
+O vetor completo de probabilidades da cabeça de ação não está no JSONL; os valores desta tabela foram reconstruídos diretamente dos logits pós-máscara. A probabilidade da ação escolhida foi conferida contra o campo persistido `selected_probability`.
 
 | Ação | Contextos legais | P(ação) média |
 |---|---:|---:|
