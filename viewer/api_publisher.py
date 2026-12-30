@@ -306,8 +306,11 @@ def publish_session(database, base_url, token=None, expected_match_id=None, prog
             results = response.get("results")
             if not isinstance(results, list):
                 raise RuntimeError("Resposta da ingestão sem resultados por evento.")
-            by_id = {str(item.get("event_id")): item for item in results
-                     if isinstance(item, dict) and item.get("event_id")}
+            by_id = {
+                str(item.get("event_id") or item.get("eventId")): item
+                for item in results
+                if isinstance(item, dict) and (item.get("event_id") or item.get("eventId"))
+            }
             for event_id, _, _ in batch:
                 status = by_id.get(event_id, {}).get("status")
                 if status not in {"persisted", "duplicate"}:
