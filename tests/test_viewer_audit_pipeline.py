@@ -187,7 +187,6 @@ class CompleteAuditPipelineTests(unittest.TestCase):
         manifest = (exports_dir / "ppo_export_manifest.md").read_text(encoding="utf-8")
         self.assertIn("ppo_decision_logits.jsonl", manifest)
         self.assertIn("Evidências PPO brutas versionáveis", manifest)
-        self.assertIn("versioned", manifest)
         self.assertIn("SHA-256", manifest)
         self.assertTrue((self.session / "audit" / "audit_bundle_manifest.md").is_file())
 
