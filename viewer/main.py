@@ -1193,17 +1193,25 @@ class ViewerWindow(QMainWindow):
     def _on_api_publish_completed(self, result: dict):
         final = result.get("finalization", {})
         export = result.get("logits_export", {})
+        final_state = (
+            final.get("status") or final.get("state")
+            or final.get("integrity_status") or "resposta recebida"
+        )
         message = (
             f"Partida: {result.get('match_id')}\\n"
             f"Eventos na outbox: {result.get('total')}\\n"
             f"Novos eventos confirmados nesta execução: {result.get('confirmed_now')}\\n"
             f"Decisões exportadas sem filtro econômico: {export.get('decisions')}\\n"
-            f"Estado da finalização: {final.get('status', final.get('state', 'resposta recebida'))}\\n"
+            f"Contextos sem identidade: {export.get('identity_missing')}\\n"
+            f"Estado da finalização: {final_state}\\n"
             f"Exportação: {export.get('jsonl')}"
         )
-        self.status_label.setText("Publicação e exportação concluídas.")
+        self.status_label.setText(f"Publicação finalizada: {final_state}.")
         self._log(message.replace("\\n", " | "))
-        QMessageBox.information(self, "Publicação concluída", message)
+        if str(final_state).lower() in {"incomplete", "conflict", "finalization_pending"}:
+            QMessageBox.warning(self, "Publicação recebida com pendências", message)
+        else:
+            QMessageBox.information(self, "Publicação concluída", message)
 
     def _on_api_publish_failed(self, details: str):
         self.status_label.setText("Publicação interrompida; eventos não confirmados permanecem na outbox.")
