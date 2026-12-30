@@ -1193,6 +1193,7 @@ class ViewerWindow(QMainWindow):
     def _on_api_publish_completed(self, result: dict):
         final = result.get("finalization", {})
         export = result.get("logits_export", {})
+        persistence_errors = result.get("sqlite_counts", {}).get("persistence_errors", 0)
         final_state = (
             final.get("status") or final.get("state")
             or final.get("integrity_status") or "resposta recebida"
@@ -1203,12 +1204,14 @@ class ViewerWindow(QMainWindow):
             f"Novos eventos confirmados nesta execução: {result.get('confirmed_now')}\n"
             f"Decisões exportadas sem filtro econômico: {export.get('decisions')}\n"
             f"Contextos sem identidade: {export.get('identity_missing')}\n"
+            f"Erros de persistência registrados: {persistence_errors}\n"
             f"Estado da finalização: {final_state}\n"
             f"Exportação: {export.get('jsonl')}"
         )
         self.status_label.setText(f"Publicação finalizada: {final_state}.")
         self._log(message.replace("\n", " | "))
-        if str(final_state).lower() in {"incomplete", "conflict", "finalization_pending"}:
+        if (str(final_state).lower() in {"incomplete", "conflict", "finalization_pending"}
+                or persistence_errors or export.get("identity_missing")):
             QMessageBox.warning(self, "Publicação recebida com pendências", message)
         else:
             QMessageBox.information(self, "Publicação concluída", message)
