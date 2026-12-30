@@ -5559,23 +5559,15 @@ def _run_main() -> int:
         format_behavioral_report_markdown(behavioral_report)
     )
 
-    # Publish the consolidated quality audit and its lossless chapters.
-    # The obsolete legacy evaluator chapter is omitted; the current-schema
-    # per-decision evaluator chapter and its exact correlations are published.
-    markdown_stage = resource_monitor.start("markdown_consolidation")
-    quality_documents = build_consolidated_quality_audit(markdown_documents)
-    # Canonical domain reports remain independently navigable; the consolidated
-    # chapters are an additional handoff, not a replacement for these sources.
-    preserve_canonical_quality_reports(quality_documents, markdown_documents)
-    # Keep the coverage chapter both in the navigable consolidated report and
-    # as a standalone artifact that the Viewer can persist beside the reports.
-    quality_documents["audit_cobertura_artefatos.md"] = (
+    # Publish each canonical report once. The former lossless quality index and
+    # its 33 split chapters duplicated the source reports without adding evidence.
+    # Keep coverage as a standalone canonical report; do not synthesize copies.
+    markdown_stage = resource_monitor.start("markdown_preparation")
+    markdown_documents["audit_cobertura_artefatos.md"] = (
         format_sqlite_session_coverage_markdown(coverage_audit)
         if coverage_audit.get("source") == "viewer_session.sqlite3"
         else format_artifact_coverage_markdown(coverage_audit)
     )
-    markdown_documents.clear()
-    markdown_documents.update(quality_documents)
 
     # Compact handoff: context, opportunity costs, evaluator comparison,
     # unit identity and any explicitly captured per-unit combat damage.
