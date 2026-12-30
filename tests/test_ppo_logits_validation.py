@@ -120,3 +120,42 @@ def test_strategy_head_validation_rejects_masked_probability_and_wrong_selection
     assert result["status"] == "invalid"
     assert "strategy_masked_probability_nonzero" in result["errors"]
     assert "strategy_selected_action_masked" in result["errors"]
+
+
+
+def test_current_nine_action_contract_accepts_craft_and_reconstructs_masked_softmax():
+    from scripts.export_ppo_decision_logits import ACTION_NAMES
+
+    logits = [0.0, -1.0, -0.5, 0.2, -0.2, 0.1, -0.8, 4.0, 1.2]
+    mask = [True, True, True, True, True, True, True, False, True]
+    result = _validate_action_distribution(
+        logits, mask, None, 8, None, True
+    )
+
+    assert len(ACTION_NAMES) == 9
+    assert ACTION_NAMES[7] == "EQUIP_FROM_INVENTORY"
+    assert ACTION_NAMES[8] == "CRAFT_AND_EQUIP"
+    assert result["status"] == "probabilities_reconstructed"
+    assert result["errors"] == []
+    assert result["probabilities"][7] == 0.0
+    assert result["selected_probability"] == pytest.approx(result["probabilities"][8])
+    assert result["probability_sum"] == pytest.approx(1.0)
+
+
+def test_action_evidence_marks_matching_nine_action_logits_and_mask_complete():
+    policy_output = {
+        "action": [8, 0, 0, 0, 0, 0],
+        "action_name": "CRAFT_AND_EQUIP",
+        "distributions": [{
+            "head": "type",
+            "logits": [0.0, -1.0, -0.5, 0.2, -0.2, 0.1, -0.8, -1.0e30, 1.2],
+            "mask": [True, True, True, True, True, True, True, False, True],
+            "selected_probability": None,
+        }],
+    }
+    result = _action_evidence(policy_output, {}, True)
+
+    assert result["evidence_status"] == "complete"
+    assert result["probability_validation"]["status"] == "probabilities_reconstructed"
+    assert result["selected_name"] == "CRAFT_AND_EQUIP"
+    assert result["selected_id"] == 8
