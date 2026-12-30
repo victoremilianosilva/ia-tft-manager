@@ -492,6 +492,7 @@ def _action_evidence(
                 _action_vector_length(mask) is not None
                 and _valid_numeric_vector(logits, _action_vector_length(mask))
                 and all(type(value) is bool for value in mask)
+                and any(mask)
             )
             else "partial" if isinstance(logits, list) or isinstance(mask, list)
             else "not_persisted"
