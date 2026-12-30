@@ -53,17 +53,17 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
     first = prepare_outbox(database, expected_match_id=match_id)
     second = prepare_outbox(database, expected_match_id=match_id)
 
-    assert first["inserted"] == 5
+    assert first["inserted"] == 10
     assert second["inserted"] == 0
-    assert first["total"] == second["total"] == 5
-    assert second["pending"] == 5
+    assert first["total"] == second["total"] == 10
+    assert second["pending"] == 10
 
     import sqlite3
     with sqlite3.connect(database) as connection:
         rows = connection.execute(
             "SELECT event_id, raw_line, raw_sha256 FROM api_publish_outbox ORDER BY event_id"
         ).fetchall()
-    assert len({row[0] for row in rows}) == 5
+    assert len({row[0] for row in rows}) == 10
     for _event_id, raw_line, digest in rows:
         assert json.loads(raw_line)["match"]["match_id"] == match_id
         import hashlib
@@ -85,7 +85,7 @@ def test_manifest_hashes_exact_envelope_bytes_and_sequence_domains(tmp_path):
         ]
     manifest = build_manifest(rows)
 
-    assert manifest["eventCount"] == 5
+    assert manifest["eventCount"] == 10
     assert manifest["globalSequence"] == {
         "sequenceMin": 1, "sequenceMax": 1, "sequenceCount": 1
     }
@@ -115,3 +115,32 @@ def test_full_logits_export_keeps_identity_missing_raw_decisions(tmp_path):
     assert rows[0]["identity_status"] == "missing_or_invalid"
     assert rows[0]["raw_decision_context"]["policy_output"]["distributions"][0]["logits"] == [0.4, -0.2]
     assert rows[0]["audit_projection"] is None
+
+
+
+def test_large_metadata_table_is_split_into_individual_bounded_events(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = _completed_session(database)
+    # The combined metadata is >256 KiB, while each individual value is safe.
+    with sqlite3.connect(database) as connection:
+        for index in range(4):
+            connection.execute(
+                "INSERT INTO session_metadata(key, value_json) VALUES(?, ?)",
+                (f"large_{index}", json.dumps({"blob": "x" * 90_000})),
+            )
+
+    result = prepare_outbox(database, expected_match_id=match_id)
+    assert result["pending"] == result["total"]
+    with sqlite3.connect(database) as connection:
+        metadata_rows = connection.execute(
+            "SELECT source_key, raw_line FROM api_publish_outbox "
+            "WHERE source_table='session_metadata' ORDER BY source_key"
+        ).fetchall()
+
+    assert len(metadata_rows) == 10
+    assert all(key.startswith("metadata:") for key, _ in metadata_rows)
+    assert all(len(raw_line) <= 256 * 1024 for _, raw_line in metadata_rows)
+    values = [json.loads(raw_line)["payload"]["value"] for _, raw_line in metadata_rows]
+    assert sum(1 for value in values if isinstance(value, dict) and "blob" in value) == 4

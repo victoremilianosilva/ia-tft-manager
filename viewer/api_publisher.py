@@ -111,10 +111,17 @@ def _envelope(match_id, table, key, payload, original=None, player=None,
 
 
 def _records(db, match_id):
-    metadata = {str(k): json.loads(v) for k, v in db.execute(
+    # Keep metadata values in separate envelopes. Aggregating the entire
+    # session_metadata table into one payload can exceed the API's per-event
+    # limit even when every individual metadata value is valid.
+    for metadata_key, value_json in db.execute(
         "SELECT key,value_json FROM session_metadata ORDER BY key"
-    )}
-    yield ("session_metadata", "metadata", None, metadata, None, None, None, None, None, None, None)
+    ):
+        yield (
+            "session_metadata", f"metadata:{metadata_key}", None,
+            {"metadata_key": str(metadata_key), "value": json.loads(value_json)},
+            None, None, None, None, None, None, None,
+        )
 
     queries = [
         ("player_events",

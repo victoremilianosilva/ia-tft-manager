@@ -22,7 +22,9 @@ do `ViewerSQLiteAuditReader`. Em seguida, cria somente as tabelas aditivas
 é modificada.
 
 Cada envelope recebe um UUID e os bytes NDJSON exatos são persistidos antes do
-envio. Em reexecuções, o publicador reutiliza o mesmo `event_id` e os mesmos
+envio. Os metadados da sessão são publicados em eventos separados por chave,
+evitando que a soma de todas as chaves ultrapasse o limite de 256 KiB por evento;
+valores individuais acima desse limite continuam sendo rejeitados explicitamente. Em reexecuções, o publicador reutiliza o mesmo `event_id` e os mesmos
 bytes. Uma mudança posterior no registro de origem é sinalizada como erro em vez
 de reescrever um evento já enfileirado.
 
