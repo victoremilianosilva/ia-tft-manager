@@ -523,7 +523,8 @@ def _event_action(
         payload, "action_source", "execution_source",
     )
     normalized_source = (
-        str(source) if source in {"policy", "forced_or_fallback"} else None
+        source if isinstance(source, str) and source in {"policy", "forced_or_fallback"}
+        else None
     )
     return (
         str(name) if name is not None else None,
