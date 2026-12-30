@@ -18,6 +18,14 @@ from viewer.audit_pipeline import (
 
 
 class CompleteAuditPipelineTests(unittest.TestCase):
+    def test_audit_window_uses_structured_report_not_removed_quality_markdown(self):
+        source = (
+            Path(__file__).resolve().parents[1] / "viewer" / "audit_window.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("audit_qualidade_partida.md", source)
+        self.assertIn('self.report = audit_result["report"]', source)
+        self.assertIn("self._render_report()", source)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.session = Path(self.temporary.name) / "session"
