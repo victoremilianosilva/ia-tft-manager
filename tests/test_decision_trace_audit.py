@@ -689,8 +689,10 @@ def test_composition_intents_are_correlated_only_with_exact_ppo_decision_identit
     assert examples[22]["observed_unit_change"] == "unit_added"
     assert examples[22]["action_reward"] == 0.15
     assert examples[22]["interpretation"] == "exact_decision_correlation_not_causality"
-    assert "Intenção da composição × ação PPO" in format_end_to_end_decision_trace(audit)
-    assert "SEEK: BUY=1" in format_end_to_end_decision_trace(audit)
+    rendered = format_end_to_end_decision_trace(audit)
+    assert "Intenção da composição × ação PPO" in rendered
+    assert "SEEK: BUY=1" in rendered
+    assert "não a realização da intenção de unidade" in rendered
 
 
 def test_composition_intent_correlation_does_not_guess_when_exact_snapshot_is_missing():
