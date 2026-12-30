@@ -56,14 +56,14 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
     assert first["inserted"] == 5
     assert second["inserted"] == 0
     assert first["total"] == second["total"] == 5
-    assert second["pending"] == 4
+    assert second["pending"] == 5
 
     import sqlite3
     with sqlite3.connect(database) as connection:
         rows = connection.execute(
             "SELECT event_id, raw_line, raw_sha256 FROM api_publish_outbox ORDER BY event_id"
         ).fetchall()
-    assert len({row[0] for row in rows}) == 4
+    assert len({row[0] for row in rows}) == 5
     for _event_id, raw_line, digest in rows:
         assert json.loads(raw_line)["match"]["match_id"] == match_id
         import hashlib
