@@ -10,7 +10,8 @@
 - Motivo: engine_finished
 - Último round/etapa: 42 / 7
 - Último step concluído: 134
-- Jogadores ainda vivos: 7
+- IDs declarados vivos no metadado da sessão: 7
+- Esta lista é o snapshot de metadados do encerramento; não substitui a reconciliação dos estados terminais por jogador em audit_resultado_sessao.md.
 
 A partida foi concluída após confirmação do Engine.
 - Grupos jogador/round: 253

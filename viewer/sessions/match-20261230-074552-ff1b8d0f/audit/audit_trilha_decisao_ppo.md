@@ -84,7 +84,8 @@
   - exact_decision_with_unit_intentions: 436
 - Reconciliação da execução e dos deltas nativos:
   - no_unit_delta_observed: 5970
-- Classificação da execução:
+- A classificação abaixo descreve a execução do evento de ação correlacionado, não a realização da intenção de unidade. policy_executed significa apenas que a ação PPO foi registrada como executada; a realização da intenção depende do delta nativo separado.
+- Classificação da execução da ação correlacionada:
   - policy_executed: 5970
 - Deltas observados:
   - no_unit_delta_observed: 5970

@@ -14,7 +14,7 @@
 
 | Player log | player_id | Captura | Status terminal | HP terminal | Colocação |
 |---|---:|---|---|---:|---:|
-| Jogador 1 | indisponível | round_finished/265/72 | eliminated | 0 | 7 |
+| Jogador 1 | 0 | round_finished/265/72 | eliminated | 0 | 7 |
 | Jogador 2 | 1 | round_finished/442/126 | eliminated | 0 | 3 |
 | Jogador 3 | 2 | round_finished/303/80 | eliminated | 0 | 6 |
 | Jogador 4 | 3 | round_finished/300/80 | eliminated | 0 | 5 |
