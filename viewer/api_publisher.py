@@ -126,7 +126,13 @@ def _records(db, match_id):
         for row in db.execute(sql, (match_id,)):
             if table == "player_events":
                 player, seq, stamp, typ, raw = row
-                yield (table, f"{player}:{seq}", typ, json.loads(raw), player, None, seq, None, None, None, stamp)
+                payload = json.loads(raw)
+                yield (
+                    table, f"{player}:{seq}", typ, payload, player, None, seq,
+                    payload.get("decision_sequence"),
+                    payload.get("engine_instance_id"),
+                    payload.get("engine_match_id"), stamp,
+                )
             else:
                 rowid, seq, stamp, typ, raw = row
                 yield (table, str(rowid), typ, json.loads(raw), None, seq, None, None, None, None, stamp)
