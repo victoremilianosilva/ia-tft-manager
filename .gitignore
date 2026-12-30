@@ -150,6 +150,6 @@ profiler_traces/
 torch-profiler-operators.json
 torch-profiler-operators.txt
 
-# Raw Viewer match evidence stays local; Markdown reports and manifests remain versionable.
-viewer/sessions/**/*.tft
-viewer/sessions/**/audit_exports/*.jsonl
+# Raw Viewer evidence approved for audit review is versionable; unrelated generated data stays local.
+!viewer/sessions/**/*.tft
+!viewer/sessions/**/audit_exports/ppo_decision_logits.jsonl
