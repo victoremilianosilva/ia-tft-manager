@@ -131,3 +131,10 @@ Há 97 menções a alerta de ausência de backline em sete jogadores; o log do v
 ## Próxima correção necessária
 
 O exportador e o manifesto foram corrigidos no código desta revisão. A próxima geração, com o SQLite disponível localmente, deve confirmar que os 746 contextos são validados pelo contrato de 9 ações, separar claramente população total de população exportada e regenerar os relatórios. Até essa reexecução, não tratar as classificações antigas de máscara/exclusão como fatos.
+
+
+## Intenções de composição × ações
+
+O relatório de trilha correlaciona 5.970 observações de intenção a 436 decisões com identidade exata. Todas as 5.970 aparecem com `no_unit_delta_observed`, enquanto a classificação do evento de ação aparece como `policy_executed`.
+
+Esses campos não são equivalentes: `policy_executed` significa que a ação PPO associada foi registrada como executada; não significa que a intenção individual (por exemplo, SEEK ou UPGRADE) foi realizada. Como nenhum delta de unidade foi observado nessas linhas, o relatório não comprova que as intenções foram concretizadas. A geração foi ajustada para explicar explicitamente essa distinção.
