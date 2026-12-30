@@ -709,7 +709,7 @@ def _write_ppo_export_manifest(export_dir: Path) -> dict:
     return {
         "file_count": len(published_files) + len(versioned_artifacts),
         "total_bytes": published_bytes + versioned_bytes,
-        "files": published_files,
+        "files": published_files + versioned_artifacts,
         "versioned_artifacts": versioned_artifacts,
         "versioned_artifact_bytes": versioned_bytes,
         "local_artifacts": local_artifacts,
