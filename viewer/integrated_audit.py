@@ -612,6 +612,25 @@ def _economic_controller_available(event: dict, composition: dict | None = None)
     return False
 
 
+def _nearest_timestamp_record(records: list[tuple[int, int, dict]], timestamp_ms: int):
+    """Find the nearest timestamp in a sorted bucket in O(log n).
+
+    Each tuple is (timestamp_ms, original_position, record). Original position
+    is retained to preserve the old min() stable tie-break for equal deltas.
+    """
+    from bisect import bisect_left
+
+    if not records:
+        return None
+    position = bisect_left(records, (timestamp_ms, -1, {}))
+    candidates = []
+    if position < len(records):
+        candidates.append(records[position])
+    if position:
+        candidates.append(records[position - 1])
+    return min(candidates, key=lambda item: (abs(item[0] - timestamp_ms), item[1]))
+
+
 def _recommendations(record: dict) -> dict[str, Any]:
     comparison = record.get("action_evaluator_comparison") or {}
     if not isinstance(comparison, dict):
@@ -1303,29 +1322,54 @@ def build_integrated_audit_index(
         events = decision_group["ppo_actions"]
         snapshots = decision_group["composition_snapshots"]
         usable = []
-        for record in snapshots:
+        by_composition_id: dict[Any, list[tuple[int, int, dict]]] = defaultdict(list)
+        by_composition_version: dict[Any, list[tuple[int, int, dict]]] = defaultdict(list)
+        by_composition_identity: dict[tuple[Any, Any], list[tuple[int, int, dict]]] = defaultdict(list)
+        for original_position, record in enumerate(snapshots):
             rec_time = _timestamp_ms(record.get("timestamp_unix_ms"))
             if rec_time is None:
                 rec_time = _timestamp_ms(record.get("timestamp"))
             if rec_time is not None:
-                usable.append((rec_time, record))
+                entry = (rec_time, original_position, record)
+                usable.append(entry)
+                composition_id = record.get("composition_id")
+                composition_version = record.get("composition_version")
+                by_composition_id[composition_id].append(entry)
+                by_composition_version[composition_version].append(entry)
+                by_composition_identity[(composition_id, composition_version)].append(entry)
+        # Build sorted indexes once per player/round. The previous implementation
+        # filtered every snapshot and called min() for every PPO action (O(A*S)).
+        # Indexed timestamp lookup keeps exact identity filtering and tie order,
+        # while reducing the common fully-identified path to O(S log S + A log S).
+        for bucket in (usable, *by_composition_id.values(),
+                       *by_composition_version.values(), *by_composition_identity.values()):
+            bucket.sort(key=lambda pair: (pair[0], pair[1]))
         for event in events:
             event_time = _timestamp_ms(event.get("timestamp"))
             action = str(event.get("action") or "UNKNOWN").upper()
             actual = event.get("normalized_category") or PPO_ACTION_CATEGORIES.get(action)
             event_comp_id = event.get("composition_id")
             event_comp_version = event.get("composition_version")
-            eligible_snapshots = [
-                pair for pair in usable
-                if (event_comp_id is None or pair[1].get("composition_id") == event_comp_id)
-                and (event_comp_version is None or pair[1].get("composition_version") == event_comp_version)
-            ]
+            if event_comp_id is not None and event_comp_version is not None:
+                eligible_snapshots = by_composition_identity.get((event_comp_id, event_comp_version), [])
+            elif event_comp_id is not None:
+                eligible_snapshots = by_composition_id.get(event_comp_id, [])
+            elif event_comp_version is not None:
+                eligible_snapshots = by_composition_version.get(event_comp_version, [])
+            else:
+                eligible_snapshots = usable
             if event_time is None or not eligible_snapshots:
                 for source in ("baseline", "contextual"):
                     comparison[source]["unavailable"] += 1
-                    comparison["semantic_taxonomy"][source]["not_comparable"] += 1
+                    comparison[source]["semantic_taxonomy"][source]["not_comparable"] += 1
                 continue
-            nearest_time, record = min(eligible_snapshots, key=lambda pair: abs(pair[0] - event_time))
+            nearest = _nearest_timestamp_record(eligible_snapshots, event_time)
+            if nearest is None:
+                for source in ("baseline", "contextual"):
+                    comparison[source]["unavailable"] += 1
+                    comparison[source]["semantic_taxonomy"][source]["not_comparable"] += 1
+                continue
+            nearest_time, _original_position, record = nearest
             if abs(nearest_time - event_time) > 30_000:
                 for source in ("baseline", "contextual"):
                     comparison[source]["unavailable"] += 1
