@@ -125,3 +125,17 @@ A semântica de seleção usa o campo deterministic persistido no contexto: deci
 A cabeça estratégica tem validação Softmax separada, incluindo máscara, soma, entropia e identidade da estratégia selecionada. Suas probabilidades nunca são usadas para preencher a distribuição da cabeça de ações.
 
 O relatório diferencia total canônico de contextos SQLite, contextos com identidade utilizável, decisões exportadas após o filtro, decisões excluídas com classificação individual e evidência incompleta, inválida ou reconstruída. Assim, a diferença entre contextos canônicos e linhas JSONL filtradas não é tratada como perda de dados. Registros sem identidade são contados separadamente. Nenhuma classificação stale é inferida sem marcador temporal explícito.
+
+
+## Contrato de ações e leitura das probabilidades
+
+O catálogo de ações é derivado de `action_contract.py` (`tft.ppo-action.v1`), atualmente com nove ações, incluindo `EQUIP_FROM_INVENTORY` e `CRAFT_AND_EQUIP`. O exportador também aceita vetores históricos de sete posições somente quando logits e máscara têm a mesma largura; ele não pode classificar um vetor de nove posições como inválido por usar um catálogo legado.
+
+A auditoria deve distinguir:
+- logits pós-máscara persistidos;
+- logits pré-máscara, quando capturados;
+- máscara booleana e ações legalmente disponíveis;
+- probabilidades persistidas, quando existirem;
+- probabilidades reconstruídas offline por Softmax dos logits pós-máscara quando o vetor não foi persistido.
+
+Probabilidade reconstruída não deve ser descrita no Markdown como probabilidade originalmente capturada pela policy. O relatório identifica explicitamente a origem usada.
