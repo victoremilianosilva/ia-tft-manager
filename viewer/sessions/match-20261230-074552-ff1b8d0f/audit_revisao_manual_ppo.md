@@ -1,0 +1,133 @@
+# Revisão manual da auditoria PPO — 2026-12-30
+
+> Documento escrito a partir da leitura direta dos arquivos brutos comitados. Não foi produzido pelo gerador automático de auditoria. As conclusões abaixo prevalecem sobre os resumos automáticos quando houver divergência.
+
+## Fontes efetivamente inspecionadas
+
+- `audit_exports/ppo_decision_logits.jsonl`: 453 registros de decisão, lidos e validados individualmente.
+- `player_1_log.tft` até `player_8_log.tft`: oito logs brutos, cruzados por jogador e sequência disponível.
+- `audit_exports/ppo_decision_logits.md`, `audit_exports/ppo_export_manifest.md`, `audit/audit_ouro_excedente_ppo.md`, `audit/audit_trilha_decisao_ppo.md`, `audit/audit_sessao_integrado.md` e `audit/audit_resultado_sessao.md`: lidos apenas para confrontar o que os relatórios afirmam com a evidência bruta.
+
+A sessão não contém o SQLite original. Portanto, os 293 contextos que não entraram no JSONL filtrado não podem ser reclassificados individualmente nesta revisão. Não vou inventar seus motivos de exclusão.
+
+## Validação matemática do JSONL
+
+| Verificação | Resultado |
+|---|---:|
+| Linhas JSONL | 453 |
+| Linhas parseadas | 453 |
+| Largura de logits/máscara | 9 ações |
+| Máscaras válidas | 453/453 |
+| Ação selecionada legal | 453/453 |
+| Seleção determinística igual ao argmax mascarado | 453/453 |
+| Divergência máxima Softmax × probabilidade persistida | aproximadamente 5,3e-8 |
+| Decisões com evento de execução correlacionado | 311 |
+| Decisões sem evento de execução correlacionado | 142 |
+| Divergências entre ação selecionada e executada nos 311 pares exatos | 0 |
+
+**Conclusão:** os 453 registros brutos exportados têm distribuições matematicamente coerentes. As 142 decisões sem evento correlacionado são evidência indisponível, não prova de fallback, falha ou divergência de execução.
+
+## Ações escolhidas pela PPO
+
+| Ação escolhida | Decisões |
+|---|---:|
+| MOVE_BENCH | 194 |
+| SELL | 100 |
+| BUY | 90 |
+| CRAFT_AND_EQUIP | 41 |
+| EQUIP_FROM_INVENTORY | 21 |
+| PASS | 7 |
+| REROLL | 0 |
+| BUY_XP | 0 |
+| MOVE_BOARD | 0 |
+
+No subconjunto exportado, REROLL e BUY_XP estavam legais em todos os 453 contextos, mas nunca foram selecionados. MOVE_BOARD também estava legal em todos os 453 e não foi selecionado.
+
+Isso é um achado comportamental importante: a PPO não escolheu XP nem reroll em nenhuma das decisões exportadas, apesar de ambos estarem disponíveis. Não significa automaticamente que deveria tê-los escolhido; para concluir isso é necessário avaliar loja, nível-alvo, composição, HP, estágio e valor marginal da oportunidade em cada decisão.
+
+### Probabilidades médias quando a ação estava legal
+
+| Ação | Contextos legais | P(ação) média |
+|---|---:|---:|
+| EQUIP_FROM_INVENTORY | 27 | 36,72% |
+| MOVE_BENCH | 375 | 20,55% |
+| BUY | 437 | 17,98% |
+| SELL | 375 | 17,23% |
+| CRAFT_AND_EQUIP | 399 | 17,02% |
+| PASS | 453 | 14,66% |
+| BUY_XP | 453 | 7,70% |
+| REROLL | 453 | 6,19% |
+| MOVE_BOARD | 453 | 5,65% |
+
+A probabilidade média da ação escolhida foi 23,84% (mínimo 16,36%; máximo 63,16%). Essas médias são condicionais à ação estar legal; não devem ser somadas entre si nem interpretadas como taxa de acerto.
+
+## Estratégia ativa registrada nos logits
+
+| Estratégia | Decisões |
+|---|---:|
+| EMERGENCY_INVESTMENT | 200 |
+| PRESERVE_LOSS_STREAK | 117 |
+| PRESERVE_WIN_STREAK | 130 |
+| STABILIZE_BOARD | 6 |
+| ACCUMULATE_RESOURCES | 0 |
+
+A distribuição acima é a dos 453 registros exportados, não uma contagem inventada para os 746 contextos totais.
+
+## Sequência por jogador
+
+Os valores de ouro/HP abaixo são do **último contexto PPO exportado** de cada jogador, não do snapshot terminal.
+
+| Jogador | Decisões | Último estágio | Ouro | HP | Nível |
+|---|---:|---:|---:|---:|---:|
+| 1 | 36 | 4 | 179 | 1 | 6 |
+| 2 | 82 | 7 | 355 | 16 | 7 |
+| 3 | 38 | 5 | 188 | 11 | 6 |
+| 4 | 41 | 5 | 191 | 10 | 6 |
+| 5 | 27 | 4 | 143 | 7 | 6 |
+| 6 | 100 | 7 | 416 | 16 | 7 |
+| 7 | 82 | 7 | 359 | 9 | 7 |
+| 8 | 47 | 5 | 223 | 5 | 6 |
+
+O resultado terminal registrado nos logs coloca o Jogador 7 em primeiro, com 9 HP, e o Jogador 6 em segundo. O Jogador 6 chegou ao último contexto PPO exportado com 416 de ouro e 16 HP; o vencedor também chegou ao último contexto exportado com um saldo alto (359). Portanto, não é correto concluir que saldo alto, isoladamente, causou a derrota. É necessário cruzar cada retenção com oportunidades reais de compra, XP, reroll, upgrade, composição e força do tabuleiro.
+
+Ainda assim, a ausência completa de BUY_XP/REROLL selecionados, combinada com saldos altos nos contextos finais de estágio 7, justifica investigar se a política está subinvestindo em progressão. Isso é uma hipótese sustentada pelos padrões observados, não uma conclusão causal.
+
+## Evidência dos logs de jogador
+
+| Jogador | Linhas com `STRATEGY: None` | Menções a alerta `sem backline` |
+|---|---:|---:|
+| 1 | 108 | 20 |
+| 2 | 126 | 4 |
+| 3 | 110 | 17 |
+| 4 | 110 | 17 |
+| 5 | 105 | 23 |
+| 6 | 134 | 2 |
+| 7 | 127 | 0 |
+| 8 | 113 | 14 |
+| **Total** | **933** | **97** |
+
+Os logs de jogador imprimem `STRATEGY: None` em 933 snapshots, enquanto o JSONL contém estratégia ativa identificável nas 453 decisões exportadas. Isso não prova ausência de estratégia na PPO: o texto do log está lendo `after_state.strategy_name`, que representa outro campo/projeção. O relatório não deve apresentar esse `None` como estratégia ativa da PPO.
+
+Há 97 menções a alerta de ausência de backline em sete jogadores; o log do vencedor não contém essa menção. É uma associação observacional que merece inspeção de posicionamento por round, mas não prova que o alerta causou as colocações.
+
+## Erros confirmados nos relatórios e na geração
+
+1. **Catálogo de ações obsoleto no exportador.** O código validava vetores usando 7 ações, mas o contrato atual `tft.ppo-action.v1` tem 9. Os índices 7 e 8 são EQUIP_FROM_INVENTORY e CRAFT_AND_EQUIP. Isso fez vetores válidos de 9 posições serem classificados como inválidos.
+2. **Classificação de exclusões contaminada.** O relatório atribui os 293 contextos não exportados a `action_mask_missing_or_invalid`. Essa classificação não é confiável enquanto o validador usa o tamanho antigo. Como o SQLite não foi comitado, não é possível reconstruir os 293 registros nesta revisão.
+3. **Manifesto PPO desatualizado.** `ppo_export_manifest.md` afirma que o JSONL bruto é local/não versionado, mas o contrato de publicação do repositório permite versionar especificamente `audit_exports/ppo_decision_logits.jsonl`.
+4. **Identidade zero-based exibida incorretamente.** O relatório final imprime `player_id=0` como “indisponível” por usar uma condição de truthiness. Zero é um ID válido; isso não invalida a reconciliação do Jogador 1.
+5. **Metadado de vivos apresentado como estado terminal.** O índice integrado imprime a lista de IDs vivos declarada no metadado da sessão. O texto deve deixar claro que é um metadado de encerramento, não uma contagem independente de jogadores vivos.
+6. **Consolidação redundante.** O índice `audit_qualidade_partida.md` e seus 33 capítulos replicam relatórios canônicos inteiros. Eles aumentam o volume sem criar evidência nova; a remoção desses duplicados é correta.
+
+## Limitações que permanecem
+
+- Os 293 contextos fora do JSONL não podem ser reclassificados sem o SQLite original.
+- 142 das 453 decisões exportadas não têm evento de execução correlacionado; não atribuir ação executada nem fallback sem evidência.
+- As probabilidades dizem respeito à distribuição da policy no momento da decisão; não medem qualidade da decisão nem resultado futuro.
+- A ausência de XP/reroll selecionados e os saldos altos indicam um padrão a investigar, mas a oportunidade econômica precisa ser avaliada por decisão.
+- Os alertas de backline não demonstram causalidade com colocação.
+- A comparação com Evaluator permanece observacional e não transforma o Evaluator em professor/alvo da PPO.
+
+## Próxima correção necessária
+
+O exportador e o manifesto foram corrigidos no código desta revisão. A próxima geração, com o SQLite disponível localmente, deve confirmar que os 746 contextos são validados pelo contrato de 9 ações, separar claramente população total de população exportada e regenerar os relatórios. Até essa reexecução, não tratar as classificações antigas de máscara/exclusão como fatos.
