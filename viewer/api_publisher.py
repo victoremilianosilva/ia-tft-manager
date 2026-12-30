@@ -35,8 +35,10 @@ def _timestamp(value):
     if not isinstance(value, str) or not value.strip():
         return None
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
+        return None
+    if parsed.tzinfo is None:
         return None
     return value
 
