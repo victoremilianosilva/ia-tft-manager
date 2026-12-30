@@ -127,11 +127,20 @@ def _records(db, match_id):
             if table == "player_events":
                 player, seq, stamp, typ, raw = row
                 payload = json.loads(raw)
+                nested = payload.get("payload")
+                nested = nested if isinstance(nested, dict) else {}
+                decision_sequence = payload.get("decision_sequence")
+                if decision_sequence is None:
+                    decision_sequence = nested.get("decision_sequence")
+                engine_instance = payload.get("engine_instance_id")
+                if engine_instance is None:
+                    engine_instance = nested.get("engine_instance_id")
+                engine_match = payload.get("engine_match_id")
+                if engine_match is None:
+                    engine_match = nested.get("engine_match_id")
                 yield (
                     table, f"{player}:{seq}", typ, payload, player, None, seq,
-                    payload.get("decision_sequence"),
-                    payload.get("engine_instance_id"),
-                    payload.get("engine_match_id"), stamp,
+                    decision_sequence, engine_instance, engine_match, stamp,
                 )
             else:
                 rowid, seq, stamp, typ, raw = row
