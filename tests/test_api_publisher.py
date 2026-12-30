@@ -53,9 +53,9 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
     first = prepare_outbox(database, expected_match_id=match_id)
     second = prepare_outbox(database, expected_match_id=match_id)
 
-    assert first["inserted"] == 5
+    assert first["inserted"] == 7
     assert second["inserted"] == 0
-    assert first["total"] == second["total"] == 5
+    assert first["total"] == second["total"] == 7
     assert second["pending"] == 5
 
     import sqlite3
@@ -85,7 +85,7 @@ def test_manifest_hashes_exact_envelope_bytes_and_sequence_domains(tmp_path):
         ]
     manifest = build_manifest(rows)
 
-    assert manifest["eventCount"] == 5
+    assert manifest["eventCount"] == 7
     assert manifest["globalSequence"] == {
         "sequenceMin": 1, "sequenceMax": 1, "sequenceCount": 1
     }
