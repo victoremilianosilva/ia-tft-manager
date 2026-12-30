@@ -110,7 +110,7 @@ def test_full_logits_export_keeps_identity_missing_raw_decisions(tmp_path):
         if line.strip()
     ]
 
-    assert result["decisions"] == 1
+    assert result["decisions"] == 2
     assert result["identity_missing"] == 1
     assert rows[0]["identity_status"] == "missing_or_invalid"
     assert rows[0]["raw_decision_context"]["policy_output"]["distributions"][0]["logits"] == [0.4, -0.2]
