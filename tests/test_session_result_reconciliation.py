@@ -50,6 +50,7 @@ def test_eight_explicit_alive_ids_reconcile_at_session_end():
     assert audit["status"] == "consistent"
     assert audit["session_alive_count"] == audit["terminal_alive_count"] == 8
     assert audit["session_alive_player_ids"] == audit["terminal_alive_player_ids"] == list(range(8))
+    assert "| Jogador 1 | 0 |" in format_session_result_reconciliation(audit)
 
 
 def test_eliminations_reconcile_with_single_terminal_winner():
