@@ -5,7 +5,7 @@ from viewer.sqlite_store import ViewerSQLiteStore
 from scripts.export_ppo_decision_logits import export
 
 
-def _session(path):
+def _session(path, action_source="policy"):
     store = ViewerSQLiteStore(path, match_id="match-821")
     store.set_metadata({"termination_status": "completed", "finished": True})
     store.append_player_events([
@@ -16,7 +16,13 @@ def _session(path):
             "player_decision_sequence": 1,
             "engine_match_id": 7,
             "decision_sequence": 11,
-            "payload": {"action_name": "PASS", "action": [6, 0, 0, 0, 0, 0]},
+            "payload": {
+                "action_name": "PASS",
+                "action": [6, 0, 0, 0, 0, 0],
+                "legal_action_audit": (
+                    {"action_source": action_source} if action_source is not None else {}
+                ),
+            },
         },
     ])
     store.append_decision_context([
@@ -131,6 +137,8 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert row["strategy"]["sampling_status"] == "sampled_at_boundary"
     assert row["strategy"]["provenance_status"] == "complete"
     assert row["executed_action_name"] == "PASS"
+    assert row["execution_source"] == "policy"
+    assert row["action_name_matches_policy"] is True
     assert row["execution_matches_policy"] is True
     assert row["event_match_count"] == 1
 
@@ -139,6 +147,9 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert exported["buy_xp_legal"] == "True"
     assert exported["reroll_legal"] == "True"
     assert exported["buy_xp_logit"] == "-0.5"
+    assert exported["execution_source"] == "policy"
+    assert exported["action_name_matches_policy"] == "True"
+    assert exported["execution_matches_policy"] == "True"
 
     report = (out / "ppo_decision_logits.md").read_text(encoding="utf-8")
     assert "matched=1" in report
@@ -151,6 +162,43 @@ def test_export_includes_logits_masks_and_exact_event_reconciliation(tmp_path):
     assert "EMERGENCY_INVESTMENT | BUY | 2 | 0.175000 | 1 | 0.200000" in report
     assert "EMERGENCY_INVESTMENT | PASS | 2 | 0.385000 | 1 | 0.470000" in report
     assert "Exact strategy-head input provenance" in report
+
+
+
+def test_same_name_forced_fallback_is_not_reported_as_policy_execution(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _session(database, action_source="forced_or_fallback")
+    out = tmp_path / "export"
+
+    export(database, out, gold_min=50, critical_hp=20)
+    rows = [
+        json.loads(line)
+        for line in (out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    assert rows[0]["executed_action_name"] == rows[0]["action"]["selected_name"] == "PASS"
+    assert rows[0]["execution_source"] == "forced_or_fallback"
+    assert rows[0]["action_name_matches_policy"] is True
+    assert rows[0]["execution_matches_policy"] is False
+
+
+def test_execution_without_persisted_source_is_indeterminate(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _session(database, action_source=None)
+    out = tmp_path / "export"
+
+    export(database, out, gold_min=50, critical_hp=20)
+    rows = [
+        json.loads(line)
+        for line in (out / "ppo_decision_logits.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    assert rows[0]["executed_action_name"] == "PASS"
+    assert rows[0]["execution_source"] is None
+    assert rows[0]["action_name_matches_policy"] is True
+    assert rows[0]["execution_matches_policy"] is None
 
 
 def test_export_is_deterministic_for_same_database(tmp_path):
