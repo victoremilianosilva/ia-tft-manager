@@ -92,7 +92,6 @@ class AuditWindow(QMainWindow):
         self.setMinimumSize(820, 560)
         self.session_dir: Path | None = None
         self.report: dict = {}
-        self.report_md = ""
         self.context_export_worker = None
         root = QWidget()
         self.setCentralWidget(root)
@@ -205,8 +204,6 @@ class AuditWindow(QMainWindow):
 
             audit_result = generate_complete_audit(folder)
             self.report = audit_result["report"]
-            md_path = out_dir / "audit_qualidade_partida.md"
-            self.report_md = md_path.read_text(encoding="utf-8")
             self.session_dir = folder
             self._render_report()
             issues = self.report.get("issues", [])
