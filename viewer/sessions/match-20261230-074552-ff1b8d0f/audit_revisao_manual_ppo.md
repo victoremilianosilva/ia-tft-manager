@@ -138,3 +138,6 @@ O exportador e o manifesto foram corrigidos no código desta revisão. A próxim
 O relatório de trilha correlaciona 5.970 observações de intenção a 436 decisões com identidade exata. Todas as 5.970 aparecem com `no_unit_delta_observed`, enquanto a classificação do evento de ação aparece como `policy_executed`.
 
 Esses campos não são equivalentes: `policy_executed` significa que a ação PPO associada foi registrada como executada; não significa que a intenção individual (por exemplo, SEEK ou UPGRADE) foi realizada. Como nenhum delta de unidade foi observado nessas linhas, o relatório não comprova que as intenções foram concretizadas. A geração foi ajustada para explicar explicitamente essa distinção.
+
+
+A palavra `consistent` na seção de reconciliação da estratégia do relatório de ouro valida apenas identidade e correspondência dos fatos nativos com a entrada semântica. Ela não quer dizer que a estratégia escolhida era economicamente adequada. Essa avaliação aparece separadamente nas classificações econômicas por decisão; o gerador foi ajustado para explicitar essa diferença.
