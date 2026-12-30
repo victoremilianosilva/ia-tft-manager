@@ -1,7 +1,7 @@
 import json
 import uuid
 
-from viewer.api_publisher import build_manifest, prepare_outbox
+from viewer.api_publisher import build_manifest, export_all_logits, prepare_outbox
 from viewer.sqlite_store import ViewerSQLiteStore
 
 
@@ -36,6 +36,12 @@ def _completed_session(path):
         "policy_input": {"action_masks": [[True, True]]},
         "policy_output": {"distributions": [{"head": "type", "logits": [0.1, 0.2]}]},
     }])
+    store.append_decision_context([{
+        "record_type": "policy_decision_context",
+        "policy_input": {"action_masks": [[True, False]]},
+        "policy_output": {"distributions": [{"head": "type", "logits": [0.4, -0.2]}]},
+        # Deliberately no temporal identity: raw evidence must still be exported.
+    }])
     store.close()
     return match_id
 
@@ -47,9 +53,9 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
     first = prepare_outbox(database, expected_match_id=match_id)
     second = prepare_outbox(database, expected_match_id=match_id)
 
-    assert first["inserted"] == 4
+    assert first["inserted"] == 5
     assert second["inserted"] == 0
-    assert first["total"] == second["total"] == 4
+    assert first["total"] == second["total"] == 5
     assert second["pending"] == 4
 
     import sqlite3
@@ -79,7 +85,7 @@ def test_manifest_hashes_exact_envelope_bytes_and_sequence_domains(tmp_path):
         ]
     manifest = build_manifest(rows)
 
-    assert manifest["eventCount"] == 4
+    assert manifest["eventCount"] == 5
     assert manifest["globalSequence"] == {
         "sequenceMin": 1, "sequenceMax": 1, "sequenceCount": 1
     }
@@ -89,3 +95,23 @@ def test_manifest_hashes_exact_envelope_bytes_and_sequence_domains(tmp_path):
     # player_events contributes to player_sequence in the API manifest.
     assert manifest["players"][0]["sequenceCount"] == 1
     assert len(manifest["eventsSha256"]) == 64
+
+
+
+def test_full_logits_export_keeps_identity_missing_raw_decisions(tmp_path):
+    database = tmp_path / "viewer_session.sqlite3"
+    _completed_session(database)
+    output = tmp_path / "full_export"
+
+    result = export_all_logits(database, output)
+    rows = [
+        json.loads(line)
+        for line in (output / "ppo_decision_logits_all.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+
+    assert result["decisions"] == 1
+    assert result["identity_missing"] == 1
+    assert rows[0]["identity_status"] == "missing_or_invalid"
+    assert rows[0]["raw_decision_context"]["policy_output"]["distributions"][0]["logits"] == [0.4, -0.2]
+    assert rows[0]["audit_projection"] is None
