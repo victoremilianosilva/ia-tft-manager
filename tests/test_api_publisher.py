@@ -115,3 +115,32 @@ def test_full_logits_export_keeps_identity_missing_raw_decisions(tmp_path):
     assert rows[0]["identity_status"] == "missing_or_invalid"
     assert rows[0]["raw_decision_context"]["policy_output"]["distributions"][0]["logits"] == [0.4, -0.2]
     assert rows[0]["audit_projection"] is None
+
+
+
+def test_large_metadata_table_is_split_into_individual_bounded_events(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = _completed_session(database)
+    # The combined metadata is >256 KiB, while each individual value is safe.
+    with sqlite3.connect(database) as connection:
+        for index in range(4):
+            connection.execute(
+                "INSERT INTO session_metadata(key, value_json) VALUES(?, ?)",
+                (f"large_{index}", json.dumps({"blob": "x" * 90_000})),
+            )
+
+    result = prepare_outbox(database, expected_match_id=match_id)
+    assert result["pending"] == result["total"]
+    with sqlite3.connect(database) as connection:
+        metadata_rows = connection.execute(
+            "SELECT source_key, raw_line FROM api_publish_outbox "
+            "WHERE source_table='session_metadata' ORDER BY source_key"
+        ).fetchall()
+
+    assert len(metadata_rows) == 7
+    assert all(key.startswith("metadata:") for key, _ in metadata_rows)
+    assert all(len(raw_line) <= 256 * 1024 for _, raw_line in metadata_rows)
+    values = [json.loads(raw_line)["payload"]["value"] for _, raw_line in metadata_rows]
+    assert sum(1 for value in values if isinstance(value, dict) and "blob" in value) == 4
