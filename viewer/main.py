@@ -2026,7 +2026,15 @@ class ViewerWindow(QMainWindow):
             event.ignore()
             return
 
-        # Persist and close the session locally. No GitHub upload is attempted.
+        if self._publish_thread is not None:
+            QMessageBox.information(
+                self, "Publicação em andamento",
+                "Aguarde a publicação terminar antes de fechar o Viewer.",
+            )
+            event.ignore()
+            return
+
+        # Persist and close the session locally. No automatic upload is attempted.
         self.session.close()
         super().closeEvent(event)
 
