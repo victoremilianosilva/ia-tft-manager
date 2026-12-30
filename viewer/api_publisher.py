@@ -118,21 +118,21 @@ def _records(db, match_id):
         (match_id,),
     ):
         rid, player, decision, pseq, ematch, einst, stamp, raw = row
-        yield ("decision_context", str(rid), "ppo.decision", json.loads(raw), player, None, pseq, decision, einst, ematch, stamp)
+        yield ("decision_context", str(rid), "ppo.decision", json.loads(raw), player, None, None, decision, einst, ematch, stamp)
 
     for row in db.execute(
         "SELECT id,player_id,sequence,engine_match_id,timestamp,payload_json FROM composition_diagnostics WHERE match_id=? ORDER BY id",
         (match_id,),
     ):
         rid, player, seq, ematch, stamp, raw = row
-        yield ("composition_diagnostics", str(rid), "diagnostic.recorded", json.loads(raw), player, None, seq, None, None, ematch, stamp)
+        yield ("composition_diagnostics", str(rid), "diagnostic.recorded", json.loads(raw), player, None, None, None, None, ematch, stamp)
 
     for row in db.execute(
         "SELECT id,player_id,sequence,payload_json FROM strategic_direction_pivots WHERE match_id=? ORDER BY id",
         (match_id,),
     ):
         rid, player, seq, raw = row
-        yield ("strategic_direction_pivots", str(rid), "strategy.observed", json.loads(raw), player, None, seq, None, None, None, None)
+        yield ("strategic_direction_pivots", str(rid), "strategy.observed", json.loads(raw), player, None, None, None, None, None, None)
 
     for row in db.execute(
         "SELECT id,artifact_type,source_sequence,error,raw_payload FROM persistence_errors WHERE match_id=? ORDER BY id",
