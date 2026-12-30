@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sqlite3
 import sys
 import traceback
@@ -17,11 +18,12 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QBoxLayout, QGridLayout,
     QFrame, QLabel, QPushButton, QComboBox, QCheckBox, QDoubleSpinBox,
     QSpinBox, QFileDialog, QLineEdit, QPlainTextEdit, QSplitter, QTabWidget,
-    QMessageBox, QScrollArea, QGroupBox, QProgressBar, QSlider, QFormLayout, QDialog,
+    QMessageBox, QScrollArea, QGroupBox, QProgressBar, QSlider, QFormLayout, QDialog, QInputDialog,
 )
 
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
 from viewer.sqlite_store import ViewerSQLiteStore
+from viewer.api_publisher import publish_session, export_all_logits
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.board_geometry import frontline_rows_from_state, slot_to_coordinates
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
@@ -670,6 +672,33 @@ class DecisionContextPanel(QWidget):
         self.payload.setPlainText(json.dumps(record, ensure_ascii=False, indent=2))
 
 
+
+class ApiPublishWorker(QObject):
+    completed = Signal(object)
+    failed = Signal(str)
+    progress = Signal(str)
+
+    def __init__(self, database: Path, base_url: str, token: str | None):
+        super().__init__()
+        self.database = Path(database)
+        self.base_url = base_url
+        self.token = token
+
+    def run(self):
+        try:
+            export = export_all_logits(
+                self.database, self.database.parent / "ppo_logits_export_full"
+            )
+            result = publish_session(
+                self.database, self.base_url, self.token,
+                progress=self.progress.emit,
+            )
+            result["logits_export"] = export
+            self.completed.emit(result)
+        except Exception:
+            self.failed.emit(traceback.format_exc())
+
+
 class ViewerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -684,6 +713,8 @@ class ViewerWindow(QMainWindow):
         self._step_worker = None
         self._step_round_target = None
         self._close_when_step_done = False
+        self._publish_thread = None
+        self._publish_worker = None
         self.play_timer = QTimer(self)
         self.play_timer.timeout.connect(self._on_play_tick)
         self._build_ui()
@@ -719,6 +750,10 @@ class ViewerWindow(QMainWindow):
         self.audit_button.setToolTip("Selecionar uma pasta de partida, cruzar logs e abrir as abas de auditoria")
         self.audit_button.clicked.connect(self._open_audit_window)
         top.addWidget(self.audit_button)
+        self.publish_button = QPushButton("Publicar partida…")
+        self.publish_button.setToolTip("Validar o SQLite encerrado, exportar todos os logits e publicar os eventos na API")
+        self.publish_button.clicked.connect(self._publish_session_to_api)
+        top.addWidget(self.publish_button)
         self.round_label = QLabel("SEM PARTIDA")
         self.round_label.setStyleSheet("font-weight:700;color:#fbbf24;")
         top.addWidget(self.round_label)
@@ -1089,6 +1124,118 @@ class ViewerWindow(QMainWindow):
             if compact else "font-size:20pt;font-weight:800;color:#60a5fa;"
         )
         QTimer.singleShot(0, self._sync_all_board_cells)
+
+
+    def _publish_session_to_api(self):
+        if self._publish_thread is not None:
+            return
+        start_dir = str(self.session._session_dir or Path(self.output_dir.text()).expanduser())
+        session_dir = QFileDialog.getExistingDirectory(
+            self, "Selecionar sessão Viewer encerrada", start_dir
+        )
+        if not session_dir:
+            return
+        database = Path(session_dir) / "viewer_session.sqlite3"
+        if not database.is_file():
+            QMessageBox.warning(
+                self, "SQLite não encontrado",
+                f"A pasta selecionada não contém viewer_session.sqlite3:\n{session_dir}",
+            )
+            return
+        default_url = os.getenv(
+            "TFT_LOGS_API_URL", "https://staring-wince-saga.ngrok-free.dev"
+        )
+        base_url, accepted = QInputDialog.getText(
+            self, "Publicar na API", "URL base da API:",
+            QLineEdit.EchoMode.Normal, default_url,
+        )
+        if not accepted or not base_url.strip():
+            return
+        token, accepted = QInputDialog.getText(
+            self, "Autenticação da API",
+            "X-Ingest-Token (deixe vazio se a API estiver sem autenticação):",
+            QLineEdit.EchoMode.Password,
+            os.getenv("TFT_LOGS_INGEST_TOKEN", ""),
+        )
+        if not accepted:
+            return
+        confirmation = QMessageBox.question(
+            self, "Confirmar publicação",
+            "A sessão será validada, todos os eventos serão preparados na outbox, "
+            "os logits serão exportados e os eventos confirmados serão finalizados na API.\n\n"
+            "Deseja continuar?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if confirmation != QMessageBox.StandardButton.Yes:
+            return
+
+        thread = QThread(self)
+        worker = ApiPublishWorker(database, base_url.strip(), token or None)
+        self._publish_thread = thread
+        self._publish_worker = worker
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(self._on_api_publish_progress)
+        worker.completed.connect(self._on_api_publish_completed)
+        worker.failed.connect(self._on_api_publish_failed)
+        worker.completed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        worker.failed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        thread.finished.connect(self._cleanup_api_publish_worker)
+        self.publish_button.setEnabled(False)
+        self.status_label.setText("Validando SQLite e preparando publicação manual…")
+        thread.start()
+
+    def _on_api_publish_progress(self, message: str):
+        self.status_label.setText(message)
+        self._log(f"Publicação API: {message}")
+
+    def _on_api_publish_completed(self, result: dict):
+        final = result.get("finalization", {})
+        export = result.get("logits_export", {})
+        persistence_errors = result.get("sqlite_counts", {}).get("persistence_errors", 0)
+        final_state = (
+            final.get("status") or final.get("state")
+            or final.get("integrity_status") or "resposta recebida"
+        )
+        message = (
+            f"Partida: {result.get('match_id')}\n"
+            f"Eventos na outbox: {result.get('total')}\n"
+            f"Novos eventos confirmados nesta execução: {result.get('confirmed_now')}\n"
+            f"Decisões exportadas sem filtro econômico: {export.get('decisions')}\n"
+            f"Contextos sem identidade: {export.get('identity_missing')}\n"
+            f"Erros de persistência registrados: {persistence_errors}\n"
+            f"Estado da finalização: {final_state}\n"
+            f"Exportação: {export.get('jsonl')}"
+        )
+        self.status_label.setText(f"Publicação finalizada: {final_state}.")
+        self._log(message.replace("\n", " | "))
+        if (str(final_state).lower() in {"incomplete", "conflict", "finalization_pending"}
+                or persistence_errors or export.get("identity_missing")):
+            QMessageBox.warning(self, "Publicação recebida com pendências", message)
+        else:
+            QMessageBox.information(self, "Publicação concluída", message)
+
+    def _on_api_publish_failed(self, details: str):
+        self.status_label.setText("Publicação interrompida; eventos não confirmados permanecem na outbox.")
+        self._log("Falha na publicação API: " + details)
+        QMessageBox.critical(
+            self, "Falha na publicação",
+            "A publicação não foi concluída. Os eventos sem confirmação permanecem "
+            "na outbox para retry com os mesmos IDs e bytes.\n\n" + details[-5000:],
+        )
+
+    def _cleanup_api_publish_worker(self):
+        thread = self.sender()
+        if thread is None or thread is not self._publish_thread:
+            return
+        worker = self._publish_worker
+        self._publish_worker = None
+        self._publish_thread = None
+        if worker is not None:
+            worker.deleteLater()
+        thread.deleteLater()
+        self.publish_button.setEnabled(True)
 
     def _open_audit_window(self):
         from viewer.audit_window import AuditWindow
@@ -1882,7 +2029,15 @@ class ViewerWindow(QMainWindow):
             event.ignore()
             return
 
-        # Persist and close the session locally. No GitHub upload is attempted.
+        if self._publish_thread is not None:
+            QMessageBox.information(
+                self, "Publicação em andamento",
+                "Aguarde a publicação terminar antes de fechar o Viewer.",
+            )
+            event.ignore()
+            return
+
+        # Persist and close the session locally. No automatic upload is attempted.
         self.session.close()
         super().closeEvent(event)
 
