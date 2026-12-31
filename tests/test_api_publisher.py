@@ -70,6 +70,53 @@ def test_prepare_outbox_is_idempotent_and_preserves_source_bytes(tmp_path):
         assert hashlib.sha256(raw_line).hexdigest() == digest
 
 
+def test_oversized_player_event_remains_one_lossless_idempotent_event(tmp_path):
+    import hashlib
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = _completed_session(database)
+    original_blob = "x" * (300 * 1024)
+    store = ViewerSQLiteStore(database, match_id=match_id)
+    store.append_player_events([{
+        "player_id": 0,
+        "sequence_id": 55,
+        "event_type": "action",
+        "timestamp": "2026-12-30T10:00:55Z",
+        "payload": {
+            "action_name": "MOVE_BENCH",
+            "decision_sequence": 55,
+            "diagnostic_blob": original_blob,
+        },
+    }])
+    store.close()
+
+    first = prepare_outbox(database, expected_match_id=match_id)
+    second = prepare_outbox(database, expected_match_id=match_id)
+    assert second["inserted"] == 0
+
+    with sqlite3.connect(database) as connection:
+        row = connection.execute(
+            "SELECT event_id, raw_line, raw_sha256 FROM api_publish_outbox "
+            "WHERE source_table='player_events' AND source_key='0:55'"
+        ).fetchone()
+
+    event_id, raw_line, digest = row
+    assert 256 * 1024 < len(raw_line) <= 1024 * 1024
+    assert hashlib.sha256(raw_line).hexdigest() == digest
+    event = json.loads(raw_line)
+    assert event["event_type"] == "action.execution"
+    assert event["identity"]["player_id"] == "viewer-player-0"
+    assert event["identity"]["player_sequence"] == 55
+    assert event["payload"]["payload"]["diagnostic_blob"] == original_blob
+
+    with sqlite3.connect(database) as connection:
+        retry = connection.execute(
+            "SELECT event_id, raw_line, raw_sha256 FROM api_publish_outbox "
+            "WHERE source_table='player_events' AND source_key='0:55'"
+        ).fetchone()
+    assert retry == (event_id, raw_line, digest)
+
 def test_manifest_hashes_exact_envelope_bytes_and_sequence_domains(tmp_path):
     database = tmp_path / "viewer_session.sqlite3"
     _completed_session(database)
