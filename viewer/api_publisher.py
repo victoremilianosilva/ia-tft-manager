@@ -124,7 +124,7 @@ def _metadata_records(match_id, metadata_key, value_json):
         )
         return
 
-    # The API limits each NDJSON envelope to 256 KiB. Base64 chunks preserve
+    # Keep oversized metadata values in conservative 150 KiB chunks. Base64 preserves
     # the exact UTF-8 bytes stored in value_json, including formatting and
     # Unicode, and can be reassembled without parsing/re-serializing the value.
     raw_value = value_json.encode("utf-8")
