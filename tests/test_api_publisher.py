@@ -1,7 +1,8 @@
 import json
 import uuid
 
-from viewer.api_publisher import build_manifest, export_all_logits, prepare_outbox
+from viewer.api_publisher import (build_manifest, export_all_logits, prepare_outbox,
+                                  publish_pending_events)
 from viewer.sqlite_store import ViewerSQLiteStore
 
 
@@ -245,3 +246,60 @@ def test_oversized_metadata_value_is_chunked_losslessly_and_idempotently(tmp_pat
             "ORDER BY source_key"
         )]
     assert retry_ids == first_ids
+
+
+
+def test_live_publisher_sends_only_committed_records_without_finalizing(tmp_path, monkeypatch):
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = str(uuid.uuid4())
+    store = ViewerSQLiteStore(database, match_id=match_id)
+    store.set_metadata({"termination_status": "running", "finished": False})
+    store.append_player_events([{
+        "player_id": 2, "sequence_id": 9, "event_type": "action",
+        "timestamp": "2026-12-30T10:00:09Z",
+        "payload": {"action_name": "BUY", "action": [1, 0, 0, 0, 0, 0]},
+    }])
+    store.append_session_events([{
+        "sequence_id": 4, "event_type": "step_completed",
+        "timestamp": "2026-12-30T10:00:10Z",
+        "payload": {"round": 2, "stage": 1},
+    }])
+    store.close()
+
+    posted = []
+
+    def fake_post(url, body, token, content_type):
+        rows = [json.loads(line) for line in body.splitlines() if line]
+        posted.extend(rows)
+        assert url.endswith("/api/v1/ingest/events")
+        assert content_type.startswith("application/x-ndjson")
+        return {"results": [
+            {"event_id": row["event_id"], "status": "persisted"}
+            for row in rows
+        ]}
+
+    monkeypatch.setattr("viewer.api_publisher._post", fake_post)
+    first = publish_pending_events(database, "https://logs.example")
+    second = publish_pending_events(database, "https://logs.example")
+
+    assert first["confirmed_now"] == 2
+    assert first["pending"] == 0
+    assert second["confirmed_now"] == 0
+    assert second["pending"] == 0
+    assert {row["event_type"] for row in posted} == {"action.execution", "engine.event"}
+    assert len({row["event_id"] for row in posted}) == 2
+
+    with sqlite3.connect(database) as connection:
+        sources = connection.execute(
+            "SELECT source_table, source_key, status FROM api_publish_outbox ORDER BY source_table"
+        ).fetchall()
+        tables = {
+            row[0] for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert all(status == "confirmed" for _, _, status in sources)
+    assert all(table != "api_publish_finalization" for table in tables)
+    assert not any(source == "session_metadata" for source, _, _ in sources)
