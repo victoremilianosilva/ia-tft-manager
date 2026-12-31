@@ -764,7 +764,6 @@ class ViewerWindow(QMainWindow):
         self._live_publish_timer = QTimer(self)
         self._live_publish_timer.setInterval(2000)
         self._live_publish_timer.timeout.connect(self._start_live_api_publish)
-        self._live_publish_enabled = True
         self.play_timer = QTimer(self)
         self.play_timer.timeout.connect(self._on_play_tick)
         self._build_ui()
