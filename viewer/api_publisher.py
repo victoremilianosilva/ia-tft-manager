@@ -152,13 +152,14 @@ def _metadata_records(match_id, metadata_key, value_json):
         )
 
 
-def _records(db, match_id):
-    # Keep metadata values in separate envelopes. Values too large for one
-    # API event are emitted as lossless, independently retryable chunks.
-    for metadata_key, value_json in db.execute(
-        "SELECT key,value_json FROM session_metadata ORDER BY key"
-    ):
-        yield from _metadata_records(match_id, metadata_key, value_json)
+def _records(db, match_id, *, include_metadata=True):
+    # Mutable session metadata is deferred until finalization. Publishing it
+    # while the match is running would freeze values under immutable outbox keys.
+    if include_metadata:
+        for metadata_key, value_json in db.execute(
+            "SELECT key,value_json FROM session_metadata ORDER BY key"
+        ):
+            yield from _metadata_records(match_id, metadata_key, value_json)
 
     queries = [
         ("player_events",
@@ -237,10 +238,13 @@ def _records(db, match_id):
                None, None, None, None, None, None, None)
 
 
-def prepare_outbox(database, expected_match_id=None):
+def prepare_outbox(database, expected_match_id=None, *, allow_in_progress=False,
+                   include_metadata=True):
     path = Path(database).expanduser().resolve()
-    with ViewerSQLiteAuditReader(path, require_completed=True,
-                                 expected_match_id=expected_match_id) as reader:
+    with ViewerSQLiteAuditReader(
+        path, require_completed=not allow_in_progress,
+        expected_match_id=expected_match_id, verify_integrity=not allow_in_progress,
+    ) as reader:
         match_id = reader.match_id
         try:
             uuid.UUID(match_id)
@@ -248,7 +252,9 @@ def prepare_outbox(database, expected_match_id=None):
             raise ValueError("match_id do SQLite não é UUID; a API v1 exige UUID e o publicador não irá inventar outra identidade.") from exc
         metadata = reader.session_metadata
         counts = reader.counts()
-    if metadata.get("termination_status") not in {"completed", "finished", "terminated"} and not metadata.get("finished"):
+    if (not allow_in_progress and
+            metadata.get("termination_status") not in {"completed", "finished", "terminated"}
+            and not metadata.get("finished")):
         raise ValueError("Somente partidas encerradas podem ser publicadas.")
     db = sqlite3.connect(str(path), timeout=30)
     try:
@@ -265,7 +271,7 @@ def prepare_outbox(database, expected_match_id=None):
           ON api_publish_outbox(match_id,status,event_id);
         """)
         inserted = 0
-        for rec in _records(db, match_id):
+        for rec in _records(db, match_id, include_metadata=include_metadata):
             table, key, original, payload, player, gseq, pseq, dseq, einst, ematch, stamp = rec
             event = _envelope(match_id, table, key, payload, original, player,
                               gseq, pseq, dseq, einst, ematch, stamp)
@@ -376,6 +382,66 @@ def build_manifest(rows):
         },
         "players": players,
     }
+
+
+
+def publish_pending_events(database, base_url, token=None, expected_match_id=None,
+                           progress=None):
+    """Publish only newly persisted immutable records; never finalize a live match."""
+    base = base_url.rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        raise ValueError("URL da API inválida.")
+    prepared = prepare_outbox(
+        database, expected_match_id, allow_in_progress=True,
+        include_metadata=False,
+    )
+    db = sqlite3.connect(str(Path(database).expanduser().resolve()), timeout=30)
+    try:
+        pending = [(str(eid), bytes(raw), str(digest)) for eid, raw, digest in db.execute(
+            "SELECT event_id,raw_line,raw_sha256 FROM api_publish_outbox "
+            "WHERE match_id=? AND status!='confirmed' ORDER BY event_id",
+            (prepared["match_id"],))]
+        confirmed = 0
+        batches = list(_batches(pending))
+        for index, batch in enumerate(batches, 1):
+            body = b"".join(line + b"\\n" for _, line, _ in batch)
+            response = _post(base + "/api/v1/ingest/events", body, token,
+                             "application/x-ndjson; charset=utf-8")
+            results = response.get("results")
+            if not isinstance(results, list):
+                raise RuntimeError("Resposta da ingestão sem resultados por evento.")
+            by_id = {
+                str(item.get("event_id") or item.get("eventId")): item
+                for item in results if isinstance(item, dict)
+                and (item.get("event_id") or item.get("eventId"))
+            }
+            for event_id, _, _ in batch:
+                status = by_id.get(event_id, {}).get("status")
+                if status not in {"persisted", "duplicate"}:
+                    db.execute(
+                        "UPDATE api_publish_outbox SET status='pending',server_status=?,updated_at=? WHERE event_id=?",
+                        (str(status or "missing_result"), _now(), event_id),
+                    )
+                    db.commit()
+                    raise RuntimeError(
+                        f"Evento {event_id} não confirmado (status={status!r})."
+                    )
+                db.execute(
+                    "UPDATE api_publish_outbox SET status='confirmed',server_status=?,updated_at=? WHERE event_id=?",
+                    (status, _now(), event_id),
+                )
+                confirmed += 1
+            db.commit()
+            if progress:
+                progress(f"Lote ao vivo {index}/{len(batches)} confirmado.")
+        pending_count = db.execute(
+            "SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=? AND status!='confirmed'",
+            (prepared["match_id"],),
+        ).fetchone()[0]
+        return {**prepared, "confirmed_now": confirmed,
+                "pending": int(pending_count), "finalized": False}
+    finally:
+        db.close()
 
 
 def publish_session(database, base_url, token=None, expected_match_id=None, progress=None):
