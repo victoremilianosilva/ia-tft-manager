@@ -454,7 +454,7 @@ def publish_pending_events(database, base_url, token=None, expected_match_id=Non
         confirmed = 0
         batches = list(_batches(pending))
         for index, batch in enumerate(batches, 1):
-            body = b"".join(line + b"\\n" for _, line, _ in batch)
+            body = b"".join(line + b"\n" for _, line, _ in batch)
             response = _post(base + "/api/v1/ingest/events", body, token,
                              "application/x-ndjson; charset=utf-8")
             results = response.get("results")
