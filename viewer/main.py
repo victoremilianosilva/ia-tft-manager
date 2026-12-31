@@ -837,6 +837,7 @@ class ViewerWindow(QMainWindow):
         self.output_dir.setMinimumWidth(0)
         self.live_publish_checkbox = QCheckBox("Enviar eventos à API durante a partida")
         self.live_publish_checkbox.setChecked(True)
+        self.live_publish_checkbox.toggled.connect(self._set_live_api_publish_enabled)
         self.api_url_input = QLineEdit(os.getenv(
             "TFT_LOGS_API_URL", "https://staring-wince-saga.ngrok-free.dev"
         ))
@@ -1190,6 +1191,18 @@ class ViewerWindow(QMainWindow):
             if compact else "font-size:20pt;font-weight:800;color:#60a5fa;"
         )
         QTimer.singleShot(0, self._sync_all_board_cells)
+
+
+
+    def _set_live_api_publish_enabled(self, enabled):
+        if not enabled:
+            self._live_publish_timer.stop()
+            self._log("Publicação contínua pausada; os eventos permanecem no SQLite/outbox.")
+            return
+        if self.session.started and self.session._sqlite_store is not None:
+            self._live_publish_timer.start()
+            QTimer.singleShot(0, self._start_live_api_publish)
+            self._log("Publicação contínua reativada.")
 
 
     def _start_live_api_publish(self):
