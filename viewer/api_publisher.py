@@ -17,6 +17,7 @@ from scripts.export_ppo_decision_logits import build_rows, _identity
 
 MAX_EVENTS = 256
 MAX_LINE_BYTES = 1024 * 1024
+MAX_METADATA_INLINE_BYTES = 256 * 1024
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
 
@@ -117,7 +118,7 @@ def _metadata_records(match_id, metadata_key, value_json):
     value = json.loads(value_json)
     payload = {"metadata_key": metadata_key, "value": value}
     candidate = _envelope(match_id, "session_metadata", metadata_key, payload)
-    if len(_compact(candidate)) <= MAX_LINE_BYTES:
+    if len(_compact(candidate)) <= MAX_METADATA_INLINE_BYTES:
         yield (
             "session_metadata", f"metadata:{metadata_key}", None, payload,
             None, None, None, None, None, None, None,
