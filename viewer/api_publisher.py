@@ -70,6 +70,8 @@ def _event_type(table, original):
             return "player.joined"
         return "player.event"
     if table == "session_events":
+        if value == "session_event_chunk":
+            return "engine.event.chunk"
         if value in {"match_started", "session_started", "match.started"}:
             return "match.started"
         if value in {"match_metadata", "match.metadata", "match_finished", "session_terminated"}:
@@ -152,6 +154,46 @@ def _metadata_records(match_id, metadata_key, value_json):
         )
 
 
+
+def _session_event_records(match_id, rowid, sequence, timestamp, original_type,
+                           raw_payload):
+    """Keep normal events intact; transport oversized rows as verifiable chunks."""
+    payload = json.loads(raw_payload)
+    candidate = _envelope(
+        match_id, "session_events", str(rowid), payload, original_type,
+        global_seq=sequence, timestamp=timestamp,
+    )
+    if len(_compact(candidate)) <= MAX_LINE_BYTES:
+        yield (
+            "session_events", str(rowid), original_type, payload, None,
+            sequence, None, None, None, None, timestamp,
+        )
+        return
+
+    raw = raw_payload.encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    chunk_size = 150 * 1024
+    chunks = [raw[offset:offset + chunk_size]
+              for offset in range(0, len(raw), chunk_size)]
+    for index, chunk in enumerate(chunks):
+        chunk_payload = {
+            "source_event_id": str(rowid),
+            "source_event_type": str(original_type or ""),
+            "source_sequence": sequence,
+            "payload_encoding": "base64-json-utf8",
+            "chunk_index": index,
+            "chunk_count": len(chunks),
+            "payload_bytes": len(raw),
+            "payload_sha256": digest,
+            "payload_base64": base64.b64encode(chunk).decode("ascii"),
+        }
+        yield (
+            "session_events", f"{rowid}:chunk:{index:06d}",
+            "session_event_chunk", chunk_payload, None,
+            sequence, None, None, None, None, timestamp,
+        )
+
+
 def _records(db, match_id, *, include_metadata=True):
     # Mutable session metadata is deferred until finalization. Publishing it
     # while the match is running would freeze values under immutable outbox keys.
@@ -189,7 +231,9 @@ def _records(db, match_id, *, include_metadata=True):
                 )
             else:
                 rowid, seq, stamp, typ, raw = row
-                yield (table, str(rowid), typ, json.loads(raw), None, seq, None, None, None, None, stamp)
+                yield from _session_event_records(
+                    match_id, rowid, seq, stamp, typ, raw
+                )
 
     for row in db.execute(
         "SELECT id,player_id,decision_sequence,player_decision_sequence,engine_match_id,engine_instance_id,timestamp,payload_json FROM decision_context WHERE match_id=? ORDER BY id",
