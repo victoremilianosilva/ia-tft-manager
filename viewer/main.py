@@ -714,7 +714,7 @@ class ApiLivePublishWorker(QObject):
         try:
             metadata = {}
             with sqlite3.connect(
-                f"file:{self.database.as_posix()}?mode=ro", uri=True, timeout=10
+                self.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=10
             ) as db:
                 metadata = {
                     str(key): json.loads(value)
@@ -760,6 +760,7 @@ class ViewerWindow(QMainWindow):
         self._publish_worker = None
         self._live_publish_thread = None
         self._live_publish_worker = None
+        self._last_live_publish_error = None
         self._live_publish_timer = QTimer(self)
         self._live_publish_timer.setInterval(2000)
         self._live_publish_timer.timeout.connect(self._start_live_api_publish)
@@ -1190,7 +1191,8 @@ class ViewerWindow(QMainWindow):
 
 
     def _start_live_api_publish(self):
-        if not self._live_publish_timer.isActive() or self._live_publish_thread is not None:
+        if (not self._live_publish_timer.isActive() or self._live_publish_thread is not None
+                or self._publish_thread is not None):
             return
         if not self.session.started or self.session._session_dir is None:
             return
@@ -1216,6 +1218,7 @@ class ViewerWindow(QMainWindow):
         thread.start()
 
     def _on_live_api_publish_completed(self, result):
+        self._last_live_publish_error = None
         sent = int(result.get("confirmed_now", 0) or 0)
         if sent:
             self._log(f"API ao vivo: {sent} evento(s) confirmado(s); pendentes: {result.get('pending', 0)}.")
@@ -1226,7 +1229,10 @@ class ViewerWindow(QMainWindow):
 
     def _on_live_api_publish_failed(self, message):
         # Keep the local SQLite/outbox intact and retry on the next timer tick.
-        self._log("Falha na publicação ao vivo; haverá retry automático. " + message.splitlines()[-1])
+        detail = message.splitlines()[-1]
+        if detail != self._last_live_publish_error:
+            self._log("Falha na publicação ao vivo; haverá retry automático. " + detail)
+            self._last_live_publish_error = detail
 
     def _cleanup_live_api_publish_worker(self):
         thread = self.sender()
@@ -2152,6 +2158,7 @@ class ViewerWindow(QMainWindow):
                 self, "Publicação ao vivo em andamento",
                 "Aguarde o envio do lote atual terminar antes de fechar o Viewer.",
             )
+            self._live_publish_timer.start()
             event.ignore()
             return
 
