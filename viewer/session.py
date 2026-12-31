@@ -2195,6 +2195,8 @@ class ViewerSession:
             "after": after,
             "players": after.get("players", []),
         })
+        if self._session_event_writer is not None:
+            self._session_event_writer.flush()
         if self._player_log_writer is not None:
             self._player_log_writer.record_step(
                 before=before,

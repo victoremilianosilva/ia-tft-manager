@@ -70,6 +70,8 @@ def _event_type(table, original):
             return "player.joined"
         return "player.event"
     if table == "session_events":
+        if value == "session_event_chunk":
+            return "engine.event.chunk"
         if value in {"match_started", "session_started", "match.started"}:
             return "match.started"
         if value in {"match_metadata", "match.metadata", "match_finished", "session_terminated"}:
@@ -152,13 +154,54 @@ def _metadata_records(match_id, metadata_key, value_json):
         )
 
 
-def _records(db, match_id):
-    # Keep metadata values in separate envelopes. Values too large for one
-    # API event are emitted as lossless, independently retryable chunks.
-    for metadata_key, value_json in db.execute(
-        "SELECT key,value_json FROM session_metadata ORDER BY key"
-    ):
-        yield from _metadata_records(match_id, metadata_key, value_json)
+
+def _session_event_records(match_id, rowid, sequence, timestamp, original_type,
+                           raw_payload):
+    """Keep normal events intact; transport oversized rows as verifiable chunks."""
+    payload = json.loads(raw_payload)
+    candidate = _envelope(
+        match_id, "session_events", str(rowid), payload, original_type,
+        global_seq=sequence, timestamp=timestamp,
+    )
+    if len(_compact(candidate)) <= MAX_LINE_BYTES:
+        yield (
+            "session_events", str(rowid), original_type, payload, None,
+            sequence, None, None, None, None, timestamp,
+        )
+        return
+
+    raw = raw_payload.encode("utf-8")
+    digest = hashlib.sha256(raw).hexdigest()
+    chunk_size = 150 * 1024
+    chunks = [raw[offset:offset + chunk_size]
+              for offset in range(0, len(raw), chunk_size)]
+    for index, chunk in enumerate(chunks):
+        chunk_payload = {
+            "source_event_id": str(rowid),
+            "source_event_type": str(original_type or ""),
+            "source_sequence": sequence,
+            "payload_encoding": "base64-json-utf8",
+            "chunk_index": index,
+            "chunk_count": len(chunks),
+            "payload_bytes": len(raw),
+            "payload_sha256": digest,
+            "payload_base64": base64.b64encode(chunk).decode("ascii"),
+        }
+        yield (
+            "session_events", f"{rowid}:chunk:{index:06d}",
+            "session_event_chunk", chunk_payload, None,
+            None, None, None, None, None, timestamp,
+        )
+
+
+def _records(db, match_id, *, include_metadata=True):
+    # Mutable session metadata is deferred until finalization. Publishing it
+    # while the match is running would freeze values under immutable outbox keys.
+    if include_metadata:
+        for metadata_key, value_json in db.execute(
+            "SELECT key,value_json FROM session_metadata ORDER BY key"
+        ):
+            yield from _metadata_records(match_id, metadata_key, value_json)
 
     queries = [
         ("player_events",
@@ -188,7 +231,9 @@ def _records(db, match_id):
                 )
             else:
                 rowid, seq, stamp, typ, raw = row
-                yield (table, str(rowid), typ, json.loads(raw), None, seq, None, None, None, None, stamp)
+                yield from _session_event_records(
+                    match_id, rowid, seq, stamp, typ, raw
+                )
 
     for row in db.execute(
         "SELECT id,player_id,decision_sequence,player_decision_sequence,engine_match_id,engine_instance_id,timestamp,payload_json FROM decision_context WHERE match_id=? ORDER BY id",
@@ -237,10 +282,13 @@ def _records(db, match_id):
                None, None, None, None, None, None, None)
 
 
-def prepare_outbox(database, expected_match_id=None):
+def prepare_outbox(database, expected_match_id=None, *, allow_in_progress=False,
+                   include_metadata=True):
     path = Path(database).expanduser().resolve()
-    with ViewerSQLiteAuditReader(path, require_completed=True,
-                                 expected_match_id=expected_match_id) as reader:
+    with ViewerSQLiteAuditReader(
+        path, require_completed=not allow_in_progress,
+        expected_match_id=expected_match_id, verify_integrity=not allow_in_progress,
+    ) as reader:
         match_id = reader.match_id
         try:
             uuid.UUID(match_id)
@@ -248,7 +296,9 @@ def prepare_outbox(database, expected_match_id=None):
             raise ValueError("match_id do SQLite não é UUID; a API v1 exige UUID e o publicador não irá inventar outra identidade.") from exc
         metadata = reader.session_metadata
         counts = reader.counts()
-    if metadata.get("termination_status") not in {"completed", "finished", "terminated"} and not metadata.get("finished"):
+    if (not allow_in_progress and
+            metadata.get("termination_status") not in {"completed", "finished", "terminated"}
+            and not metadata.get("finished")):
         raise ValueError("Somente partidas encerradas podem ser publicadas.")
     db = sqlite3.connect(str(path), timeout=30)
     try:
@@ -265,7 +315,9 @@ def prepare_outbox(database, expected_match_id=None):
           ON api_publish_outbox(match_id,status,event_id);
         """)
         inserted = 0
-        for rec in _records(db, match_id):
+        processed = 0
+        for rec in _records(db, match_id, include_metadata=include_metadata):
+            processed += 1
             table, key, original, payload, player, gseq, pseq, dseq, einst, ematch, stamp = rec
             event = _envelope(match_id, table, key, payload, original, player,
                               gseq, pseq, dseq, einst, ematch, stamp)
@@ -291,6 +343,10 @@ def prepare_outbox(database, expected_match_id=None):
                  sqlite3.Binary(line), digest, _now()),
             )
             inserted += 1
+            # Keep the SQLite writer lock short so live capture can continue
+            # committing its own rows while the publisher prepares the outbox.
+            if processed % 32 == 0:
+                db.commit()
         db.commit()
         total = db.execute("SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=?", (match_id,)).fetchone()[0]
         pending = db.execute("SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=? AND status!='confirmed'", (match_id,)).fetchone()[0]
@@ -376,6 +432,66 @@ def build_manifest(rows):
         },
         "players": players,
     }
+
+
+
+def publish_pending_events(database, base_url, token=None, expected_match_id=None,
+                           progress=None):
+    """Publish only newly persisted immutable records; never finalize a live match."""
+    base = base_url.rstrip("/")
+    if not base.startswith(("https://", "http://")):
+        raise ValueError("URL da API inválida.")
+    prepared = prepare_outbox(
+        database, expected_match_id, allow_in_progress=True,
+        include_metadata=False,
+    )
+    db = sqlite3.connect(str(Path(database).expanduser().resolve()), timeout=30)
+    try:
+        pending = [(str(eid), bytes(raw), str(digest)) for eid, raw, digest in db.execute(
+            "SELECT event_id,raw_line,raw_sha256 FROM api_publish_outbox "
+            "WHERE match_id=? AND status!='confirmed' ORDER BY event_id",
+            (prepared["match_id"],))]
+        confirmed = 0
+        batches = list(_batches(pending))
+        for index, batch in enumerate(batches, 1):
+            body = b"".join(line + b"\n" for _, line, _ in batch)
+            response = _post(base + "/api/v1/ingest/events", body, token,
+                             "application/x-ndjson; charset=utf-8")
+            results = response.get("results")
+            if not isinstance(results, list):
+                raise RuntimeError("Resposta da ingestão sem resultados por evento.")
+            by_id = {
+                str(item.get("event_id") or item.get("eventId")): item
+                for item in results if isinstance(item, dict)
+                and (item.get("event_id") or item.get("eventId"))
+            }
+            for event_id, _, _ in batch:
+                status = by_id.get(event_id, {}).get("status")
+                if status not in {"persisted", "duplicate"}:
+                    db.execute(
+                        "UPDATE api_publish_outbox SET status='pending',server_status=?,updated_at=? WHERE event_id=?",
+                        (str(status or "missing_result"), _now(), event_id),
+                    )
+                    db.commit()
+                    raise RuntimeError(
+                        f"Evento {event_id} não confirmado (status={status!r})."
+                    )
+                db.execute(
+                    "UPDATE api_publish_outbox SET status='confirmed',server_status=?,updated_at=? WHERE event_id=?",
+                    (status, _now(), event_id),
+                )
+                confirmed += 1
+            db.commit()
+            if progress:
+                progress(f"Lote ao vivo {index}/{len(batches)} confirmado.")
+        pending_count = db.execute(
+            "SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=? AND status!='confirmed'",
+            (prepared["match_id"],),
+        ).fetchone()[0]
+        return {**prepared, "confirmed_now": confirmed,
+                "pending": int(pending_count), "finalized": False}
+    finally:
+        db.close()
 
 
 def publish_session(database, base_url, token=None, expected_match_id=None, progress=None):
