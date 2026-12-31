@@ -713,15 +713,18 @@ class ApiLivePublishWorker(QObject):
     def run(self):
         try:
             metadata = {}
-            with sqlite3.connect(
+            metadata_db = sqlite3.connect(
                 self.database.resolve().as_uri() + "?mode=ro", uri=True, timeout=10
-            ) as db:
+            )
+            try:
                 metadata = {
                     str(key): json.loads(value)
-                    for key, value in db.execute(
+                    for key, value in metadata_db.execute(
                         "SELECT key,value_json FROM session_metadata"
                     )
                 }
+            finally:
+                metadata_db.close()
             completed = (
                 metadata.get("termination_status") in {"completed", "finished", "terminated"}
                 or bool(metadata.get("finished"))
