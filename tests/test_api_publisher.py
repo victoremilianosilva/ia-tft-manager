@@ -245,3 +245,72 @@ def test_oversized_metadata_value_is_chunked_losslessly_and_idempotently(tmp_pat
             "ORDER BY source_key"
         )]
     assert retry_ids == first_ids
+
+
+def test_oversized_session_event_is_chunked_losslessly_and_idempotently(tmp_path):
+    import base64
+    import hashlib
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = _completed_session(database)
+    original_record = {
+        "schema_version": 1,
+        "match_id": match_id,
+        "sequence_id": 11,
+        "step": 10,
+        "round": 5,
+        "stage": 2,
+        "event_type": "step_completed",
+        "timestamp": "2026-12-30T10:01:00Z",
+        "payload": {
+            "before": {"players": [{"player_id": 0, "state": "á🙂"}]},
+            "after": {"players": [{"player_id": 0, "state": "x" * (1400 * 1024)}]},
+        },
+    }
+    original_json = json.dumps(original_record, ensure_ascii=False, separators=(",", ":"))
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT INTO session_events(match_id, sequence_id, timestamp, event_type, payload_json) "
+            "VALUES(?, ?, ?, ?, ?)",
+            (match_id, 11, original_record["timestamp"], "step_completed", original_json),
+        )
+
+    first = prepare_outbox(database, expected_match_id=match_id)
+    second = prepare_outbox(database, expected_match_id=match_id)
+    assert first["inserted"] > 1
+    assert second["inserted"] == 0
+
+    with sqlite3.connect(database) as connection:
+        rows = connection.execute(
+            "SELECT source_key, event_id, raw_line, raw_sha256 FROM api_publish_outbox "
+            "WHERE source_table='session_events' AND source_key LIKE '11:chunk:%' "
+            "ORDER BY source_key"
+        ).fetchall()
+
+    assert len(rows) > 1
+    assert all(len(raw_line) <= 1024 * 1024 for _, _, raw_line, _ in rows)
+    chunks = [json.loads(raw_line)["payload"] for _, _, raw_line, _ in rows]
+    assert [item["chunk_index"] for item in chunks] == list(range(len(chunks)))
+    assert all(item["chunk_count"] == len(chunks) for item in chunks)
+    assert all(json.loads(raw_line)["event_type"] == "engine.event.chunk"
+               for _, _, raw_line, _ in rows)
+    assert all(hashlib.sha256(raw_line).hexdigest() == digest
+               for _, _, raw_line, digest in rows)
+
+    reconstructed = b"".join(
+        base64.b64decode(item["payload_base64"], validate=True) for item in chunks
+    )
+    assert reconstructed == original_json.encode("utf-8")
+    assert hashlib.sha256(reconstructed).hexdigest() == chunks[0]["payload_sha256"]
+    assert json.loads(reconstructed) == original_record
+    assert all(item["payload_sha256"] == chunks[0]["payload_sha256"] for item in chunks)
+
+    with sqlite3.connect(database) as connection:
+        first_ids = [row[1] for row in rows]
+        retry_ids = [row[0] for row in connection.execute(
+            "SELECT event_id FROM api_publish_outbox "
+            "WHERE source_table='session_events' AND source_key LIKE '11:chunk:%' "
+            "ORDER BY source_key"
+        )]
+    assert retry_ids == first_ids
