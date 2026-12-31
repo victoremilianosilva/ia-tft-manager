@@ -303,3 +303,62 @@ def test_live_publisher_sends_only_committed_records_without_finalizing(tmp_path
     assert all(status == "confirmed" for _, _, status in sources)
     assert all(table != "api_publish_finalization" for table in tables)
     assert not any(source == "session_metadata" for source, _, _ in sources)
+
+
+
+def test_live_publisher_chunks_oversized_session_events_losslessly(tmp_path, monkeypatch):
+    import base64
+    import hashlib
+    import sqlite3
+
+    database = tmp_path / "viewer_session.sqlite3"
+    match_id = str(uuid.uuid4())
+    store = ViewerSQLiteStore(database, match_id=match_id)
+    store.set_metadata({"termination_status": "running", "finished": False})
+    original_payload = {
+        "round": 3, "diagnostic_blob": "á🙂" * 260_000,
+        "actions_submitted": [[1, 0, 0, 0, 0, 0]],
+    }
+    original_json = json.dumps(original_payload, ensure_ascii=False, separators=(",", ":"))
+    store.append_session_events([{
+        "sequence_id": 77, "event_type": "step_completed",
+        "timestamp": "2026-12-30T10:00:10Z",
+        "payload": original_payload,
+    }])
+    store.close()
+
+    captured = []
+
+    def fake_post(url, body, token, content_type):
+        rows = [json.loads(line) for line in body.splitlines() if line]
+        captured.extend(rows)
+        return {"results": [
+            {"event_id": row["event_id"], "status": "persisted"}
+            for row in rows
+        ]}
+
+    monkeypatch.setattr("viewer.api_publisher._post", fake_post)
+    result = publish_pending_events(database, "https://logs.example")
+
+    assert result["confirmed_now"] == len(captured) > 1
+    assert all(row["event_type"] == "engine.event.chunk" for row in captured)
+    chunks = [row["payload"] for row in captured]
+    chunks.sort(key=lambda item: item["chunk_index"])
+    assert [item["chunk_index"] for item in chunks] == list(range(len(chunks)))
+    assert all(item["chunk_count"] == len(chunks) for item in chunks)
+    assert all(len(json.dumps(row, ensure_ascii=False).encode("utf-8")) <= 1024 * 1024
+               for row in captured)
+    reconstructed = b"".join(
+        base64.b64decode(item["payload_base64"], validate=True) for item in chunks
+    )
+    assert reconstructed == json.dumps(
+        {"sequence_id": 77, "event_type": "step_completed",
+         "timestamp": "2026-12-30T10:00:10Z", "payload": original_payload},
+        ensure_ascii=False, separators=(",", ":"),
+    ).encode("utf-8")
+    assert hashlib.sha256(reconstructed).hexdigest() == chunks[0]["payload_sha256"]
+    with sqlite3.connect(database) as connection:
+        source_rows = connection.execute(
+            "SELECT COUNT(*) FROM session_events"
+        ).fetchone()[0]
+    assert source_rows == 1
