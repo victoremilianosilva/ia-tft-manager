@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from viewer.session import ViewerSession, unit_label, ACTION_NAMES, ROOT
 from viewer.sqlite_store import ViewerSQLiteStore
-from viewer.api_publisher import publish_session, export_all_logits
+from viewer.api_publisher import publish_session, publish_pending_events, export_all_logits
 from viewer.composition_plan import summarize_planned_traits, suggest_initial_positions, is_position_misplaced
 from viewer.board_geometry import frontline_rows_from_state, slot_to_coordinates
 from viewer.composition_diagnostics_widget import CompositionDiagnosticsWidget
@@ -699,6 +699,49 @@ class ApiPublishWorker(QObject):
             self.failed.emit(traceback.format_exc())
 
 
+
+class ApiLivePublishWorker(QObject):
+    completed = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, database: Path, base_url: str, token: str | None):
+        super().__init__()
+        self.database = Path(database)
+        self.base_url = base_url
+        self.token = token
+
+    def run(self):
+        try:
+            metadata = {}
+            with sqlite3.connect(
+                f"file:{self.database.as_posix()}?mode=ro", uri=True, timeout=10
+            ) as db:
+                metadata = {
+                    str(key): json.loads(value)
+                    for key, value in db.execute(
+                        "SELECT key,value_json FROM session_metadata"
+                    )
+                }
+            completed = (
+                metadata.get("termination_status") in {"completed", "finished", "terminated"}
+                or bool(metadata.get("finished"))
+            )
+            if completed:
+                export = export_all_logits(
+                    self.database, self.database.parent / "ppo_logits_export_full"
+                )
+                result = publish_session(self.database, self.base_url, self.token)
+                result["logits_export"] = export
+                result["finalized"] = True
+            else:
+                result = publish_pending_events(
+                    self.database, self.base_url, self.token
+                )
+            self.completed.emit(result)
+        except Exception:
+            self.failed.emit(traceback.format_exc())
+
+
 class ViewerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -715,6 +758,12 @@ class ViewerWindow(QMainWindow):
         self._close_when_step_done = False
         self._publish_thread = None
         self._publish_worker = None
+        self._live_publish_thread = None
+        self._live_publish_worker = None
+        self._live_publish_timer = QTimer(self)
+        self._live_publish_timer.setInterval(2000)
+        self._live_publish_timer.timeout.connect(self._start_live_api_publish)
+        self._live_publish_enabled = True
         self.play_timer = QTimer(self)
         self.play_timer.timeout.connect(self._on_play_tick)
         self._build_ui()
@@ -783,6 +832,15 @@ class ViewerWindow(QMainWindow):
         self.neural_sample_every.valueChanged.connect(self._set_neural_observatory_sampling)
         self.output_dir = QLineEdit(str(ROOT / "viewer" / "sessions"))
         self.output_dir.setMinimumWidth(0)
+        self.live_publish_checkbox = QCheckBox("Enviar eventos à API durante a partida")
+        self.live_publish_checkbox.setChecked(True)
+        self.api_url_input = QLineEdit(os.getenv(
+            "TFT_LOGS_API_URL", "https://staring-wince-saga.ngrok-free.dev"
+        ))
+        self.api_url_input.setMinimumWidth(0)
+        self.api_token_input = QLineEdit(os.getenv("TFT_LOGS_INGEST_TOKEN", ""))
+        self.api_token_input.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_token_input.setPlaceholderText("Token de ingestão (opcional)")
         output_browse = QPushButton("Pasta…")
         output_browse.clicked.connect(self._choose_output)
         self.load_button = QPushButton("Carregar modelo")
@@ -799,7 +857,12 @@ class ViewerWindow(QMainWindow):
         form.addWidget(QLabel("Pasta de gravação"), 2, 0)
         form.addWidget(self.output_dir, 2, 1, 1, 4)
         form.addWidget(output_browse, 2, 5)
-        form.addWidget(self.neural_trace_checkbox, 3, 0, 1, 3)
+        form.addWidget(self.live_publish_checkbox, 3, 0, 1, 3)
+        form.addWidget(QLabel("URL da API"), 4, 0)
+        form.addWidget(self.api_url_input, 4, 1, 1, 3)
+        form.addWidget(QLabel("Token"), 4, 4)
+        form.addWidget(self.api_token_input, 4, 5)
+        form.addWidget(self.neural_trace_checkbox, 5, 0, 1, 3)
         form.addWidget(QLabel("Amostragem (1/N decisões)"), 3, 3)
         form.addWidget(self.neural_sample_every, 3, 4)
         for column in (1, 2, 3, 4):
@@ -1126,8 +1189,58 @@ class ViewerWindow(QMainWindow):
         QTimer.singleShot(0, self._sync_all_board_cells)
 
 
+    def _start_live_api_publish(self):
+        if not self._live_publish_timer.isActive() or self._live_publish_thread is not None:
+            return
+        if not self.session.started or self.session._session_dir is None:
+            return
+        database = Path(self.session._session_dir) / "viewer_session.sqlite3"
+        if not database.is_file():
+            return
+        base_url = self.api_url_input.text().strip()
+        if not base_url:
+            return
+        thread = QThread(self)
+        worker = ApiLivePublishWorker(
+            database, base_url, self.api_token_input.text() or None
+        )
+        self._live_publish_thread = thread
+        self._live_publish_worker = worker
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.completed.connect(self._on_live_api_publish_completed)
+        worker.failed.connect(self._on_live_api_publish_failed)
+        worker.completed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        worker.failed.connect(thread.quit, Qt.ConnectionType.DirectConnection)
+        thread.finished.connect(self._cleanup_live_api_publish_worker)
+        thread.start()
+
+    def _on_live_api_publish_completed(self, result):
+        sent = int(result.get("confirmed_now", 0) or 0)
+        if sent:
+            self._log(f"API ao vivo: {sent} evento(s) confirmado(s); pendentes: {result.get('pending', 0)}.")
+        if result.get("finalized"):
+            self._live_publish_timer.stop()
+            self._log("API ao vivo: partida finalizada e manifesto confirmado.")
+            self.status_label.setText("Partida finalizada e sincronizada com a API.")
+
+    def _on_live_api_publish_failed(self, message):
+        # Keep the local SQLite/outbox intact and retry on the next timer tick.
+        self._log("Falha na publicação ao vivo; haverá retry automático. " + message.splitlines()[-1])
+
+    def _cleanup_live_api_publish_worker(self):
+        thread = self.sender()
+        if thread is None or thread is not self._live_publish_thread:
+            return
+        worker = self._live_publish_worker
+        self._live_publish_worker = None
+        self._live_publish_thread = None
+        if worker is not None:
+            worker.deleteLater()
+        thread.deleteLater()
+
     def _publish_session_to_api(self):
-        if self._publish_thread is not None:
+        if self._publish_thread is not None or self._live_publish_thread is not None:
             return
         start_dir = str(self.session._session_dir or Path(self.output_dir.text()).expanduser())
         session_dir = QFileDialog.getExistingDirectory(
@@ -1290,6 +1403,10 @@ class ViewerWindow(QMainWindow):
                     self._log(f"  • player_{player_number}_log.tft")
             self._render_snapshot(snapshot)
             self._set_running(True)
+            if self.live_publish_checkbox.isChecked() and self.session._sqlite_store is not None:
+                self._live_publish_timer.start()
+                QTimer.singleShot(0, self._start_live_api_publish)
+                self._log("Publicação contínua ativada: eventos serão enviados após persistência no SQLite.")
             self.status_label.setText("Modelo em eval() · gradientes desativados · sem PPOTrainer/optimizer")
         except Exception as exc:
             QMessageBox.critical(self, "Falha ao carregar sessão", str(exc))
@@ -2026,6 +2143,15 @@ class ViewerWindow(QMainWindow):
             )
             if self._step_thread.isRunning():
                 self._step_thread.quit()
+            event.ignore()
+            return
+
+        self._live_publish_timer.stop()
+        if self._live_publish_thread is not None:
+            QMessageBox.information(
+                self, "Publicação ao vivo em andamento",
+                "Aguarde o envio do lote atual terminar antes de fechar o Viewer.",
+            )
             event.ignore()
             return
 
