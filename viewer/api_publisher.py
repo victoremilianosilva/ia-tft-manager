@@ -16,7 +16,7 @@ from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
 from scripts.export_ppo_decision_logits import build_rows, _identity
 
 MAX_EVENTS = 256
-MAX_LINE_BYTES = 256 * 1024
+MAX_LINE_BYTES = 1024 * 1024
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
 
@@ -270,7 +270,7 @@ def prepare_outbox(database, expected_match_id=None):
                               gseq, pseq, dseq, einst, ematch, stamp)
             line = _compact(event)
             if len(line) > MAX_LINE_BYTES:
-                raise ValueError(f"Evento {table}/{key} excede 256 KiB.")
+                raise ValueError(f"Evento {table}/{key} excede 1 MiB.")
             digest = hashlib.sha256(line).hexdigest()
             old = db.execute(
                 "SELECT raw_line FROM api_publish_outbox WHERE match_id=? AND source_table=? AND source_key=?",
