@@ -16,7 +16,8 @@ from viewer.sqlite_audit_reader import ViewerSQLiteAuditReader
 from scripts.export_ppo_decision_logits import build_rows, _identity
 
 MAX_EVENTS = 256
-MAX_LINE_BYTES = 256 * 1024
+MAX_LINE_BYTES = 1024 * 1024
+MAX_METADATA_INLINE_BYTES = 256 * 1024
 MAX_BODY_BYTES = 4 * 1024 * 1024
 
 
@@ -117,14 +118,14 @@ def _metadata_records(match_id, metadata_key, value_json):
     value = json.loads(value_json)
     payload = {"metadata_key": metadata_key, "value": value}
     candidate = _envelope(match_id, "session_metadata", metadata_key, payload)
-    if len(_compact(candidate)) <= MAX_LINE_BYTES:
+    if len(_compact(candidate)) <= MAX_METADATA_INLINE_BYTES:
         yield (
             "session_metadata", f"metadata:{metadata_key}", None, payload,
             None, None, None, None, None, None, None,
         )
         return
 
-    # The API limits each NDJSON envelope to 256 KiB. Base64 chunks preserve
+    # Keep oversized metadata values in conservative 150 KiB chunks. Base64 preserves
     # the exact UTF-8 bytes stored in value_json, including formatting and
     # Unicode, and can be reassembled without parsing/re-serializing the value.
     raw_value = value_json.encode("utf-8")
@@ -270,7 +271,7 @@ def prepare_outbox(database, expected_match_id=None):
                               gseq, pseq, dseq, einst, ematch, stamp)
             line = _compact(event)
             if len(line) > MAX_LINE_BYTES:
-                raise ValueError(f"Evento {table}/{key} excede 256 KiB.")
+                raise ValueError(f"Evento {table}/{key} excede 1 MiB.")
             digest = hashlib.sha256(line).hexdigest()
             old = db.execute(
                 "SELECT raw_line FROM api_publish_outbox WHERE match_id=? AND source_table=? AND source_key=?",
