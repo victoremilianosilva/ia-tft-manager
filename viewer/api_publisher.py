@@ -190,7 +190,7 @@ def _session_event_records(match_id, rowid, sequence, timestamp, original_type,
         yield (
             "session_events", f"{rowid}:chunk:{index:06d}",
             "session_event_chunk", chunk_payload, None,
-            sequence, None, None, None, None, timestamp,
+            None, None, None, None, None, timestamp,
         )
 
 
@@ -315,7 +315,9 @@ def prepare_outbox(database, expected_match_id=None, *, allow_in_progress=False,
           ON api_publish_outbox(match_id,status,event_id);
         """)
         inserted = 0
+        processed = 0
         for rec in _records(db, match_id, include_metadata=include_metadata):
+            processed += 1
             table, key, original, payload, player, gseq, pseq, dseq, einst, ematch, stamp = rec
             event = _envelope(match_id, table, key, payload, original, player,
                               gseq, pseq, dseq, einst, ematch, stamp)
@@ -341,6 +343,10 @@ def prepare_outbox(database, expected_match_id=None, *, allow_in_progress=False,
                  sqlite3.Binary(line), digest, _now()),
             )
             inserted += 1
+            # Keep the SQLite writer lock short so live capture can continue
+            # committing its own rows while the publisher prepares the outbox.
+            if processed % 32 == 0:
+                db.commit()
         db.commit()
         total = db.execute("SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=?", (match_id,)).fetchone()[0]
         pending = db.execute("SELECT COUNT(*) FROM api_publish_outbox WHERE match_id=? AND status!='confirmed'", (match_id,)).fetchone()[0]
