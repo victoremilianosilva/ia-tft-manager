@@ -510,13 +510,27 @@ def _event_index(events: Iterable[dict[str, Any]]) -> dict[tuple[int, int | None
     return index
 
 
-def _event_action(event: Mapping[str, Any]) -> tuple[str | None, list[Any] | None]:
+def _event_action(
+    event: Mapping[str, Any],
+) -> tuple[str | None, list[Any] | None, str | None]:
     payload = _mapping(event.get("payload"))
     action = _first(payload, "action", "action_executed") or _first(event, "action", "action_executed")
     name = _first(payload, "action_name", "executed_action_name") or _first(event, "action_name")
     if name is None and isinstance(action, list) and action:
         name = ACTION_NAMES.get(_int(action[0]), "UNKNOWN")
-    return (str(name) if name is not None else None, action if isinstance(action, list) else None)
+    legal_audit = _mapping(payload.get("legal_action_audit"))
+    source = _first(legal_audit, "action_source") or _first(
+        payload, "action_source", "execution_source",
+    )
+    normalized_source = (
+        source if isinstance(source, str) and source in {"policy", "forced_or_fallback"}
+        else None
+    )
+    return (
+        str(name) if name is not None else None,
+        action if isinstance(action, list) else None,
+        normalized_source,
+    )
 
 
 def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -560,7 +574,9 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
                 if key[0] == player_id and key[3] == player_sequence
             ]
             matches = fallback[0] if len(fallback) == 1 else []
-        executed_name, executed_action = _event_action(matches[0]) if len(matches) == 1 else (None, None)
+        executed_name, executed_action, execution_source = (
+            _event_action(matches[0]) if len(matches) == 1 else (None, None, None)
+        )
         if len(matches) == 1:
             counters["event_matched"] += 1
         elif not matches:
@@ -583,8 +599,18 @@ def build_rows(reader: ViewerSQLiteAuditReader) -> tuple[list[dict[str, Any]], d
             "strategy": strategy,
             "executed_action_name": executed_name,
             "executed_action": executed_action,
+            "execution_source": execution_source,
+            "action_name_matches_policy": (
+                executed_name == action["selected_name"]
+                if executed_name is not None and action.get("selected_name") is not None
+                else None
+            ),
             "execution_matches_policy": (
-                executed_name == action["selected_name"] if executed_name is not None else None
+                execution_source == "policy"
+                and executed_name == action["selected_name"]
+                if execution_source is not None and executed_name is not None
+                and action.get("selected_name") is not None
+                else None
             ),
             "event_match_count": len(matches),
             "policy_output_status": policy_output.get("status"),
@@ -844,7 +870,8 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         "action_name", "action_selected_id", "buy_xp_legal", "buy_xp_logit",
         "buy_xp_probability", "reroll_legal", "reroll_logit", "reroll_probability",
         "strategy_name", "strategy_selected_id", "strategy_evidence_status",
-        "executed_action_name", "execution_matches_policy", "event_match_count",
+        "executed_action_name", "execution_source", "action_name_matches_policy",
+        "execution_matches_policy", "event_match_count",
     )
     with csv_path.open("w", encoding="utf-8-sig", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=columns)
@@ -875,6 +902,8 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
                 "strategy_selected_id": strategy.get("selected_id"),
                 "strategy_evidence_status": strategy.get("evidence_status"),
                 "executed_action_name": row["executed_action_name"],
+                "execution_source": row["execution_source"] or "",
+                "action_name_matches_policy": row["action_name_matches_policy"],
                 "execution_matches_policy": row["execution_matches_policy"],
                 "event_match_count": row["event_match_count"],
             })
@@ -927,6 +956,14 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         for row in rows
     )
     matched = summary["reconciliation"].get("event_matched", 0)
+    execution_source_counts = Counter(
+        str(row.get("execution_source") or "unknown") for row in rows
+    )
+    execution_policy_counts = Counter(
+        str(row.get("execution_matches_policy"))
+        if row.get("execution_matches_policy") is not None else "unknown"
+        for row in rows
+    )
     report = [
         "# Offline PPO logits and masks — export and structural validation",
         "> Relatório mecânico de cobertura, schema e integridade matemática. Não avalia qualidade das decisões, oportunidade econômica, adequação estratégica nem resultado de gameplay; essas conclusões exigem auditoria manual dos logits brutos e dos logs dos jogadores.", "",
@@ -937,6 +974,9 @@ def export(session: Path, out_dir: Path, *, gold_min: float, critical_hp: float,
         f"- Action contract catalog: {len(ACTION_NAMES)} actions from {ACTION_CONTRACT_PAYLOAD['contract_id']} v{ACTION_CONTRACT_PAYLOAD['version']}; legacy 7-action records are accepted only when their logits and masks both have that width.",
         f"- Filter: gold >= {gold_min:g}, critical HP <= {critical_hp:g}, or BUY_XP/REROLL legal.",
         f"- Action-event reconciliation: matched={matched}, unmatched={summary['reconciliation'].get('event_unmatched', 0)}, ambiguous={summary['reconciliation'].get('event_ambiguous', 0)}.",
+        f"- Execution source (matched events only when persisted): {dict(sorted(execution_source_counts.items()))}.",
+        f"- Execution matches PPO policy (requires source=policy and equal action name): {dict(sorted(execution_policy_counts.items()))}.",
+        "- Same-name forced/fallback actions are not counted as PPO policy executions; missing source remains unknown.",
         "", "## Evidence coverage", "",
         f"- Action logits/masks: complete={summary['reconciliation'].get('action_evidence_complete', 0)}, partial={summary['reconciliation'].get('action_evidence_partial', 0)}, missing={summary['reconciliation'].get('action_evidence_not_persisted', 0)}.",
         f"- Strategy logits/masks: complete={summary['reconciliation'].get('strategy_evidence_complete', 0)}, partial={summary['reconciliation'].get('strategy_evidence_partial', 0)}, missing={summary['reconciliation'].get('strategy_evidence_not_persisted', 0)}.",
